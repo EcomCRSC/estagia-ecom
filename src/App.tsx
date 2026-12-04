@@ -21,7 +21,6 @@ import {
   FormatType,
   KnowledgeBase,
   DraftHistoryItem,
-  AIProvider,
   CloudSyncStatus,
   Goal2027,
   GoalAction2027,
@@ -142,8 +141,9 @@ export default function App() {
   const [activeEditorFormat, setActiveEditorFormat] = useState<FormatType>('noticia');
   const [editorContents, setEditorContents] = useState<Record<FormatType, string>>(EMPTY_CONTENTS);
   const [editorMeta, setEditorMeta] = useState<
-    Partial<Record<FormatType, { providerUsed?: AIProvider; modelUsed?: string }>>
+    Partial<Record<FormatType, { modelUsed?: string }>>
   >({});
+  const [cerimonialAuthoritiesText, setCerimonialAuthoritiesText] = useState<string>('');
 
   // Register Delivery Modal state
   const [deliveryModalState, setDeliveryModalState] = useState<{
@@ -710,7 +710,6 @@ export default function App() {
     formatType: FormatType;
     content: string;
     sourceLabel?: string;
-    providerUsed?: AIProvider;
     modelUsed?: string;
   }) => {
     const updated = addDraftToHistory(params);
@@ -733,10 +732,7 @@ export default function App() {
     }));
     setEditorMeta((prev) => ({
       ...prev,
-      [draft.formatType]: {
-        providerUsed: draft.providerUsed,
-        modelUsed: draft.modelUsed,
-      },
+      [draft.formatType]: draft.modelUsed ? { modelUsed: draft.modelUsed } : undefined,
     }));
     setActivePage('production');
   };
@@ -748,22 +744,15 @@ export default function App() {
     }));
   };
 
-  const handleSetEditorMetaForFormat = (
-    format: FormatType,
-    provider?: AIProvider,
-    model?: string
-  ) => {
+  const handleSetEditorMetaForFormat = (format: FormatType, model?: string) => {
     setEditorMeta((prev) => ({
       ...prev,
-      [format]: provider ? { providerUsed: provider, modelUsed: model } : undefined,
+      [format]: model ? { modelUsed: model } : undefined,
     }));
   };
 
   const hasAnyAiConfigured = Boolean(
-    knowledgeBase.apiKey?.trim() ||
-      knowledgeBase.claudeApiKey?.trim() ||
-      knowledgeBase.openaiApiKey?.trim() ||
-      serverStatus.hasEnvKey
+    knowledgeBase.gemini_key?.trim() || serverStatus.hasEnvKey
   );
 
   const hasAppsScriptConfigured = Boolean(knowledgeBase.appsScriptUrl?.trim());
@@ -835,6 +824,9 @@ export default function App() {
           {activePage === 'production' && (
             <ProductionPage
               knowledgeBase={knowledgeBase}
+              onUpdateKnowledgeBase={handleUpdateKnowledgeBase}
+              cerimonialAuthoritiesText={cerimonialAuthoritiesText}
+              onChangeCerimonialAuthoritiesText={setCerimonialAuthoritiesText}
               serverHasEnvKey={serverStatus.hasEnvKey}
               selectedFormats={selectedFormats}
               onChangeSelectedFormats={setSelectedFormats}

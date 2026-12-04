@@ -23,11 +23,15 @@ import {
   ActivityRecord2027,
   QuickDiaryItem2027,
   ValidationStatus,
-  AIProvider,
+  GeminiModelSelection,
 } from '../types';
 import { VALIDATION_STATUS_OPTIONS } from '../constants/defaultPlanning2027';
 import { getTodayBrDate } from '../services/storageService';
-import { classifyDiaryBatchWithAI, PROVIDER_LABELS } from '../services/geminiService';
+import {
+  classifyDiaryBatchWithAI,
+  GEMINI_MODEL_OPTIONS,
+  getGeminiModelLabel,
+} from '../services/geminiService';
 import { getStatusBadgeClasses } from '../utils/statusBadge';
 import { extractMonthFromRecord, parseBatchDiaryInput } from '../utils/dateUtils';
 import { SmartDateInput } from './SmartDateInput';
@@ -96,7 +100,9 @@ export const PlanningRegisterPage: React.FC<PlanningRegisterPageProps> = ({
   const [diaryDescription, setDiaryDescription] = useState<string>('');
   const [diaryDate, setDiaryDate] = useState<string>(''); // Opcional
   const [selectedDiaryIds, setSelectedDiaryIds] = useState<string[]>([]);
-  const [manualProvider, setManualProvider] = useState<'auto' | AIProvider>('auto');
+  const [selectedModel, setSelectedModel] = useState<GeminiModelSelection>(
+    knowledgeBase.defaultAdminModel || 'auto'
+  );
   const [isIdentifyingMeta, setIsIdentifyingMeta] = useState<boolean>(false);
   const [aiError, setAiError] = useState<string | null>(null);
   const [aiNotice, setAiNotice] = useState<string | null>(null);
@@ -143,6 +149,10 @@ export const PlanningRegisterPage: React.FC<PlanningRegisterPageProps> = ({
     const existing = new Set(registros.quickDiary.map((d) => d.id));
     setSelectedDiaryIds((prev) => prev.filter((id) => existing.has(id)));
   }, [registros.quickDiary]);
+
+  useEffect(() => {
+    setSelectedModel(knowledgeBase.defaultAdminModel || 'auto');
+  }, [knowledgeBase.defaultAdminModel]);
 
   const showToast = (msg: string) => {
     setFeedback(msg);
@@ -237,7 +247,7 @@ export const PlanningRegisterPage: React.FC<PlanningRegisterPageProps> = ({
         goals,
         knowledgeBase,
         serverHasEnvKey,
-        manualProvider,
+        modelSelection: selectedModel,
         onFallbackNotice: (msg) => setAiNotice(msg),
       });
 
@@ -250,7 +260,7 @@ export const PlanningRegisterPage: React.FC<PlanningRegisterPageProps> = ({
           classifiedGoalId: res.goalId,
           classifiedActionId: res.actionId,
           aiRationale: res.rationale,
-          aiProviderLabel: PROVIDER_LABELS[res.providerUsed],
+          aiProviderLabel: getGeminiModelLabel(res.modelUsed),
         };
       });
 
@@ -515,27 +525,26 @@ export const PlanningRegisterPage: React.FC<PlanningRegisterPageProps> = ({
                   )}
                 </div>
 
-                {/* Motor de IA selector */}
+                {/* Gemini Model Selector */}
                 <div className="flex items-center gap-2">
                   <label
-                    htmlFor="diary-provider-select"
+                    htmlFor="diary-model-select"
                     className="text-[11px] font-semibold text-[#57534E] flex items-center gap-1 whitespace-nowrap"
                   >
                     <Cpu className="w-3.5 h-3.5 text-[#854D0E]" strokeWidth={1.75} />
-                    <span>Motor IA:</span>
+                    <span>Modelo Gemini:</span>
                   </label>
                   <select
-                    id="diary-provider-select"
-                    value={manualProvider}
-                    onChange={(e) => setManualProvider(e.target.value as 'auto' | AIProvider)}
+                    id="diary-model-select"
+                    value={selectedModel}
+                    onChange={(e) => setSelectedModel(e.target.value as GeminiModelSelection)}
                     className="p-1.5 text-xs font-medium text-[#1C1917] bg-white border border-[#E7E5E4] rounded-md focus:outline-none focus:ring-1 focus:ring-[#854D0E]"
                   >
-                    <option value="auto">
-                      Automático (Fila Planejamento: Gemini &rarr; ChatGPT &rarr; Claude)
-                    </option>
-                    <option value="gemini">Forçar Google Gemini</option>
-                    <option value="chatgpt">Forçar ChatGPT (OpenAI)</option>
-                    <option value="claude">Forçar Claude (Anthropic)</option>
+                    {GEMINI_MODEL_OPTIONS.map((opt) => (
+                      <option key={opt.id} value={opt.id}>
+                        {opt.id === 'auto' ? opt.label : `${opt.label} — ${opt.description}`}
+                      </option>
+                    ))}
                   </select>
                 </div>
               </div>

@@ -15,7 +15,7 @@ import {
 import { DraftHistoryItem, FormatType } from '../types';
 import { FORMAT_METADATA } from '../constants/defaultKnowledgeBase';
 import { exportToDocx } from '../services/docxService';
-import { PROVIDER_LABELS } from '../services/geminiService';
+import { getGeminiModelLabel } from '../services/geminiService';
 import { FormattedContentPreview } from './FormattedContentPreview';
 
 interface HistoryPageProps {
@@ -203,10 +203,10 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
                       <Calendar size={14} className="text-[#854D0E] shrink-0" strokeWidth={1.75} />
                       <span>{formatDateTime(draft.updatedAt)}</span>
                     </span>
-                    {draft.providerUsed && (
+                    {draft.modelUsed && (
                       <>
                         <span aria-hidden="true">·</span>
-                        <span>{PROVIDER_LABELS[draft.providerUsed]}</span>
+                        <span>{getGeminiModelLabel(draft.modelUsed)}</span>
                       </>
                     )}
                     {draft.sourceLabel && (
@@ -292,10 +292,10 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
                     <Calendar size={14} className="text-[#854D0E]" strokeWidth={1.75} />
                     <span>{formatDateTime(previewDraft.updatedAt)}</span>
                   </span>
-                  {previewDraft.providerUsed && (
+                  {previewDraft.modelUsed && (
                     <>
                       <span aria-hidden="true">·</span>
-                      <span>{PROVIDER_LABELS[previewDraft.providerUsed]}</span>
+                      <span>{getGeminiModelLabel(previewDraft.modelUsed)}</span>
                     </>
                   )}
                 </div>

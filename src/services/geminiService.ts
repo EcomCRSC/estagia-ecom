@@ -4,9 +4,9 @@ import {
   KnowledgeBaseSection,
   CerimonialSubtype,
   UploadedReferenceFile,
-  AIProvider,
+  GeminiModelId,
+  GeminiModelSelection,
   AITaskContext,
-  FallbackOrderPreset,
   Goal2027,
   GoalAction2027,
   KnowledgeBase,
@@ -27,25 +27,19 @@ export interface GenerateRequestPayload {
   generalRules?: string;
   authoritiesOfficial?: string;
   authoritiesCRSC?: string;
+  cerimonialAuthoritiesText?: string;
   sectionConfig: KnowledgeBaseSection;
   referenceFiles?: UploadedReferenceFile[];
   generatePhotoCaptions?: boolean;
-  // Multi-IA routing & credentials
-  fallbackOrder?: FallbackOrderPreset;
-  manualProvider?: 'auto' | AIProvider;
-  claudeApiKey?: string;
-  claudeModel?: string;
-  openaiApiKey?: string;
-  openaiModel?: string;
-  model: string; // Gemini model
-  apiKey?: string; // Gemini API key (aceita AQ.... e AIza...)
+  // Exclusive Google Gemini Configuration
+  modelSelection?: GeminiModelSelection;
+  geminiKey?: string;
   serverHasEnvKey?: boolean;
   onFallbackNotice?: (message: string) => void;
 }
 
 export interface GenerateTextResult {
   text: string;
-  providerUsed: AIProvider;
   modelUsed: string;
 }
 
@@ -55,30 +49,89 @@ export interface ServerStatus {
   mode: 'server' | 'static';
 }
 
-export const PROVIDER_LABELS: Record<AIProvider, string> = {
-  gemini: 'Google Gemini',
-  claude: 'Claude',
-  chatgpt: 'ChatGPT',
+export const GEMINI_MODEL_OPTIONS: Array<{
+  id: GeminiModelSelection;
+  label: string;
+  description: string;
+}> = [
+  {
+    id: 'auto',
+    label: 'Automático (Recomendado)',
+    description: 'Cascata inteligente por módulo',
+  },
+  {
+    id: 'gemini-4-carbon',
+    label: 'Gemini 4 Carbon',
+    description: 'Máxima capacidade',
+  },
+  {
+    id: 'gemini-4-neon',
+    label: 'Gemini 4 Neon',
+    description: 'Raciocínio avançado',
+  },
+  {
+    id: 'gemini-4-hydrogen',
+    label: 'Gemini 4 Hydrogen',
+    description: 'Alta performance (Gratuito/Pago)',
+  },
+  {
+    id: 'gemini-3.8-flash',
+    label: 'Gemini 3.8 Flash',
+    description: 'Equilíbrio rápido',
+  },
+  {
+    id: 'gemini-3.5-flash-lite',
+    label: 'Gemini 3.5 Flash-Lite',
+    description: 'Ultra leve e rápido (Gratuito/Pago)',
+  },
+];
+
+export const GEMINI_MODEL_LABELS: Record<GeminiModelId, string> = {
+  'gemini-4-carbon': 'Gemini 4 Carbon',
+  'gemini-4-neon': 'Gemini 4 Neon',
+  'gemini-4-hydrogen': 'Gemini 4 Hydrogen',
+  'gemini-3.8-flash': 'Gemini 3.8 Flash',
+  'gemini-3.5-flash-lite': 'Gemini 3.5 Flash-Lite',
 };
 
-export const FALLBACK_ORDER_LABELS: Record<FallbackOrderPreset, string> = {
-  smart_auto: 'Roteamento Inteligente por Contexto (Recomendado)',
-  claude_first: 'Sempre Claude -> ChatGPT -> Gemini',
-  gemini_first: 'Sempre Gemini -> ChatGPT -> Claude',
-  chatgpt_first: 'Sempre ChatGPT -> Gemini -> Claude',
-  claude_only: 'Somente Claude',
-  chatgpt_only: 'Somente ChatGPT',
-  gemini_only: 'Somente Google Gemini',
-};
+export const EDITORIAL_GEMINI_CASCADE: GeminiModelId[] = [
+  'gemini-4-carbon',
+  'gemini-4-neon',
+  'gemini-4-hydrogen',
+  'gemini-3.8-flash',
+  'gemini-3.5-flash-lite',
+];
 
-class ProviderCallError extends Error {
+export const ADMIN_GEMINI_CASCADE: GeminiModelId[] = [
+  'gemini-3.5-flash-lite',
+  'gemini-3.8-flash',
+  'gemini-4-hydrogen',
+];
+
+export function getGeminiModelLabel(modelId?: string): string {
+  if (!modelId) return 'Google Gemini';
+  if (modelId in GEMINI_MODEL_LABELS) {
+    return GEMINI_MODEL_LABELS[modelId as GeminiModelId];
+  }
+  return modelId;
+}
+
+export function resolveGeminiModelsToTry(
+  context: AITaskContext,
+  selection?: GeminiModelSelection
+): GeminiModelId[] {
+  if (selection && selection !== 'auto') {
+    return [selection];
+  }
+  return context === 'editorial' ? EDITORIAL_GEMINI_CASCADE : ADMIN_GEMINI_CASCADE;
+}
+
+class GeminiCallError extends Error {
   status: number;
-  provider: AIProvider;
 
-  constructor(provider: AIProvider, status: number, message: string) {
+  constructor(status: number, message: string) {
     super(message);
-    this.name = 'ProviderCallError';
-    this.provider = provider;
+    this.name = 'GeminiCallError';
     this.status = status;
   }
 }
@@ -161,6 +214,18 @@ function buildPrompts(payload: GenerateRequestPayload): {
     userPromptText += `[NOTAS COMPLEMENTARES / APURAÇÃO / FALAS EXTRAS]:\n${payload.extraNotes.trim()}\n\n`;
   }
 
+  if (payload.formatType === 'cerimonial') {
+    const authoritiesListText = payload.cerimonialAuthoritiesText?.trim();
+    if (authoritiesListText) {
+      userPromptText += `[AUTORIDADES PRESENTES / PREVISTAS NO CERIMONIAL - INCLUSÃO OBRIGATÓRIA]:\n`;
+      userPromptText += `As autoridades abaixo foram definidas pela equipe da CRSC para este evento e DEVEM constar exatamente na composição de mesa / chamada de autoridades do roteiro, respeitando a ordem e a grafia informadas:\n`;
+      userPromptText += `${authoritiesListText}\n\n`;
+    } else {
+      userPromptText += `[AUTORIDADES PRESENTES / PREVISTAS NO CERIMONIAL]:\n`;
+      userPromptText += `(Nenhuma lista avulsa preenchida no seletor; utilize as autoridades confirmadas no formulário/solicitação.)\n\n`;
+    }
+  }
+
   if (payload.formatType === 'noticia' || payload.formatType === 'release') {
     userPromptText += `ESTRUTURA E MARCAÇÃO OBRIGATÓRIA DO TEXTO (${payload.formatType.toUpperCase()}):\n`;
     userPromptText += `REGRAS DE PARSER PARA EXPORTAÇÃO WORD (.docx) — SIGA RIGOROSAMENTE E NÃO INSIRA LINHAS EM BRANCO EXTRAS (Enter duplo) ENTRE PARÁGRAFOS:\n`;
@@ -172,9 +237,19 @@ function buildPrompts(payload: GenerateRequestPayload): {
     userPromptText += `IMPORTANTE: NÃO faça menção ao Governo do Estado, SAP ou Polícia Penal nos cabeçalhos. O texto deve começar direto na 1ª linha pelo título (# Título), sem linhas vazias antes ou entre blocos.\n`;
   } else {
     userPromptText += `ESTRUTURA E MARCAÇÃO OBRIGATÓRIA DO ROTEIRO DE CERIMONIAL:\n`;
-    userPromptText += `REGRAS DE PARSER PARA EXPORTAÇÃO WORD (.docx) — NÃO INSIRA LINHAS EM BRANCO EXTRAS (Enter duplo) ENTRE BLOCOS (separe tudo por apenas uma quebra de linha simples \\n):\n`;
-    userPromptText += `- Rubricas e orientações técnicas: Sempre em linha própria ou bloco isolado entre colchetes e em CAIXA ALTA (ex: [INÍCIO DA SOLENIDADE], [EXECUÇÃO DO HINO NACIONAL]).\n`;
-    userPromptText += `- Texto de locução: Parágrafos diretos sem cabeçalhos prévios de outros órgãos, com nomes de autoridades, pessoas mencionadas e pontos de atenção devidamente marcados em negrito (**Nome da Autoridade**).\n`;
+    userPromptText += `1. CABEÇALHO DO DOCUMENTO (exatamente as 3 primeiras linhas, sem cabeçalhos de Governo/SAP/Polícia Penal):\n`;
+    userPromptText += `   - 1ª linha: ROTEIRO DO MESTRE DE CERIMÔNIAS\n`;
+    userPromptText += `   - 2ª linha: Nome oficial do evento extraído da solicitação\n`;
+    userPromptText += `   - 3ª linha: Data por extenso e horário no padrão institucional (ex: 04 de dezembro de 2026 – 8h30 ou 8h)\n`;
+    userPromptText += `   - Separe o cabeçalho do início do roteiro com exatamente 1 linha em branco.\n`;
+    userPromptText += `2. MARCAÇÃO DAS FALAS E RUBRICAS:\n`;
+    userPromptText += `   - Início de cada fala do Mestre de Cerimônias: use exatamente a sigla MC: (ou MC –) antes da fala.\n`;
+    userPromptText += `   - Rubricas e orientações técnicas: sempre em linha própria ou bloco isolado entre colchetes e em CAIXA ALTA (ex: [INÍCIO DA SOLENIDADE], [EXECUÇÃO DO HINO NACIONAL]).\n`;
+    userPromptText += `   - Destaques em **negrito** na locução: marque obrigatoriamente em **negrito** TODOS os nomes e cargos de autoridades/pessoas mencionadas e TODOS os pontos importantes do evento (nome oficial do equipamento/unidade inaugurada, momento do descerramento da placa, assinatura de termos, entregas simbólicas e alertas operacionais).\n`;
+    userPromptText += `3. LISTAGEM DE COMPOSIÇÃO DE MESA / CHAMADA DE AUTORIDADES:\n`;
+    userPromptText += `   - Liste exatamente as autoridades informadas na seção [AUTORIDADES PRESENTES / PREVISTAS NO CERIMONIAL] (quando fornecida) na composição de mesa / chamada de autoridades.\n`;
+    userPromptText += `   - Coloque cada autoridade em sua própria linha iniciada por "- **" e terminada em "**" (ex: - **Nome Completo – Cargo/Instituição**), para renderização em **negrito (Arial 16)**, inserindo exatamente 2 linhas em branco entre uma autoridade e a próxima para anotações manuais durante o evento.\n`;
+    userPromptText += `   - No restante do texto corrido do roteiro, NÃO insira linhas em branco extras entre os parágrafos (use apenas 1 quebra de linha simples \\n).\n`;
   }
 
   userPromptText += `\nCITAÇÃO DE AUTORIDADES: A Coordenadora oficial da CRSC é Mirian Barrocal Tardim Collete. Não invente dados não constantes da solicitação.\n`;
@@ -186,7 +261,7 @@ function buildPrompts(payload: GenerateRequestPayload): {
   let systemInstruction = `Você é o Redator da Equipe de Comunicação (Ecom) da Coordenadoria de Reintegração Social e Cidadania (CRSC).\n`;
   systemInstruction += `Sua missão é redigir peças de comunicação institucional, notícias, releases e cerimoniais de alto padrão para a CRSC.\n`;
   if (payload.formatType === 'cerimonial') {
-    systemInstruction += `OBRIGAÇÕES DE ESTRUTURA E FORMATAÇÃO (CERIMONIAL):\n- Não faça menção a Governo do Estado, SAP ou Polícia Penal nos cabeçalhos;\n- NÃO insira linhas em branco extras (Enter duplo / \\n\\n) entre parágrafos ou rubricas; separe todos os blocos por apenas UMA quebra de linha (\\n);\n- Rubricas e orientações técnicas devem vir sempre em linha própria ou bloco isolado entre colchetes e em CAIXA ALTA (ex: [INÍCIO DA SOLENIDADE], [EXECUÇÃO DO HINO NACIONAL]);\n- No texto de locução, destaque nomes de autoridades, pessoas mencionadas e pontos de atenção em negrito (**Nome da Autoridade**).\n\n`;
+    systemInstruction += `OBRIGAÇÕES DE ESTRUTURA E FORMATAÇÃO (CERIMONIAL):\n- Não faça menção a Governo do Estado, SAP ou Polícia Penal no cabeçalho;\n- Inicie obrigatoriamente com 3 linhas de cabeçalho: (1) ROTEIRO DO MESTRE DE CERIMÔNIAS, (2) Nome do Evento extraído do pedido, (3) Data por extenso e horário (ex: 04 de dezembro de 2026 – 8h30), seguidas de 1 linha em branco;\n- Inicie as falas do Mestre de Cerimônias com MC: (nunca use "MESTRE DE CERIMÔNIAS:" no corpo);\n- Rubricas e orientações técnicas devem vir em linha própria entre colchetes e em CAIXA ALTA (ex: [INÍCIO DA SOLENIDADE], [EXECUÇÃO DO HINO NACIONAL]);\n- Marque em **negrito** na locução todos os nomes e cargos de autoridades/pessoas e os pontos importantes do evento (unidade/equipamento inaugurado, descerramento de placa, assinatura de termos, entregas simbólicas e alertas operacionais);\n- Na lista de composição de mesa / chamada de autoridades, utilize exatamente as autoridades informadas em [AUTORIDADES PRESENTES / PREVISTAS NO CERIMONIAL] (quando presentes), colocando cada autoridade em linha própria em **negrito** (- **Nome Completo – Cargo/Instituição**) com exatamente 2 linhas em branco entre uma autoridade e a próxima; no restante do roteiro, não insira linhas em branco extras.\n\n`;
   } else {
     systemInstruction += `OBRIGAÇÕES DE ESTRUTURA E FORMATAÇÃO (${payload.formatType.toUpperCase()}):\n- Não faça menção a Governo do Estado, SAP ou Polícia Penal nos cabeçalhos;\n- NÃO insira linhas em branco extras (Enter duplo / \\n\\n) entre parágrafos, títulos ou intertítulos; separe cada linha ou parágrafo por apenas UMA quebra de linha (\\n);\n- 1ª linha: # Título da Matéria;\n- 2ª linha: *Linha fina ou subtítulo completo em itálico*;\n- Assinatura institucional: **Equipe de Comunicação/CRSC**;\n- Intertítulos ao longo do texto: ## Intertítulo da Seção;\n- Corpo do texto: parágrafos diretos sem negrito ou itálico desnecessário.\n\n`;
   }
@@ -226,6 +301,7 @@ function buildPrompts(payload: GenerateRequestPayload): {
 export interface WebChatPromptParams {
   selectedFormats: FormatType[];
   cerimonialSubtype?: CerimonialSubtype;
+  cerimonialAuthoritiesText?: string;
   extractedDocuments: ExtractedDocumentInput[];
   rawInputText?: string;
   extraNotes?: string;
@@ -243,12 +319,13 @@ export interface WebChatPromptParams {
 
 /**
  * Combines all Knowledge Base rules, authorities, format examples, and locally extracted PDF text
- * into a single self-contained prompt ready to paste into Claude Web or ChatGPT Web.
+ * into a single self-contained prompt ready to paste into a Web Chat.
  */
 export function buildCompleteWebChatPrompt(params: WebChatPromptParams): string {
   const {
     selectedFormats,
     cerimonialSubtype,
+    cerimonialAuthoritiesText,
     extractedDocuments,
     rawInputText,
     extraNotes,
@@ -344,6 +421,21 @@ export function buildCompleteWebChatPrompt(params: WebChatPromptParams): string 
   if (extraNotes?.trim()) {
     inputBlocks.push(`[NOTAS COMPLEMENTARES DE APURAÇÃO / FALAS EXTRAS]\n${extraNotes.trim()}`);
   }
+  if (selectedFormats.includes('cerimonial')) {
+    const cleanCerimonialAuth = cerimonialAuthoritiesText?.trim();
+    if (cleanCerimonialAuth) {
+      inputBlocks.push(
+        `[AUTORIDADES PRESENTES / PREVISTAS NO CERIMONIAL (USO OBRIGATÓRIO NA COMPOSIÇÃO DE MESA / CHAMADA)]\n` +
+          `As autoridades listadas abaixo DEVEM constar exatamente na composição de mesa / chamada de autoridades do roteiro, em negrito (Arial 16) e separadas por 2 linhas em branco:\n` +
+          cleanCerimonialAuth
+      );
+    } else {
+      inputBlocks.push(
+        `[AUTORIDADES PRESENTES / PREVISTAS NO CERIMONIAL]\n` +
+          `(Nenhuma autoridade específica inserida no seletor; utilizar as autoridades constantes da solicitação.)`
+      );
+    }
+  }
 
   sections.push(
     `=== 4. DADOS DA SOLICITAÇÃO ATUAL ===\n${
@@ -372,13 +464,9 @@ export function buildCompleteWebChatPrompt(params: WebChatPromptParams): string 
     );
   }
 
-  outputInstructions.push(
-    `- REGRA GERAL DE QUEBRA DE LINHA: NÃO insira linhas em branco extras (Enter duplo) entre parágrafos ou blocos em nenhum formato. Separe todos os parágrafos e títulos por apenas UMA quebra de linha simples (\\n).`
-  );
-
   if (selectedFormats.includes('noticia') || selectedFormats.includes('release')) {
     outputInstructions.push(
-      `- Para Notícia e Release, siga estritamente esta estrutura de marcação (sem linhas vazias intercaladas):\n` +
+      `- Para Notícia e Release, siga estritamente esta estrutura de marcação (sem linhas vazias intercaladas — separe todos os blocos por apenas UMA quebra de linha simples \\n):\n` +
         `  1. 1ª linha: # Título da Matéria\n` +
         `  2. 2ª linha: *Linha fina ou subtítulo completo em itálico*\n` +
         `  3. 3ª linha (assinatura institucional): **Equipe de Comunicação/CRSC**\n` +
@@ -390,9 +478,20 @@ export function buildCompleteWebChatPrompt(params: WebChatPromptParams): string 
 
   if (selectedFormats.includes('cerimonial')) {
     outputInstructions.push(
-      `- Para Roteiro de Cerimonial, inicie direto pelo título sem cabeçalhos prévios de outros órgãos e sem linhas em branco extras:\n` +
-        `  • Rubricas e orientações técnicas: Sempre em linha própria ou bloco isolado entre colchetes e em CAIXA ALTA (ex: [INÍCIO DA SOLENIDADE], [EXECUÇÃO DO HINO NACIONAL]).\n` +
-        `  • Texto de locução: Parágrafos diretos com nomes de autoridades, pessoas mencionadas e pontos de atenção devidamente marcados em negrito (**Nome da Autoridade**).`
+      `- Para Roteiro de Cerimonial, siga rigorosamente esta estrutura:\n` +
+        `  1. Cabeçalho nas 3 primeiras linhas (sem cabeçalhos de Governo/SAP/Polícia Penal):\n` +
+        `     • 1ª linha: ROTEIRO DO MESTRE DE CERIMÔNIAS\n` +
+        `     • 2ª linha: Nome oficial do evento extraído do pedido\n` +
+        `     • 3ª linha: Data por extenso e horário (ex: 04 de dezembro de 2026 – 8h30 ou 8h)\n` +
+        `     • Insira exatamente 1 linha em branco separando o cabeçalho do corpo do roteiro.\n` +
+        `  2. Corpo do roteiro:\n` +
+        `     • Início das falas do Mestre de Cerimônias com a marcação exata: MC: (ou MC –).\n` +
+        `     • Rubricas e orientações técnicas sempre em linha própria ou bloco isolado entre colchetes e em CAIXA ALTA (ex: [INÍCIO DA SOLENIDADE], [EXECUÇÃO DO HINO NACIONAL]).\n` +
+        `     • Marque em **negrito** na locução todos os nomes e cargos de autoridades/pessoas mencionadas e pontos importantes do evento (unidade/equipamento inaugurado, descerramento de placa, assinatura de termos, entregas simbólicas e alertas operacionais).\n` +
+        `  3. Listagem de composição de mesa / chamada de autoridades:\n` +
+        `     • Liste exatamente as autoridades informadas na seção [AUTORIDADES PRESENTES / PREVISTAS NO CERIMONIAL] (quando preenchida), respeitando a ordem e a grafia.\n` +
+        `     • Coloque cada autoridade em linha própria em **negrito** (- **Nome Completo – Cargo/Instituição**), para renderização em Arial 16 negrito, com exatamente 2 linhas em branco entre uma autoridade e a próxima para anotações manuais no evento.\n` +
+        `     • No restante do texto corrido do roteiro, não insira linhas em branco extras entre os parágrafos.`
     );
   }
 
@@ -411,246 +510,118 @@ export function buildCompleteWebChatPrompt(params: WebChatPromptParams): string 
   return sections.join('\n\n');
 }
 
+function extractHttpStatus(error: unknown): number | undefined {
+  const err = error as any;
+  if (typeof err?.status === 'number') return err.status;
+  if (typeof err?.code === 'number') return err.code;
+
+  const statusStr = String(err?.status || '').toUpperCase();
+  if (statusStr === 'INVALID_ARGUMENT') return 400;
+  if (statusStr === 'PERMISSION_DENIED') return 403;
+  if (statusStr === 'NOT_FOUND') return 404;
+  if (statusStr === 'RESOURCE_EXHAUSTED') return 429;
+  if (statusStr === 'UNAVAILABLE') return 503;
+
+  const msg = String(err?.message || '');
+  const codeMatch = msg.match(/\b(400|403|404|429|503)\b/);
+  if (codeMatch) return Number(codeMatch[1]);
+
+  const lower = msg.toLowerCase();
+  if (lower.includes('permission_denied')) return 403;
+  if (lower.includes('not_found') || lower.includes('not found')) return 404;
+  if (lower.includes('resource_exhausted') || lower.includes('quota') || lower.includes('rate limit')) {
+    return 429;
+  }
+  if (lower.includes('unavailable') || lower.includes('high demand') || lower.includes('overloaded')) {
+    return 503;
+  }
+  return undefined;
+}
+
 /**
- * Detects whether an error indicates exhausted credits, exceeded quota, billing, auth failure, or rate limit.
+ * Determines whether a Gemini model error should trigger fallback to the next model in the cascade
+ * (HTTP 400, 403, 404, 429, 503 — excluding explicit malformed/invalid API key rejections).
  */
-function isCreditOrQuotaError(error: unknown): boolean {
-  const status = error instanceof ProviderCallError ? error.status : (error as any)?.status;
+function shouldCascadeToNextModel(error: unknown): boolean {
+  const status = extractHttpStatus(error);
   const msg = String((error as any)?.message || '').toLowerCase();
 
-  if (status === 401 || status === 402 || status === 403 || status === 429 || status === 529) {
+  if (
+    msg.includes('api key not valid') ||
+    msg.includes('api_key_invalid') ||
+    msg.includes('chave de api do gemini inválida')
+  ) {
+    return false;
+  }
+
+  if (status === 400 || status === 403 || status === 404 || status === 429 || status === 503) {
     return true;
   }
 
-  const keywords = [
-    'credit balance',
-    'credit',
-    'insufficient_quota',
-    'insufficient quota',
-    'billing',
-    'usage limit',
+  const fallbackKeywords = [
+    'invalid_argument',
+    'permission_denied',
+    'not_found',
+    'resource_exhausted',
+    'unavailable',
+    'quota',
     'rate limit',
     'rate_limit',
-    'quota',
-    'resource_exhausted',
-    'exceeded',
-    'too many requests',
-    'overloaded',
     'high demand',
-    'invalid x-api-key',
-    'invalid_api_key',
-    'incorrect api key',
-    'api key not valid',
-    'api_key_invalid',
-    'permission_denied',
-    'authentication',
-    'unauthorized',
+    'overloaded',
+    'billing',
+    'paid',
   ];
 
-  return keywords.some((kw) => msg.includes(kw));
+  return fallbackKeywords.some((kw) => msg.includes(kw));
 }
 
-/**
- * 1. Direct browser REST call to Anthropic Claude
- */
-async function callClaudeDirect(
-  systemInstruction: string,
-  userPromptText: string,
-  apiKey: string,
-  model: string
-): Promise<GenerateTextResult> {
-  const chosenModel = model || 'claude-sonnet-4-20250514';
-
-  const response = await fetch('https://api.anthropic.com/v1/messages', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'x-api-key': apiKey,
-      'anthropic-version': '2023-06-01',
-      'anthropic-dangerous-direct-browser-access': 'true',
-    },
-    body: JSON.stringify({
-      model: chosenModel,
-      max_tokens: 4096,
-      system: systemInstruction,
-      messages: [
-        {
-          role: 'user',
-          content: userPromptText,
-        },
-      ],
-    }),
-  });
-
-  const rawText = await response.text();
-  let parsed: any = null;
-  try {
-    parsed = JSON.parse(rawText);
-  } catch {
-    parsed = null;
-  }
-
-  if (!response.ok) {
-    const apiErrMsg =
-      parsed?.error?.message ||
-      parsed?.message ||
-      rawText ||
-      `Erro na API Claude (${response.status})`;
-    throw new ProviderCallError('claude', response.status, apiErrMsg);
-  }
-
-  const text =
-    Array.isArray(parsed?.content)
-      ? parsed.content
-          .filter((block: any) => block.type === 'text' && block.text)
-          .map((block: any) => block.text)
-          .join('\n')
-      : '';
-
-  if (!text) {
-    throw new ProviderCallError('claude', 500, 'A API Claude retornou uma resposta sem texto.');
-  }
-
-  return {
-    text,
-    providerUsed: 'claude',
-    modelUsed: parsed?.model || chosenModel,
+async function callSingleGeminiModel(params: {
+  model: GeminiModelId;
+  systemInstruction: string;
+  userPromptText: string;
+  geminiKey?: string;
+  serverHasEnvKey?: boolean;
+  metadata?: {
+    formatType?: FormatType;
+    cerimonialSubtype?: CerimonialSubtype;
   };
-}
+}): Promise<GenerateTextResult> {
+  const clientKey = params.geminiKey?.trim();
 
-/**
- * 2. Direct browser REST call to OpenAI ChatGPT
- */
-async function callOpenAIDirect(
-  systemInstruction: string,
-  userPromptText: string,
-  apiKey: string,
-  model: string
-): Promise<GenerateTextResult> {
-  const chosenModel = model || 'gpt-4o';
-
-  const response = await fetch('https://api.openai.com/v1/chat/completions', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${apiKey}`,
-    },
-    body: JSON.stringify({
-      model: chosenModel,
-      messages: [
-        {
-          role: 'system',
-          content: systemInstruction,
-        },
-        {
-          role: 'user',
-          content: userPromptText,
-        },
-      ],
-      temperature: 0.4,
-    }),
-  });
-
-  const rawText = await response.text();
-  let parsed: any = null;
-  try {
-    parsed = JSON.parse(rawText);
-  } catch {
-    parsed = null;
-  }
-
-  if (!response.ok) {
-    const apiErrMsg =
-      parsed?.error?.message ||
-      parsed?.message ||
-      rawText ||
-      `Erro na API OpenAI (${response.status})`;
-    throw new ProviderCallError('chatgpt', response.status, apiErrMsg);
-  }
-
-  const text = parsed?.choices?.[0]?.message?.content || '';
-  if (!text) {
-    throw new ProviderCallError('chatgpt', 500, 'A API ChatGPT retornou uma resposta sem texto.');
-  }
-
-  return {
-    text,
-    providerUsed: 'chatgpt',
-    modelUsed: parsed?.model || chosenModel,
-  };
-}
-
-/**
- * 3a. Direct browser call to Google Gemini via @google/genai SDK (for GitHub Pages static SPA or personal key)
- */
-async function callGeminiClientSdk(
-  systemInstruction: string,
-  userPromptText: string,
-  apiKey: string,
-  model: string
-): Promise<GenerateTextResult> {
-  const modelsToTry = [
-    model || 'gemini-2.5-flash',
-    'gemini-2.5-flash',
-    'gemini-3.5-flash',
-    'gemini-4-hydrogen',
-  ].filter((m, i, arr) => arr.indexOf(m) === i);
-
-  const ai = new GoogleGenAI({ apiKey });
-  let lastError: ProviderCallError | null = null;
-
-  for (const currentModel of modelsToTry) {
+  if (clientKey) {
     try {
+      const ai = new GoogleGenAI({ apiKey: clientKey });
       const response = await ai.models.generateContent({
-        model: currentModel,
-        contents: [{ text: userPromptText }],
+        model: params.model,
+        contents: [{ text: params.userPromptText }],
         config: {
-          systemInstruction,
+          systemInstruction: params.systemInstruction,
         },
       });
 
       const generatedText = response.text || '';
       if (!generatedText) {
-        throw new ProviderCallError('gemini', 500, 'A API Gemini retornou uma resposta sem texto.');
+        throw new GeminiCallError(500, 'A API Gemini retornou uma resposta sem texto.');
       }
 
       return {
         text: generatedText,
-        providerUsed: 'gemini',
-        modelUsed: currentModel,
+        modelUsed: params.model,
       };
     } catch (err: any) {
-      const status = typeof err?.status === 'number' ? err.status : 500;
-      const msg = String(err?.message || 'Erro ao chamar API Gemini.');
-      const wrapped = new ProviderCallError('gemini', status, msg);
-
-      if (isCreditOrQuotaError(wrapped)) {
-        throw wrapped;
-      }
-      if (status === 404 || status === 503 || msg.includes('404') || msg.includes('503')) {
-        lastError = wrapped;
-        continue;
-      }
-      throw wrapped;
+      if (err instanceof GeminiCallError) throw err;
+      const status = extractHttpStatus(err) || 500;
+      const msg = String(err?.message || 'Erro ao chamar a API do Google Gemini.');
+      throw new GeminiCallError(status, msg);
     }
   }
 
-  throw lastError || new ProviderCallError('gemini', 500, 'Não foi possível gerar o texto com a API Gemini.');
-}
-
-/**
- * 3b. Unified Gemini caller: uses client key via @google/genai if provided, otherwise backend /api/gemini/generate
- */
-async function callGeminiProvider(
-  payload: GenerateRequestPayload,
-  systemInstruction: string,
-  userPromptText: string
-): Promise<GenerateTextResult> {
-  const clientKey = payload.apiKey?.trim();
-  const chosenModel = payload.model || 'gemini-2.5-flash';
-
-  if (clientKey) {
-    return callGeminiClientSdk(systemInstruction, userPromptText, clientKey, chosenModel);
+  if (!params.serverHasEnvKey) {
+    throw new GeminiCallError(
+      401,
+      'Chave de API do Google Gemini não configurada. Acesse "Configurações e Sincronização" para informar sua chave (padrão AQ. ou AIza).'
+    );
   }
 
   const response = await fetch('/api/gemini/generate', {
@@ -660,14 +631,12 @@ async function callGeminiProvider(
       Accept: 'application/json',
     },
     body: JSON.stringify({
-      formatType: payload.formatType,
-      cerimonialSubtype: payload.cerimonialSubtype,
-      extractedDocuments: payload.extractedDocuments || [],
-      rawInputText: payload.rawInputText,
-      extraNotes: payload.extraNotes,
-      model: chosenModel,
-      systemInstruction,
-      userPromptText,
+      formatType: params.metadata?.formatType,
+      cerimonialSubtype: params.metadata?.cerimonialSubtype,
+      model: params.model,
+      disableServerFallback: true,
+      systemInstruction: params.systemInstruction,
+      userPromptText: params.userPromptText,
     }),
   });
 
@@ -686,272 +655,116 @@ async function callGeminiProvider(
   if (response.ok && parsed?.text) {
     return {
       text: parsed.text,
-      providerUsed: 'gemini',
-      modelUsed: parsed.modelUsed || chosenModel,
+      modelUsed: parsed.modelUsed || params.model,
     };
   }
 
   const errMsg =
     parsed?.error ||
-    (isJson ? `Erro ${response.status} na API Gemini.` : 'Servidor Gemini indisponível no modo estático.');
-  throw new ProviderCallError('gemini', response.status || 500, errMsg);
+    (isJson
+      ? `Erro ${response.status} na API Gemini.`
+      : 'Servidor Gemini indisponível no modo estático. Configure sua chave Gemini em Configurações.');
+  throw new GeminiCallError(response.status || 500, errMsg);
 }
 
-function getOrderFromPreset(
-  preset: FallbackOrderPreset,
-  context: AITaskContext,
-  manualProvider?: 'auto' | AIProvider
-): AIProvider[] {
-  if (manualProvider && manualProvider !== 'auto') {
-    return [manualProvider];
+async function runGeminiWithCascade(params: {
+  context: AITaskContext;
+  modelSelection?: GeminiModelSelection;
+  systemInstruction: string;
+  userPromptText: string;
+  geminiKey?: string;
+  serverHasEnvKey?: boolean;
+  onFallbackNotice?: (message: string) => void;
+  metadata?: {
+    formatType?: FormatType;
+    cerimonialSubtype?: CerimonialSubtype;
+  };
+}): Promise<GenerateTextResult> {
+  const hasGemini = Boolean(params.geminiKey?.trim() || params.serverHasEnvKey);
+  if (!hasGemini) {
+    throw new Error(
+      'Nenhuma chave de API do Google Gemini configurada. Acesse "Configurações e Sincronização" para inserir sua chave.'
+    );
   }
 
-  switch (preset) {
-    case 'smart_auto':
-      return context === 'editorial'
-        ? ['claude', 'chatgpt', 'gemini']
-        : ['gemini', 'chatgpt', 'claude'];
-    case 'claude_first':
-      return ['claude', 'chatgpt', 'gemini'];
-    case 'chatgpt_first':
-      return ['chatgpt', 'gemini', 'claude'];
-    case 'gemini_first':
-      return ['gemini', 'chatgpt', 'claude'];
-    case 'gemini_only':
-      return ['gemini'];
-    case 'claude_only':
-      return ['claude'];
-    case 'chatgpt_only':
-      return ['chatgpt'];
-    default:
-      return context === 'editorial'
-        ? ['claude', 'chatgpt', 'gemini']
-        : ['gemini', 'chatgpt', 'claude'];
+  const modelsToTry = resolveGeminiModelsToTry(params.context, params.modelSelection);
+  let lastError: unknown = null;
+
+  for (let i = 0; i < modelsToTry.length; i++) {
+    const currentModel = modelsToTry[i];
+    const nextModel = i < modelsToTry.length - 1 ? modelsToTry[i + 1] : null;
+
+    try {
+      return await callSingleGeminiModel({
+        model: currentModel,
+        systemInstruction: params.systemInstruction,
+        userPromptText: params.userPromptText,
+        geminiKey: params.geminiKey,
+        serverHasEnvKey: params.serverHasEnvKey,
+        metadata: params.metadata,
+      });
+    } catch (err: any) {
+      lastError = err;
+
+      if (nextModel && shouldCascadeToNextModel(err)) {
+        params.onFallbackNotice?.(
+          `${getGeminiModelLabel(currentModel)} indisponível ou com limite atingido. Alternando automaticamente para ${getGeminiModelLabel(nextModel)}.`
+        );
+        continue;
+      }
+
+      throw err;
+    }
   }
+
+  throw lastError instanceof Error
+    ? lastError
+    : new Error('Não foi possível gerar a resposta com os modelos Google Gemini disponíveis.');
 }
 
 /**
- * Main Multi-IA Generation Router (Fila 1 — Produção Editorial: Claude -> ChatGPT -> Gemini by default).
- * - Skips unconfigured providers automatically.
- * - Fails over on credit/quota/auth/rate-limit/availability errors cleanly.
+ * Module 1 Editorial Generation (Notícias, Releases e Roteiros de Cerimonial).
+ * In 'auto' mode, starts at gemini-4-carbon and cascades down to gemini-3.5-flash-lite.
  */
 export async function generateInstitutionalText(
   payload: GenerateRequestPayload
 ): Promise<GenerateTextResult> {
   const { systemInstruction, userPromptText } = buildPrompts(payload);
-  const preset: FallbackOrderPreset = payload.fallbackOrder || 'smart_auto';
-
-  const hasGemini = Boolean(payload.apiKey?.trim() || payload.serverHasEnvKey);
-  const hasClaude = Boolean(payload.claudeApiKey?.trim());
-  const hasChatGPT = Boolean(payload.openaiApiKey?.trim());
-
-  const isConfigured = (provider: AIProvider): boolean => {
-    if (provider === 'gemini') return hasGemini;
-    if (provider === 'claude') return hasClaude;
-    return hasChatGPT;
-  };
-
-  const executeProvider = (provider: AIProvider): Promise<GenerateTextResult> => {
-    if (provider === 'claude') {
-      return callClaudeDirect(
-        systemInstruction,
-        userPromptText,
-        payload.claudeApiKey!.trim(),
-        payload.claudeModel || 'claude-sonnet-4-20250514'
-      );
-    }
-    if (provider === 'chatgpt') {
-      return callOpenAIDirect(
-        systemInstruction,
-        userPromptText,
-        payload.openaiApiKey!.trim(),
-        payload.openaiModel || 'gpt-4o'
-      );
-    }
-    return callGeminiProvider(payload, systemInstruction, userPromptText);
-  };
-
-  const priorityOrder = getOrderFromPreset(preset, 'editorial', payload.manualProvider);
-  const activeQueue = priorityOrder.filter(isConfigured);
-
-  if (activeQueue.length === 0) {
-    if (payload.manualProvider && payload.manualProvider !== 'auto') {
-      throw new Error(
-        `A chave de API do provedor selecionado (${PROVIDER_LABELS[payload.manualProvider]}) não está configurada. Acesse "Configurações e Sincronização" para informá-la.`
-      );
-    }
-    throw new Error(
-      'Nenhuma chave de API configurada para a fila de produção editorial. Acesse "Configurações e Sincronização" para configurar Claude, ChatGPT ou Gemini.'
-    );
-  }
-
-  let lastError: unknown = null;
-
-  for (let i = 0; i < activeQueue.length; i++) {
-    const currentProvider = activeQueue[i];
-    const nextProvider = i < activeQueue.length - 1 ? activeQueue[i + 1] : null;
-
-    try {
-      return await executeProvider(currentProvider);
-    } catch (err: any) {
-      lastError = err;
-
-      if (nextProvider && isCreditOrQuotaError(err)) {
-        const notice = `Cota ou créditos de ${PROVIDER_LABELS[currentProvider]} indisponíveis. Alternando automaticamente para ${PROVIDER_LABELS[nextProvider]}.`;
-        payload.onFallbackNotice?.(notice);
-        continue;
-      }
-
-      const status = err?.status;
-      const rawMsg = String(err?.message || '').toLowerCase();
-      if (
-        nextProvider &&
-        ((typeof status === 'number' && status >= 500) ||
-          status === 404 ||
-          rawMsg.includes('failed to fetch') ||
-          rawMsg.includes('networkerror'))
-      ) {
-        const notice = `${PROVIDER_LABELS[currentProvider]} indisponível no momento. Alternando automaticamente para ${PROVIDER_LABELS[nextProvider]}.`;
-        payload.onFallbackNotice?.(notice);
-        continue;
-      }
-
-      throw err;
-    }
-  }
-
-  throw lastError instanceof Error
-    ? lastError
-    : new Error('Não foi possível gerar o texto com os provedores de IA configurados.');
-}
-
-// ============================================================================
-// GENERIC MULTI-IA RUNNER (FILA 2 — DIÁRIO RÁPIDO & RELATÓRIOS: GEMINI -> CHATGPT -> CLAUDE)
-// ============================================================================
-
-async function runPromptWithFallback(params: {
-  systemInstruction: string;
-  userPromptText: string;
-  knowledgeBase: KnowledgeBase;
-  serverHasEnvKey?: boolean;
-  manualProvider?: 'auto' | AIProvider;
-  context?: AITaskContext;
-  onFallbackNotice?: (msg: string) => void;
-}): Promise<GenerateTextResult> {
-  const {
+  return runGeminiWithCascade({
+    context: 'editorial',
+    modelSelection: payload.modelSelection || 'auto',
     systemInstruction,
     userPromptText,
-    knowledgeBase,
-    serverHasEnvKey,
-    manualProvider,
-    context = 'administrative',
-    onFallbackNotice,
-  } = params;
-
-  const preset: FallbackOrderPreset = knowledgeBase.fallbackOrder || 'smart_auto';
-  const hasGemini = Boolean(knowledgeBase.apiKey?.trim() || serverHasEnvKey);
-  const hasClaude = Boolean(knowledgeBase.claudeApiKey?.trim());
-  const hasChatGPT = Boolean(knowledgeBase.openaiApiKey?.trim());
-
-  const isConfigured = (provider: AIProvider): boolean => {
-    if (provider === 'gemini') return hasGemini;
-    if (provider === 'claude') return hasClaude;
-    return hasChatGPT;
-  };
-
-  const dummyPayload: GenerateRequestPayload = {
-    formatType: 'noticia',
-    sectionConfig: knowledgeBase.noticia,
-    model: knowledgeBase.selectedModel || 'gemini-2.5-flash',
-    apiKey: knowledgeBase.apiKey,
-    serverHasEnvKey,
-  };
-
-  const executeProvider = (provider: AIProvider): Promise<GenerateTextResult> => {
-    if (provider === 'claude') {
-      return callClaudeDirect(
-        systemInstruction,
-        userPromptText,
-        knowledgeBase.claudeApiKey!.trim(),
-        knowledgeBase.claudeModel || 'claude-sonnet-4-20250514'
-      );
-    }
-    if (provider === 'chatgpt') {
-      return callOpenAIDirect(
-        systemInstruction,
-        userPromptText,
-        knowledgeBase.openaiApiKey!.trim(),
-        knowledgeBase.openaiModel || 'gpt-4o'
-      );
-    }
-    return callGeminiProvider(dummyPayload, systemInstruction, userPromptText);
-  };
-
-  const activeQueue = getOrderFromPreset(preset, context, manualProvider).filter(isConfigured);
-
-  if (activeQueue.length === 0) {
-    if (manualProvider && manualProvider !== 'auto') {
-      throw new Error(
-        `A chave de API do provedor selecionado (${PROVIDER_LABELS[manualProvider]}) não está configurada. Acesse "Configurações e Sincronização" para informá-la.`
-      );
-    }
-    throw new Error(
-      'Nenhuma chave de API configurada. Acesse "Configurações e Sincronização" para inserir sua chave gratuita do Google Gemini.'
-    );
-  }
-
-  let lastError: unknown = null;
-
-  for (let i = 0; i < activeQueue.length; i++) {
-    const currentProvider = activeQueue[i];
-    const nextProvider = i < activeQueue.length - 1 ? activeQueue[i + 1] : null;
-    try {
-      return await executeProvider(currentProvider);
-    } catch (err: any) {
-      lastError = err;
-      const status = err?.status;
-      const rawMsg = String(err?.message || '').toLowerCase();
-      if (
-        nextProvider &&
-        (isCreditOrQuotaError(err) ||
-          (typeof status === 'number' && status >= 500) ||
-          status === 404 ||
-          rawMsg.includes('failed to fetch') ||
-          rawMsg.includes('networkerror'))
-      ) {
-        onFallbackNotice?.(
-          `${PROVIDER_LABELS[currentProvider]} indisponível. Alternando automaticamente para ${PROVIDER_LABELS[nextProvider]}.`
-        );
-        continue;
-      }
-      throw err;
-    }
-  }
-
-  throw lastError instanceof Error
-    ? lastError
-    : new Error('Não foi possível concluir a solicitação com os provedores configurados.');
+    geminiKey: payload.geminiKey,
+    serverHasEnvKey: payload.serverHasEnvKey,
+    onFallbackNotice: payload.onFallbackNotice,
+    metadata: {
+      formatType: payload.formatType,
+      cerimonialSubtype: payload.cerimonialSubtype,
+    },
+  });
 }
 
 export interface DiaryClassificationResult {
   goalId: string;
   actionId: string;
   rationale: string;
-  providerUsed: AIProvider;
+  modelUsed: string;
 }
 
 /**
  * Classifies a short daily diary description against the 10 Goals & Actions of 2027.
+ * Module 2 Administrative Cascade in 'auto' mode: gemini-3.5-flash-lite -> gemini-3.8-flash -> gemini-4-hydrogen.
  */
 export async function classifyDiaryEntryWithAI(params: {
   description: string;
   goals: Goal2027[];
   knowledgeBase: KnowledgeBase;
   serverHasEnvKey?: boolean;
-  manualProvider?: 'auto' | AIProvider;
+  modelSelection?: GeminiModelSelection;
   onFallbackNotice?: (msg: string) => void;
 }): Promise<DiaryClassificationResult> {
-  const { description, goals, knowledgeBase, serverHasEnvKey, manualProvider, onFallbackNotice } =
+  const { description, goals, knowledgeBase, serverHasEnvKey, modelSelection, onFallbackNotice } =
     params;
 
   const catalog = goals
@@ -972,26 +785,26 @@ export async function classifyDiaryEntryWithAI(params: {
     `CATÁLOGO RESUMIDO DAS 10 METAS E AÇÕES 2027:\n${catalog}\n\n` +
     `Retorne apenas o objeto JSON com goalId, actionId e rationale.`;
 
-  const res = await runPromptWithFallback({
+  const res = await runGeminiWithCascade({
+    context: 'administrative',
+    modelSelection: modelSelection || knowledgeBase.defaultAdminModel || 'auto',
     systemInstruction,
     userPromptText,
-    knowledgeBase,
+    geminiKey: knowledgeBase.gemini_key,
     serverHasEnvKey,
-    manualProvider,
-    context: 'administrative',
     onFallbackNotice,
   });
 
   const jsonMatch = res.text.match(/\{[\s\S]*\}/);
   if (!jsonMatch) {
-    throw new Error('A IA não retornou uma classificação estruturada válida.');
+    throw new Error('O Gemini não retornou uma classificação estruturada válida.');
   }
 
   let parsed: any;
   try {
     parsed = JSON.parse(jsonMatch[0]);
   } catch {
-    throw new Error('Falha ao interpretar a sugestão de Meta retornada pela IA.');
+    throw new Error('Falha ao interpretar a sugestão de Meta retornada pelo Gemini.');
   }
 
   const matchedGoal = goals.find((g) => g.id === parsed.goalId) || goals[0];
@@ -1002,7 +815,7 @@ export async function classifyDiaryEntryWithAI(params: {
     goalId: matchedGoal.id,
     actionId: matchedAction.id,
     rationale: String(parsed.rationale || 'Classificação sugerida com base no escopo da meta.'),
-    providerUsed: res.providerUsed,
+    modelUsed: res.modelUsed,
   };
 }
 
@@ -1011,7 +824,7 @@ export interface BatchDiaryClassificationItem {
   goalId: string;
   actionId: string;
   rationale: string;
-  providerUsed: AIProvider;
+  modelUsed: string;
 }
 
 /**
@@ -1022,10 +835,10 @@ export async function classifyDiaryBatchWithAI(params: {
   goals: Goal2027[];
   knowledgeBase: KnowledgeBase;
   serverHasEnvKey?: boolean;
-  manualProvider?: 'auto' | AIProvider;
+  modelSelection?: GeminiModelSelection;
   onFallbackNotice?: (msg: string) => void;
 }): Promise<BatchDiaryClassificationItem[]> {
-  const { items, goals, knowledgeBase, serverHasEnvKey, manualProvider, onFallbackNotice } =
+  const { items, goals, knowledgeBase, serverHasEnvKey, modelSelection, onFallbackNotice } =
     params;
 
   if (items.length === 0) return [];
@@ -1035,7 +848,7 @@ export async function classifyDiaryBatchWithAI(params: {
       goals,
       knowledgeBase,
       serverHasEnvKey,
-      manualProvider,
+      modelSelection,
       onFallbackNotice,
     });
     return [
@@ -1044,7 +857,7 @@ export async function classifyDiaryBatchWithAI(params: {
         goalId: single.goalId,
         actionId: single.actionId,
         rationale: single.rationale,
-        providerUsed: single.providerUsed,
+        modelUsed: single.modelUsed,
       },
     ];
   }
@@ -1072,26 +885,26 @@ export async function classifyDiaryBatchWithAI(params: {
     `CATÁLOGO RESUMIDO DAS 10 METAS E AÇÕES 2027:\n${catalog}\n\n` +
     `Retorne apenas o array JSON com um objeto para cada id informado.`;
 
-  const res = await runPromptWithFallback({
+  const res = await runGeminiWithCascade({
+    context: 'administrative',
+    modelSelection: modelSelection || knowledgeBase.defaultAdminModel || 'auto',
     systemInstruction,
     userPromptText,
-    knowledgeBase,
+    geminiKey: knowledgeBase.gemini_key,
     serverHasEnvKey,
-    manualProvider,
-    context: 'administrative',
     onFallbackNotice,
   });
 
   const arrayMatch = res.text.match(/\[[\s\S]*\]/);
   if (!arrayMatch) {
-    throw new Error('A IA não retornou uma lista JSON estruturada válida.');
+    throw new Error('O Gemini não retornou uma lista JSON estruturada válida.');
   }
 
   let parsedList: any[];
   try {
     parsedList = JSON.parse(arrayMatch[0]);
   } catch {
-    throw new Error('Falha ao interpretar as classificações retornadas pela IA.');
+    throw new Error('Falha ao interpretar as classificações retornadas pelo Gemini.');
   }
 
   return items.map((item) => {
@@ -1108,7 +921,7 @@ export async function classifyDiaryBatchWithAI(params: {
       rationale: String(
         found?.rationale || 'Classificação sugerida com base no escopo da meta.'
       ),
-      providerUsed: res.providerUsed,
+      modelUsed: res.modelUsed,
     };
   });
 }
@@ -1140,6 +953,7 @@ export function buildIndividualReportWebChatPrompt(params: {
 
 /**
  * Drafts formal administrative prose for an Individual / Circumstantiated Action Report.
+ * Module 2 Administrative Cascade in 'auto' mode: gemini-3.5-flash-lite -> gemini-3.8-flash -> gemini-4-hydrogen.
  */
 export async function draftIndividualActionReportWithAI(params: {
   goal: Goal2027;
@@ -1149,7 +963,7 @@ export async function draftIndividualActionReportWithAI(params: {
   rawTopics: string;
   knowledgeBase: KnowledgeBase;
   serverHasEnvKey?: boolean;
-  manualProvider?: 'auto' | AIProvider;
+  modelSelection?: GeminiModelSelection;
   onFallbackNotice?: (msg: string) => void;
 }): Promise<GenerateTextResult> {
   const systemInstruction =
@@ -1158,13 +972,13 @@ export async function draftIndividualActionReportWithAI(params: {
 
   const userPromptText = buildIndividualReportWebChatPrompt(params);
 
-  return runPromptWithFallback({
+  return runGeminiWithCascade({
+    context: 'administrative',
+    modelSelection: params.modelSelection || params.knowledgeBase.defaultAdminModel || 'auto',
     systemInstruction,
     userPromptText,
-    knowledgeBase: params.knowledgeBase,
+    geminiKey: params.knowledgeBase.gemini_key,
     serverHasEnvKey: params.serverHasEnvKey,
-    manualProvider: params.manualProvider,
-    context: 'administrative',
     onFallbackNotice: params.onFallbackNotice,
   });
 }

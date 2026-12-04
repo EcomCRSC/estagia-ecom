@@ -49,6 +49,7 @@ app.post('/api/gemini/generate', async (req, res) => {
       referenceFiles, // Array of { name: string; extractedText: string }
       generatePhotoCaptions,
       model,
+      disableServerFallback,
       clientKey,
       systemInstruction: prebuiltSystemInstruction,
       userPromptText: prebuiltUserPromptText,
@@ -166,13 +167,17 @@ app.post('/api/gemini/generate', async (req, res) => {
       }
     }
 
-    const chosenModel = model || 'gemini-2.5-flash';
-    const modelsToTry = [
-      chosenModel,
-      'gemini-3.5-flash',
-      'gemini-4-hydrogen',
-      'gemini-2.5-flash',
-    ].filter((m, i, arr) => arr.indexOf(m) === i);
+    const chosenModel = model || 'gemini-4-hydrogen';
+    const modelsToTry = disableServerFallback
+      ? [chosenModel]
+      : [
+          chosenModel,
+          'gemini-4-carbon',
+          'gemini-4-neon',
+          'gemini-4-hydrogen',
+          'gemini-3.8-flash',
+          'gemini-3.5-flash-lite',
+        ].filter((m, i, arr) => arr.indexOf(m) === i);
 
     let lastError: any = null;
     let generatedText = '';
@@ -199,12 +204,24 @@ app.post('/api/gemini/generate', async (req, res) => {
         console.warn(`[Gemini] Modelo ${currentModel} falhou:`, err?.status || err?.message);
         lastError = err;
         const errMsg = String(err?.message || '');
+        const lowerMsg = errMsg.toLowerCase();
+        const isInvalidKey =
+          lowerMsg.includes('api key not valid') || lowerMsg.includes('api_key_invalid');
+
         if (
-          err?.status === 503 ||
-          err?.status === 'UNAVAILABLE' ||
-          errMsg.includes('503') ||
-          err?.status === 404 ||
-          errMsg.includes('404')
+          !disableServerFallback &&
+          !isInvalidKey &&
+          (err?.status === 400 ||
+            err?.status === 403 ||
+            err?.status === 404 ||
+            err?.status === 429 ||
+            err?.status === 503 ||
+            err?.status === 'INVALID_ARGUMENT' ||
+            err?.status === 'PERMISSION_DENIED' ||
+            err?.status === 'NOT_FOUND' ||
+            err?.status === 'RESOURCE_EXHAUSTED' ||
+            err?.status === 'UNAVAILABLE' ||
+            /\b(400|403|404|429|503)\b/.test(errMsg))
         ) {
           continue;
         }
@@ -228,23 +245,37 @@ app.post('/api/gemini/generate', async (req, res) => {
       httpStatus = error.status;
     } else if (typeof error?.code === 'number' && error.code >= 100 && error.code < 600) {
       httpStatus = error.code;
-    } else if (rawMsg.includes('429') || rawMsg.toLowerCase().includes('quota') || rawMsg.toLowerCase().includes('rate limit')) {
+    } else if (error?.status === 'INVALID_ARGUMENT') {
+      httpStatus = 400;
+    } else if (error?.status === 'PERMISSION_DENIED') {
+      httpStatus = 403;
+    } else if (error?.status === 'NOT_FOUND') {
+      httpStatus = 404;
+    } else if (
+      error?.status === 'RESOURCE_EXHAUSTED' ||
+      rawMsg.includes('429') ||
+      rawMsg.toLowerCase().includes('quota') ||
+      rawMsg.toLowerCase().includes('rate limit')
+    ) {
       httpStatus = 429;
-    } else if (error?.status === 'UNAVAILABLE' || rawMsg.includes('503') || rawMsg.includes('high demand')) {
+    } else if (
+      error?.status === 'UNAVAILABLE' ||
+      rawMsg.includes('503') ||
+      rawMsg.includes('high demand')
+    ) {
       httpStatus = 503;
     } else if (
-      error?.status === 'PERMISSION_DENIED' ||
       rawMsg.includes('PERMISSION_DENIED') ||
       rawMsg.includes('API key not valid') ||
       rawMsg.includes('insufficient authentication scopes')
     ) {
       httpStatus = 403;
-    } else if (error?.status === 'NOT_FOUND' || rawMsg.includes('404') || rawMsg.includes('not found')) {
+    } else if (rawMsg.includes('404') || rawMsg.includes('not found')) {
       httpStatus = 404;
     }
 
     if (httpStatus === 429) {
-      userMsg = `Cota do Gemini excedida ou limite de requisições atingido (429 rate limit / quota). ${rawMsg}`;
+      userMsg = `Cota do Gemini excedida ou limite de requisições atingido (429). ${rawMsg}`;
     } else if (httpStatus === 503 || rawMsg.includes('high demand') || rawMsg.includes('temporarily')) {
       userMsg =
         'O modelo Gemini está temporariamente sobrecarregado (503). Por favor, aguarde alguns instantes e tente novamente.';
@@ -255,10 +286,10 @@ app.post('/api/gemini/generate', async (req, res) => {
       rawMsg.includes('authentication scopes')
     ) {
       userMsg =
-        'Chave de API do Gemini não autorizada ou inválida. Verifique a chave nas configurações.';
+        'Chave de API do Gemini não autorizada ou inválida para este modelo. Verifique a chave nas configurações.';
     } else if (httpStatus === 404 || rawMsg.includes('is no longer available')) {
       userMsg =
-        'O modelo Gemini selecionado não está disponível. Tente selecionar gemini-2.5-flash ou gemini-3.5-flash.';
+        'O modelo Gemini selecionado não está disponível na API para esta chave.';
     } else if (rawMsg) {
       try {
         const parsed = JSON.parse(rawMsg);

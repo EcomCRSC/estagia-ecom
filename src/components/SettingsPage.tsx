@@ -9,7 +9,6 @@ import {
   AlertCircle,
   Eye,
   EyeOff,
-  ArrowRightLeft,
   Sheet,
   RefreshCw,
   Copy,
@@ -20,7 +19,7 @@ import {
 import {
   KnowledgeBase,
   DraftHistoryItem,
-  FallbackOrderPreset,
+  GeminiModelSelection,
   Goal2027,
   PlanningRegistros2027,
   SupportRecord,
@@ -32,7 +31,7 @@ import {
   importFullBackupJson,
   saveDraftHistory,
 } from '../services/storageService';
-import { FALLBACK_ORDER_LABELS } from '../services/geminiService';
+import { GEMINI_MODEL_OPTIONS } from '../services/geminiService';
 import { GOOGLE_APPS_SCRIPT_TEMPLATE, DEFAULT_GAS_URL } from '../services/sheetsSyncService';
 
 interface SettingsPageProps {
@@ -69,8 +68,6 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   onPullAllFromSheets,
 }) => {
   const [showGeminiKey, setShowGeminiKey] = useState(false);
-  const [showClaudeKey, setShowClaudeKey] = useState(false);
-  const [showOpenaiKey, setShowOpenaiKey] = useState(false);
   const [showScriptCode, setShowScriptCode] = useState(false);
   const [scriptCopied, setScriptCopied] = useState(false);
   const [statusMessage, setStatusMessage] = useState<{
@@ -166,13 +163,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     }
     onUpdateKnowledgeBase({
       ...DEFAULT_KNOWLEDGE_BASE,
-      apiKey: knowledgeBase.apiKey,
-      selectedModel: knowledgeBase.selectedModel,
-      claudeApiKey: knowledgeBase.claudeApiKey,
-      claudeModel: knowledgeBase.claudeModel,
-      openaiApiKey: knowledgeBase.openaiApiKey,
-      openaiModel: knowledgeBase.openaiModel,
-      fallbackOrder: knowledgeBase.fallbackOrder,
+      gemini_key: knowledgeBase.gemini_key,
+      defaultEditorialModel: knowledgeBase.defaultEditorialModel,
+      defaultAdminModel: knowledgeBase.defaultAdminModel,
       appsScriptUrl: knowledgeBase.appsScriptUrl,
     });
     setConfirmReset(false);
@@ -321,65 +314,28 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         </div>
       </section>
 
-      {/* Section 2: Conexões de IA (Chaves Compartilhadas) */}
+      {/* Section 2: Google Gemini (Chave e Modelos Padrão) */}
       <section className="bg-white rounded-xl border border-[#E7E5E4] p-6 space-y-6">
         <div className="border-b border-[#E7E5E4] pb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
             <h2 className="text-base font-semibold text-[#1C1917] flex items-center gap-2">
               <KeyRound className="w-4 h-4 text-[#4C1D24]" strokeWidth={1.75} />
-              <span>Conexões de IA e Chaves Compartilhadas</span>
+              <span>Google Gemini · Chave da API e Modelos Padrão</span>
             </h2>
             <p className="text-xs text-[#57534E] mt-1">
-              Chaves salvas localmente no navegador e sincronizáveis na aba Configuracoes. Priorizamos a chave gratuita do Google Gemini.
+              Operação exclusiva via Google Gemini. A chave{' '}
+              <span className="font-mono text-[#1C1917]">gemini_key</span> e os modelos padrão ficam salvos localmente e sincronizados na aba{' '}
+              <span className="font-mono text-[#1C1917]">Configuracoes</span> do Google Sheets.
             </p>
           </div>
           <span className="text-xs text-[#57534E] whitespace-nowrap">Salvamento automático</span>
         </div>
 
-        {/* Fallback Order Selector */}
-        <div className="p-4 rounded-lg bg-[#F8F7F6] border border-[#E7E5E4] space-y-2">
-          <label
-            htmlFor="fallback-order-select"
-            className="text-xs font-semibold text-[#1C1917] flex items-center gap-2"
-          >
-            <ArrowRightLeft className="w-4 h-4 text-[#854D0E]" strokeWidth={1.75} />
-            <span>Ordem de Prioridade e Fallback Automático</span>
-          </label>
-          <select
-            id="fallback-order-select"
-            value={knowledgeBase.fallbackOrder || 'smart_auto'}
-            onChange={(e) =>
-              onUpdateKnowledgeBase({
-                ...knowledgeBase,
-                fallbackOrder: e.target.value as FallbackOrderPreset,
-                routingCustomized: true,
-              })
-            }
-            className="w-full p-2.5 text-xs font-medium text-[#1C1917] bg-white border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E]"
-          >
-            {(Object.keys(FALLBACK_ORDER_LABELS) as FallbackOrderPreset[]).map((preset) => (
-              <option key={preset} value={preset}>
-                {FALLBACK_ORDER_LABELS[preset]}
-              </option>
-            ))}
-          </select>
-          <div className="text-[11px] text-[#57534E] space-y-0.5 pt-1 leading-relaxed">
-            <p>
-              <strong className="text-[#1C1917]">Fila 1 · Produção Editorial (Módulo 1):</strong>{' '}
-              Claude &rarr; ChatGPT &rarr; Gemini
-            </p>
-            <p>
-              <strong className="text-[#1C1917]">Fila 2 · Diário Rápido e Relatórios (Módulo 2):</strong>{' '}
-              Gemini &rarr; ChatGPT &rarr; Claude
-            </p>
-          </div>
-        </div>
-
-        {/* Google Gemini */}
-        <div className="space-y-3 pt-1">
+        {/* Google Gemini API Key */}
+        <div className="space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <label htmlFor="gemini-key-input" className="text-sm font-semibold text-[#1C1917]">
-              Google Gemini (Chave Gratuita · Padrão AQ. / AIza)
+              Chave da API Google Gemini (Padrão AQ.Ab8... ou AIza...)
             </label>
             <span className="text-xs text-[#57534E]">
               {serverHasEnvKey
@@ -392,14 +348,14 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             <input
               id="gemini-key-input"
               type={showGeminiKey ? 'text' : 'password'}
-              value={knowledgeBase.apiKey || ''}
+              value={knowledgeBase.gemini_key || ''}
               onChange={(e) =>
-                onUpdateKnowledgeBase({ ...knowledgeBase, apiKey: e.target.value })
+                onUpdateKnowledgeBase({ ...knowledgeBase, gemini_key: e.target.value })
               }
               placeholder={
                 serverHasEnvKey
                   ? 'AQ.Ab8... ou AIzaSy... (opcional neste ambiente)'
-                  : 'Cole sua chave do Google AI Studio (AQ.Ab8... ou AIzaSy...)'
+                  : 'Cole sua chave do Google Gemini (AQ.Ab8... ou AIzaSy...)'
               }
               className="flex-1 p-2.5 text-xs font-mono text-[#1C1917] bg-white border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E]"
             />
@@ -416,114 +372,70 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               )}
             </button>
           </div>
-
-          <div className="flex flex-wrap items-center gap-3">
-            <span className="text-xs text-[#57534E] flex items-center gap-1.5">
-              <Cpu className="w-3.5 h-3.5" strokeWidth={1.75} />
-              Modelo Gemini:
-            </span>
-            <select
-              value={knowledgeBase.selectedModel || 'gemini-2.5-flash'}
-              onChange={(e) =>
-                onUpdateKnowledgeBase({ ...knowledgeBase, selectedModel: e.target.value })
-              }
-              className="p-2 text-xs font-mono text-[#1C1917] bg-white border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E]"
-            >
-              <option value="gemini-2.5-flash">gemini-2.5-flash (Recomendado)</option>
-              <option value="gemini-3.5-flash">gemini-3.5-flash</option>
-              <option value="gemini-4-hydrogen">gemini-4-hydrogen</option>
-            </select>
-          </div>
         </div>
 
-        {/* Claude & ChatGPT */}
+        {/* Default Gemini Model Selectors per Module */}
         <div className="pt-4 border-t border-[#E7E5E4] grid grid-cols-1 md:grid-cols-2 gap-5">
-          <div className="space-y-2.5">
-            <div className="flex items-center justify-between">
-              <label htmlFor="claude-key-input" className="text-xs font-semibold text-[#1C1917]">
-                Claude · Anthropic (Opcional)
-              </label>
-              <span className="text-[11px] font-mono text-[#57534E]">api.anthropic.com</span>
-            </div>
-            <div className="flex gap-2">
-              <input
-                id="claude-key-input"
-                type={showClaudeKey ? 'text' : 'password'}
-                value={knowledgeBase.claudeApiKey || ''}
-                onChange={(e) =>
-                  onUpdateKnowledgeBase({ ...knowledgeBase, claudeApiKey: e.target.value })
-                }
-                placeholder="sk-ant-api03-..."
-                className="flex-1 p-2.5 text-xs font-mono text-[#1C1917] bg-white border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E]"
-              />
-              <button
-                type="button"
-                onClick={() => setShowClaudeKey(!showClaudeKey)}
-                className="px-2.5 rounded-lg border border-[#E7E5E4] text-[#57534E] hover:text-[#1C1917] bg-[#F8F7F6] cursor-pointer"
-                aria-label={showClaudeKey ? 'Ocultar chave Claude' : 'Mostrar chave Claude'}
-              >
-                {showClaudeKey ? (
-                  <EyeOff className="w-4 h-4" strokeWidth={1.75} />
-                ) : (
-                  <Eye className="w-4 h-4" strokeWidth={1.75} />
-                )}
-              </button>
-            </div>
-            <select
-              value={knowledgeBase.claudeModel || 'claude-sonnet-4-20250514'}
-              onChange={(e) =>
-                onUpdateKnowledgeBase({ ...knowledgeBase, claudeModel: e.target.value })
-              }
-              className="w-full p-2 text-xs font-mono text-[#1C1917] bg-white border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E]"
+          <div className="p-4 rounded-lg bg-[#F8F7F6] border border-[#E7E5E4] space-y-2.5">
+            <label
+              htmlFor="default-editorial-model-select"
+              className="text-xs font-semibold text-[#1C1917] flex items-center gap-1.5"
             >
-              <option value="claude-sonnet-4-20250514">claude-sonnet-4-20250514</option>
-              <option value="claude-3-7-sonnet-20250219">claude-3-7-sonnet-20250219</option>
-              <option value="claude-3-5-haiku-20241022">claude-3-5-haiku-20241022</option>
+              <Cpu className="w-3.5 h-3.5 text-[#4C1D24] shrink-0" strokeWidth={1.75} />
+              <span>Modelo Padrão — Módulo 1 (Produção Editorial)</span>
+            </label>
+            <select
+              id="default-editorial-model-select"
+              value={knowledgeBase.defaultEditorialModel || 'auto'}
+              onChange={(e) =>
+                onUpdateKnowledgeBase({
+                  ...knowledgeBase,
+                  defaultEditorialModel: e.target.value as GeminiModelSelection,
+                })
+              }
+              className="w-full p-2.5 text-xs font-medium text-[#1C1917] bg-white border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E]"
+            >
+              {GEMINI_MODEL_OPTIONS.map((opt) => (
+                <option key={opt.id} value={opt.id}>
+                  {opt.id === 'auto' ? opt.label : `${opt.label} — ${opt.description}`}
+                </option>
+              ))}
             </select>
+            <p className="text-[11px] text-[#57534E] leading-relaxed">
+              No modo <strong className="text-[#1C1917]">Automático</strong>, inicia em{' '}
+              <span className="font-mono text-[#1C1917]">Gemini 4 Carbon</span> e rebaixa automaticamente em caso de indisponibilidade/limite (400, 403, 404, 429, 503): Carbon &rarr; Neon &rarr; Hydrogen &rarr; 3.8 Flash &rarr; 3.5 Flash-Lite.
+            </p>
           </div>
 
-          <div className="space-y-2.5">
-            <div className="flex items-center justify-between">
-              <label htmlFor="openai-key-input" className="text-xs font-semibold text-[#1C1917]">
-                ChatGPT · OpenAI (Opcional)
-              </label>
-              <span className="text-[11px] font-mono text-[#57534E]">api.openai.com</span>
-            </div>
-            <div className="flex gap-2">
-              <input
-                id="openai-key-input"
-                type={showOpenaiKey ? 'text' : 'password'}
-                value={knowledgeBase.openaiApiKey || ''}
-                onChange={(e) =>
-                  onUpdateKnowledgeBase({ ...knowledgeBase, openaiApiKey: e.target.value })
-                }
-                placeholder="sk-proj-..."
-                className="flex-1 p-2.5 text-xs font-mono text-[#1C1917] bg-white border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E]"
-              />
-              <button
-                type="button"
-                onClick={() => setShowOpenaiKey(!showOpenaiKey)}
-                className="px-2.5 rounded-lg border border-[#E7E5E4] text-[#57534E] hover:text-[#1C1917] bg-[#F8F7F6] cursor-pointer"
-                aria-label={showOpenaiKey ? 'Ocultar chave OpenAI' : 'Mostrar chave OpenAI'}
-              >
-                {showOpenaiKey ? (
-                  <EyeOff className="w-4 h-4" strokeWidth={1.75} />
-                ) : (
-                  <Eye className="w-4 h-4" strokeWidth={1.75} />
-                )}
-              </button>
-            </div>
-            <select
-              value={knowledgeBase.openaiModel || 'gpt-4o'}
-              onChange={(e) =>
-                onUpdateKnowledgeBase({ ...knowledgeBase, openaiModel: e.target.value })
-              }
-              className="w-full p-2 text-xs font-mono text-[#1C1917] bg-white border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E]"
+          <div className="p-4 rounded-lg bg-[#F8F7F6] border border-[#E7E5E4] space-y-2.5">
+            <label
+              htmlFor="default-admin-model-select"
+              className="text-xs font-semibold text-[#1C1917] flex items-center gap-1.5"
             >
-              <option value="gpt-4o">gpt-4o</option>
-              <option value="gpt-4o-mini">gpt-4o-mini</option>
-              <option value="gpt-4.1">gpt-4.1</option>
+              <Cpu className="w-3.5 h-3.5 text-[#854D0E] shrink-0" strokeWidth={1.75} />
+              <span>Modelo Padrão — Módulo 2 (Relatórios e Diário Rápido)</span>
+            </label>
+            <select
+              id="default-admin-model-select"
+              value={knowledgeBase.defaultAdminModel || 'auto'}
+              onChange={(e) =>
+                onUpdateKnowledgeBase({
+                  ...knowledgeBase,
+                  defaultAdminModel: e.target.value as GeminiModelSelection,
+                })
+              }
+              className="w-full p-2.5 text-xs font-medium text-[#1C1917] bg-white border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E]"
+            >
+              {GEMINI_MODEL_OPTIONS.map((opt) => (
+                <option key={opt.id} value={opt.id}>
+                  {opt.id === 'auto' ? opt.label : `${opt.label} — ${opt.description}`}
+                </option>
+              ))}
             </select>
+            <p className="text-[11px] text-[#57534E] leading-relaxed">
+              No modo <strong className="text-[#1C1917]">Automático</strong>, inicia no modelo mais leve e econômico:{' '}
+              <span className="font-mono text-[#1C1917]">Gemini 3.5 Flash-Lite</span> &rarr; 3.8 Flash &rarr; 4 Hydrogen.
+            </p>
           </div>
         </div>
       </section>

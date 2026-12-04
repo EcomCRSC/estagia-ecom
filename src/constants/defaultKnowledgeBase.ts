@@ -1,5 +1,10 @@
 import { KnowledgeBase, FormatMetadata, CerimonialSubtype, CerimonialSubtypeConfig } from '../types';
 import { DEFAULT_GAS_URL } from '../services/sheetsSyncService';
+import {
+  DEFAULT_AUTHORITIES_CRSC_LIST,
+  DEFAULT_AUTHORITIES_OFICIAL_LIST,
+  serializeAuthorityEntries,
+} from '../utils/authoritiesUtils';
 
 export const FORMAT_METADATA: Record<string, FormatMetadata> = {
   noticia: {
@@ -33,7 +38,7 @@ export const FORMAT_METADATA: Record<string, FormatMetadata> = {
     title: 'Roteiro de Cerimonial',
     shortLabel: 'Cerimonial',
     description: 'Roteiro de púlpito para solenidades, formaturas, inaugurações e jornadas.',
-    docxSummary: 'Arial 16pt · Espaçamento 1.5 · Rubricas 12pt vermelho itálico em caixa alta',
+    docxSummary: 'Arial 16pt · Espaçamento 1.5 · MC azul · Rubricas 10pt vermelho itálico · Cabeçalho 18/14/12pt',
     defaultFormatting: {
       fontFamily: 'Arial',
       fontSizePt: 16,
@@ -190,64 +195,41 @@ export const DEFAULT_CERIMONIAL_SUBTYPES_CONFIG: Record<CerimonialSubtype, Cerim
 - Decreto Federal nº 70.274/1972: Ordem Geral de Precedência entre Poderes Executivo, Judiciário e Municipal.
 - Lei nº 7.210/1984 (LEP - Arts. 25 a 27 sobre Atenção ao Egresso; Art. 147 a 150 sobre Penas Restritivas de Direitos).
 - Resoluções da Secretaria da Administração Penitenciária (SAP) de criação de CPMAs e CAEFs em regime de cooperação técnica.`,
-    examples: `ROTEIRO OFICIAL DE CERIMONIAL E PROTOCOLO
-SOLENIDADE DE INAUGURAÇÃO DA CENTRAL DE PENAS E MEDIDAS ALTERNATIVAS (CPMA)
-COORDENADORIA DE REINTEGRAÇÃO SOCIAL E CIDADANIA (CRSC) E POLÍCIA PENAL DO ESTADO DE SÃO PAULO
+    examples: `ROTEIRO DO MESTRE DE CERIMÔNIAS
+Solenidade de Inauguração da Central de Penas e Medidas Alternativas (CPMA)
+04 de dezembro de 2026 – 8h30
 
 [MESTRE DE CERIMÔNIAS AO PÚLPITO - VERIFICAR CONEXÃO DE SOM]
-
 [1. ABERTURA SOLENE]
-MESTRE DE CERIMÔNIAS:
-"Senhoras e senhores, autoridades dos Poderes Executivo, Judiciário e Legislativo, policiais penais, servidores e convidados: Tenham todos um excelente dia.
-
-A Secretaria da Administração Penitenciária do Estado de São Paulo, por meio de sua Coordenadoria de Reintegração Social e Cidadania - CRSC, e a Prefeitura Municipal têm a honra de receber a todos para a solenidade de inauguração da nova Central de Penas e Medidas Alternativas - CPMA da Comarca.
-
-A instalação desta unidade consolida uma política pública moderna e humanizada, promovendo o cumprimento pedagógico de penas restritivas de direitos, o trabalho em prol da comunidade e o fortalecimento da segurança pública com inclusão e cidadania."
-
+MC: Senhoras e senhores, autoridades dos Poderes Executivo, Judiciário e Legislativo, policiais penais, servidores e convidados: tenham todos um excelente dia. A **Coordenadoria de Reintegração Social e Cidadania (CRSC)** e a **Prefeitura Municipal** têm a honra de recebê-los para a **Solenidade de Inauguração da nova Central de Penas e Medidas Alternativas (CPMA)**.
 [2. COMPOSIÇÃO DO DISPOSITIVO DE HONRA]
-MESTRE DE CERIMÔNIAS:
-"Para presidir este ato solene e compor o Dispositivo de Honra, convidamos:
-- A Ilustríssima Senhora Coordenadora de Reintegração Social e Cidadania do Estado de São Paulo, Mirian Barrocal Tardim Collete;
-- O Excelentíssimo Senhor Doutor Juiz de Direito da Vara de Execuções Criminais da Comarca, Doutor [NOME];
-- O Excelentíssimo Senhor Prefeito Municipal de [CIDADE], Senhor [NOME];
-- O Ilustríssimo Senhor Diretor Regional da Polícia Penal, Policial Penal [NOME];
-- A Ilustríssima Senhora Promotora de Justiça, Doutora [NOME].
+MC: Para presidir este ato solene e compor o Dispositivo de Honra, convidamos:
+- **A Ilustríssima Senhora Coordenadora de Reintegração Social e Cidadania, Mirian Barrocal Tardim Collete**
 
-[AGUARDAR AUTORIDADES OCUPAREM SEUS LUGARES NO DISPOSITIVO DE HONRA]"
 
+- **O Excelentíssimo Senhor Doutor Juiz de Direito da Vara de Execuções Criminais, Doutor [NOME]**
+
+
+- **O Excelentíssimo Senhor Prefeito Municipal de [CIDADE], Senhor [NOME]**
+
+
+- **O Ilustríssimo Senhor Diretor Regional da Polícia Penal, Policial Penal [NOME]**
+[AGUARDAR AUTORIDADES OCUPAREM SEUS LUGARES NO DISPOSITIVO DE HONRA]
 [3. EXECUÇÃO DO HINO NACIONAL BRASILEIRO]
-MESTRE DE CERIMÔNIAS:
-"Convidamos todos os presentes para que, em posição de respeito, acompanhemos a execução do HINO NACIONAL BRASILEIRO."
+MC: Convidamos todos os presentes para que, em posição de respeito, acompanhemos a execução do **Hino Nacional Brasileiro**.
 [EXECUÇÃO DO HINO NACIONAL BRASILEIRO]
 [APÓS O HINO, CONVIDAR A TODOS A RETOMAREM SEUS ASSENTOS]
-
 [4. PRONUNCIAMENTOS OFICIAIS]
-MESTRE DE CERIMÔNIAS:
-"Dando início aos pronunciamentos oficiais, concedemos a palavra ao Ilustríssimo Senhor Diretor Regional da Polícia Penal, Policial Penal [NOME]."
+MC: Dando início aos pronunciamentos oficiais, concedemos a palavra ao **Ilustríssimo Senhor Diretor Regional da Polícia Penal, Policial Penal [NOME]**.
 [PRONUNCIAMENTO]
-
-MESTRE DE CERIMÔNIAS:
-"Com a palavra, o Meritíssimo Juiz de Direito da Vara de Execuções Criminais, Doutor [NOME]."
-[PRONUNCIAMENTO]
-
-MESTRE DE CERIMÔNIAS:
-"Ouviremos agora as palavras do Excelentíssimo Senhor Prefeito Municipal de [CIDADE], Senhor [NOME]."
-[PRONUNCIAMENTO]
-
-MESTRE DE CERIMÔNIAS:
-"Para seu pronunciamento e representando a Secretaria da Administração Penitenciária, tem a palavra a Ilustríssima Senhora Coordenadora da CRSC, Mirian Barrocal Tardim Collete."
+MC: Para seu pronunciamento, tem a palavra a **Ilustríssima Senhora Coordenadora da CRSC, Mirian Barrocal Tardim Collete**.
 [PRONUNCIAMENTO DA COORDENADORA]
-
 [5. ATO SOLENE DE DESCERRAMENTO DA PLACA]
-MESTRE DE CERIMÔNIAS:
-"Convidamos a Coordenadora da CRSC, Mirian Barrocal Tardim Collete, o Prefeito Municipal e o Juiz da Vara de Execuções Criminais para se aproximarem da placa inaugural.
-
+MC: Convidamos a **Coordenadora da CRSC, Mirian Barrocal Tardim Collete**, o **Prefeito Municipal** e o **Juiz da Vara de Execuções Criminais** para o **descerramento da placa inaugural**.
 [CONTAGEM REGRESSIVA: TRÊS, DOIS, UM... DESCERRAMENTO DA PLACA]
-[SALVA DE PALMAS - REGISTRO FOTOGRÁFICO OFICIAL]"
-
+[SALVA DE PALMAS - REGISTRO FOTOGRÁFICO OFICIAL]
 [6. VISITA ÀS INSTALAÇÕES E ENCERRAMENTO]
-MESTRE DE CERIMÔNIAS:
-"Declaramos oficialmente inaugurada a nova sede da CPMA. Convidamos as autoridades e os presentes para uma visita às salas de atendimento psicossocial, seguida de café de confraternização. A todos, um excelente dia e muito obrigado."`,
+MC: Declaramos oficialmente inaugurada a **nova sede da CPMA**. Convidamos todos para visita às instalações técnicas. Muito obrigado.`,
     referenceFiles: [],
   },
 
@@ -451,13 +433,9 @@ export const DEFAULT_KNOWLEDGE_BASE: KnowledgeBase = {
   generalRules: DEFAULT_GENERAL_RULES,
   authoritiesOfficial: DEFAULT_AUTHORITIES_OFFICIAL,
   authoritiesCRSC: DEFAULT_AUTHORITIES_CRSC,
-  claudeApiKey: '',
-  claudeModel: 'claude-sonnet-4-20250514',
-  openaiApiKey: '',
-  openaiModel: 'gpt-4o',
-  selectedModel: 'gemini-2.5-flash',
-  apiKey: '',
-  fallbackOrder: 'smart_auto',
+  gemini_key: '',
+  defaultEditorialModel: 'auto',
+  defaultAdminModel: 'auto',
   noticia: {
     rules: `REGRAS ESPECÍFICAS - NOTÍCIA INSTITUCIONAL (CRSC / ECOM):
 ESTRUTURA OBRIGATÓRIA DA PEÇA (SEM LINHAS VAZIAS INTERCALADAS):
@@ -531,18 +509,21 @@ Endereço: Rua Líbero Badaró, nº 600 – Centro Histórico – São Paulo/SP
 
   cerimonial: {
     rules: `REGRAS GERAIS DE CERIMONIAL (PÚLPITO):
-1. ESTRUTURA PARA LEITURA EM VOZ ALTA (MESTRE DE CERIMÔNIAS - SEM LINHAS VAZIAS INTERCALADAS):
-- Formatação em fonte grande (padrão 16pt) e entrelinhas 1.5 para leitura fácil em púlpito.
-- Rubricas e orientações técnicas DEVEM vir sempre em linha própria ou bloco isolado entre colchetes e em CAIXA ALTA (exportadas em 12pt, itálico e vermelho):
+1. CABEÇALHO CENTRALIZADO (3 PRIMEIRAS LINHAS + 1 LINHA EM BRANCO):
+- 1ª linha: ROTEIRO DO MESTRE DE CERIMÔNIAS
+- 2ª linha: Nome oficial do evento extraído do pedido
+- 3ª linha: Data por extenso e horário institucional (ex: 04 de dezembro de 2026 – 8h30 ou 8h)
+2. ESTRUTURA PARA LEITURA EM VOZ ALTA (PADRÃO WORD):
+- Início das falas com a marcação exata "MC:" (exibida em azul #4472C4, 16pt negrito).
+- Rubricas e orientações técnicas DEVEM vir em linha própria entre colchetes e em CAIXA ALTA (exportadas em 10pt, itálico e vermelho):
   [INÍCIO DA SOLENIDADE]
   [AGUARDAR AUTORIDADES TOMAREM ASSENTO]
   [CHAMADA NOMINAL DAS AUTORIDADES]
   [EXECUÇÃO DO HINO NACIONAL]
   [DESCERRAMENTO DA PLACA INAUGURAL]
-- No texto de locução, destaque nomes de autoridades, pessoas mencionadas e pontos de atenção em negrito (**Nome da Autoridade**).
-- Ordem rigorosa de precedência protocolar (do menor cargo ao maior cargo nos discursos).
-- Citar nominalmente a Coordenadora da CRSC: **Mirian Barrocal Tardim Collete**.
-- Iniciar diretamente pelo título do roteiro, sem cabeçalhos prévios de outros órgãos e sem linhas em branco extras entre os blocos.`,
+- No texto de locução (Arial 16pt, entrelinhas 1.5), destaque em **negrito** todos os nomes e cargos de autoridades/pessoas mencionadas e os pontos importantes do evento (nome do equipamento inaugurado, descerramento de placa, assinatura de termos, entregas simbólicas e alertas operacionais).
+- Na listagem de composição de mesa / chamada de autoridades, coloque cada autoridade em linha própria em **negrito** (- **Cargo e Nome**) com 2 linhas em branco entre uma autoridade e a próxima para anotações manuais durante a solenidade.
+- Ordem rigorosa de precedência protocolar (do menor cargo ao maior cargo nos discursos), citando a Coordenadora da CRSC: **Mirian Barrocal Tardim Collete**.`,
 
     legislation: `LEGISLAÇÃO E PROTOCOLOS DE CERIMONIAL:
 - Decreto Federal nº 70.274/1972: Normas do Cerimonial Público e Ordem Geral de Precedência.
@@ -554,6 +535,8 @@ Endereço: Rua Líbero Badaró, nº 600 – Centro Histórico – São Paulo/SP
   },
 
   cerimonialSubtypesConfig: DEFAULT_CERIMONIAL_SUBTYPES_CONFIG,
+  autoridades_crsc: serializeAuthorityEntries(DEFAULT_AUTHORITIES_CRSC_LIST),
+  autoridades_oficial: serializeAuthorityEntries(DEFAULT_AUTHORITIES_OFICIAL_LIST),
   appsScriptUrl: DEFAULT_GAS_URL,
 };
 

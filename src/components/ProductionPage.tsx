@@ -1,4 +1,4 @@
-import React, { useState, useRef, useMemo } from 'react';
+import React, { useState, useRef, useMemo, useEffect } from 'react';
 import {
   Newspaper,
   Send,
@@ -21,13 +21,16 @@ import {
   ArrowRightLeft,
   Layers,
   CalendarPlus,
+  Users,
+  UserCog,
 } from 'lucide-react';
 import {
   FormatType,
   CerimonialSubtype,
   KnowledgeBase,
   UploadedFileItem,
-  AIProvider,
+  GeminiModelSelection,
+  AuthorityEntry,
 } from '../types';
 import {
   FORMAT_METADATA,
@@ -38,10 +41,19 @@ import { extractTextFromPdf } from '../services/pdfService';
 import {
   generateInstitutionalText,
   buildCompleteWebChatPrompt,
-  PROVIDER_LABELS,
+  GEMINI_MODEL_OPTIONS,
+  getGeminiModelLabel,
 } from '../services/geminiService';
 import { exportToDocx, exportBatchToZip } from '../services/docxService';
 import { FormattedContentPreview } from './FormattedContentPreview';
+import { ManageAuthoritiesModal } from './ManageAuthoritiesModal';
+import {
+  DEFAULT_AUTHORITIES_CRSC_LIST,
+  DEFAULT_AUTHORITIES_OFICIAL_LIST,
+  formatAuthorityLine,
+  parseAuthorityEntries,
+  serializeAuthorityEntries,
+} from '../utils/authoritiesUtils';
 
 const FORMAT_ORDER: FormatType[] = ['noticia', 'release', 'cerimonial'];
 
@@ -58,6 +70,9 @@ const FORMAT_CARDS: Array<{
 
 interface ProductionPageProps {
   knowledgeBase: KnowledgeBase;
+  onUpdateKnowledgeBase: (kb: KnowledgeBase) => void;
+  cerimonialAuthoritiesText: string;
+  onChangeCerimonialAuthoritiesText: (text: string) => void;
   serverHasEnvKey: boolean;
   selectedFormats: FormatType[];
   onChangeSelectedFormats: (formats: FormatType[]) => void;
@@ -65,13 +80,12 @@ interface ProductionPageProps {
   onChangeActiveEditorFormat: (fmt: FormatType) => void;
   editorContents: Record<FormatType, string>;
   onChangeEditorContent: (format: FormatType, text: string) => void;
-  editorMeta: Partial<Record<FormatType, { providerUsed?: AIProvider; modelUsed?: string }>>;
-  onSetEditorMeta: (format: FormatType, provider?: AIProvider, model?: string) => void;
+  editorMeta: Partial<Record<FormatType, { modelUsed?: string }>>;
+  onSetEditorMeta: (format: FormatType, model?: string) => void;
   onSaveToHistory: (params: {
     formatType: FormatType;
     content: string;
     sourceLabel?: string;
-    providerUsed?: AIProvider;
     modelUsed?: string;
   }) => void;
   onGoToSettings: () => void;
@@ -126,6 +140,9 @@ function parseMultiFormatSections(rawText: string): Partial<Record<FormatType, s
 
 export const ProductionPage: React.FC<ProductionPageProps> = ({
   knowledgeBase,
+  onUpdateKnowledgeBase,
+  cerimonialAuthoritiesText,
+  onChangeCerimonialAuthoritiesText,
   serverHasEnvKey,
   selectedFormats,
   onChangeSelectedFormats,
@@ -150,9 +167,13 @@ export const ProductionPage: React.FC<ProductionPageProps> = ({
   const [rawInputText, setRawInputText] = useState<string>('');
   const [showRawInput, setShowRawInput] = useState<boolean>(false);
   const [extraNotes, setExtraNotes] = useState<string>('');
+  const [isManageAuthoritiesOpen, setIsManageAuthoritiesOpen] = useState<boolean>(false);
+  const [authorityNotice, setAuthorityNotice] = useState<string | null>(null);
 
   // Generation & Feedback State
-  const [manualProvider, setManualProvider] = useState<'auto' | AIProvider>('auto');
+  const [selectedModel, setSelectedModel] = useState<GeminiModelSelection>(
+    knowledgeBase.defaultEditorialModel || 'auto'
+  );
   const [isGenerating, setIsGenerating] = useState<boolean>(false);
   const [generatingLabel, setGeneratingLabel] = useState<string>('');
   const [fallbackNotice, setFallbackNotice] = useState<string | null>(null);
@@ -169,9 +190,24 @@ export const ProductionPage: React.FC<ProductionPageProps> = ({
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  useEffect(() => {
+    setSelectedModel(knowledgeBase.defaultEditorialModel || 'auto');
+  }, [knowledgeBase.defaultEditorialModel]);
+
   const orderedSelectedFormats = useMemo(
     () => FORMAT_ORDER.filter((f) => selectedFormats.includes(f)),
     [selectedFormats]
+  );
+
+  const crscAuthoritiesList = useMemo(
+    () => parseAuthorityEntries(knowledgeBase.autoridades_crsc, DEFAULT_AUTHORITIES_CRSC_LIST),
+    [knowledgeBase.autoridades_crsc]
+  );
+
+  const oficialAuthoritiesList = useMemo(
+    () =>
+      parseAuthorityEntries(knowledgeBase.autoridades_oficial, DEFAULT_AUTHORITIES_OFICIAL_LIST),
+    [knowledgeBase.autoridades_oficial]
   );
 
   // Tabs visible in editor: every selected format + any format that currently has generated/pasted content
@@ -305,12 +341,62 @@ export const ProductionPage: React.FC<ProductionPageProps> = ({
     return knowledgeBase[fmt];
   };
 
+  const handleSelectAuthority = (e: React.ChangeEvent<HTMLSelectElement>) => {
+    const rawVal = e.target.value;
+    if (!rawVal) return;
+
+    const [group, ...idParts] = rawVal.split(':');
+    const id = idParts.join(':');
+    const sourceList = group === 'crsc' ? crscAuthoritiesList : oficialAuthoritiesList;
+    const entry = sourceList.find((item) => item.id === id);
+    if (!entry) return;
+
+    const formattedLine = formatAuthorityLine(entry);
+    const normalizedCandidate = formattedLine.trim().toLowerCase();
+    const existingLines = cerimonialAuthoritiesText
+      .split('\n')
+      .map((line) => line.trim().toLowerCase())
+      .filter(Boolean);
+
+    if (existingLines.includes(normalizedCandidate)) {
+      setAuthorityNotice('Esta autoridade já foi inserida na caixa de texto abaixo.');
+      setTimeout(() => setAuthorityNotice(null), 2500);
+      return;
+    }
+
+    const updatedText = cerimonialAuthoritiesText.trim()
+      ? `${cerimonialAuthoritiesText.replace(/\s+$/, '')}\n${formattedLine}`
+      : formattedLine;
+    onChangeCerimonialAuthoritiesText(updatedText);
+    setAuthorityNotice(null);
+  };
+
+  const handleSaveAuthorityLists = (
+    nextCrsc: AuthorityEntry[],
+    nextOficial: AuthorityEntry[]
+  ) => {
+    onUpdateKnowledgeBase({
+      ...knowledgeBase,
+      autoridades_crsc: serializeAuthorityEntries(nextCrsc),
+      autoridades_oficial: serializeAuthorityEntries(nextOficial),
+    });
+  };
+
   const handleGenerateViaApi = async () => {
     const validExtractedDocs = uploadedFiles
       .filter((f) => f.extractedText.trim().length > 0)
       .map((f) => ({ name: f.name, text: f.extractedText }));
 
-    if (validExtractedDocs.length === 0 && !rawInputText.trim() && !extraNotes.trim()) {
+    const hasCerimonialAuth =
+      orderedSelectedFormats.includes('cerimonial') &&
+      cerimonialAuthoritiesText.trim().length > 0;
+
+    if (
+      validExtractedDocs.length === 0 &&
+      !rawInputText.trim() &&
+      !extraNotes.trim() &&
+      !hasCerimonialAuth
+    ) {
       setErrorMessage(
         'Envie um PDF com texto selecionável ou preencha os dados da demanda / notas complementares antes de gerar.'
       );
@@ -337,6 +423,8 @@ export const ProductionPage: React.FC<ProductionPageProps> = ({
             const result = await generateInstitutionalText({
               formatType: fmt,
               cerimonialSubtype: fmt === 'cerimonial' ? cerimonialSubtype : undefined,
+              cerimonialAuthoritiesText:
+                fmt === 'cerimonial' ? cerimonialAuthoritiesText : undefined,
               extractedDocuments: validExtractedDocs,
               rawInputText,
               extraNotes,
@@ -346,27 +434,20 @@ export const ProductionPage: React.FC<ProductionPageProps> = ({
               sectionConfig,
               referenceFiles: sectionConfig.referenceFiles || [],
               generatePhotoCaptions: fmt === 'noticia' ? generatePhotoCaptions : false,
-              fallbackOrder: knowledgeBase.fallbackOrder || 'smart_auto',
-              manualProvider,
-              claudeApiKey: knowledgeBase.claudeApiKey,
-              claudeModel: knowledgeBase.claudeModel,
-              openaiApiKey: knowledgeBase.openaiApiKey,
-              openaiModel: knowledgeBase.openaiModel,
-              model: knowledgeBase.selectedModel || 'gemini-2.5-flash',
-              apiKey: knowledgeBase.apiKey,
+              modelSelection: selectedModel,
+              geminiKey: knowledgeBase.gemini_key,
               serverHasEnvKey,
               onFallbackNotice: (msg) => setFallbackNotice(msg),
             });
 
             succeededFormats.push(fmt);
             onChangeEditorContent(fmt, result.text);
-            onSetEditorMeta(fmt, result.providerUsed, result.modelUsed);
+            onSetEditorMeta(fmt, result.modelUsed);
 
             onSaveToHistory({
               formatType: fmt,
               content: result.text,
               sourceLabel,
-              providerUsed: result.providerUsed,
               modelUsed: result.modelUsed,
             });
           } catch (err: any) {
@@ -408,7 +489,16 @@ export const ProductionPage: React.FC<ProductionPageProps> = ({
       .filter((f) => f.extractedText.trim().length > 0)
       .map((f) => ({ name: f.name, text: f.extractedText }));
 
-    if (validExtractedDocs.length === 0 && !rawInputText.trim() && !extraNotes.trim()) {
+    const hasCerimonialAuth =
+      orderedSelectedFormats.includes('cerimonial') &&
+      cerimonialAuthoritiesText.trim().length > 0;
+
+    if (
+      validExtractedDocs.length === 0 &&
+      !rawInputText.trim() &&
+      !extraNotes.trim() &&
+      !hasCerimonialAuth
+    ) {
       setErrorMessage(
         'Envie um PDF com texto selecionável ou preencha os dados em texto / notas antes de copiar o prompt.'
       );
@@ -420,6 +510,9 @@ export const ProductionPage: React.FC<ProductionPageProps> = ({
       selectedFormats: orderedSelectedFormats,
       cerimonialSubtype: orderedSelectedFormats.includes('cerimonial')
         ? cerimonialSubtype
+        : undefined,
+      cerimonialAuthoritiesText: orderedSelectedFormats.includes('cerimonial')
+        ? cerimonialAuthoritiesText
         : undefined,
       extractedDocuments: validExtractedDocs,
       rawInputText,
@@ -449,7 +542,7 @@ export const ProductionPage: React.FC<ProductionPageProps> = ({
 
     entries.forEach(([fmt, body]) => {
       onChangeEditorContent(fmt, body);
-      onSetEditorMeta(fmt, undefined, undefined);
+      onSetEditorMeta(fmt, undefined);
     });
 
     const firstPopulated = entries[0]?.[0];
@@ -513,7 +606,6 @@ export const ProductionPage: React.FC<ProductionPageProps> = ({
       formatType: currentTab,
       content: activeEditorText,
       sourceLabel: uploadedFiles.map((f) => f.name).join(', ') || 'Edição manual / Chat Web',
-      providerUsed: activeEditorMeta?.providerUsed,
       modelUsed: activeEditorMeta?.modelUsed,
     });
     setHistorySaved(true);
@@ -522,7 +614,7 @@ export const ProductionPage: React.FC<ProductionPageProps> = ({
 
   const handleClearCurrentTab = () => {
     onChangeEditorContent(currentTab, '');
-    onSetEditorMeta(currentTab, undefined, undefined);
+    onSetEditorMeta(currentTab, undefined);
   };
 
   const wordCount = activeEditorText.trim() ? activeEditorText.trim().split(/\s+/).length : 0;
@@ -534,7 +626,8 @@ export const ProductionPage: React.FC<ProductionPageProps> = ({
   );
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+    <>
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
       {/* =====================================================================
           COLUNA ESQUERDA: DADOS DA DEMANDA
           ===================================================================== */}
@@ -826,6 +919,79 @@ export const ProductionPage: React.FC<ProductionPageProps> = ({
           />
         </div>
 
+        {/* Bloco Exclusivo de Cerimonial: Autoridades Presentes / Previstas */}
+        {orderedSelectedFormats.includes('cerimonial') && (
+          <div className="bg-white rounded-xl border border-[#4C1D24]/25 p-5 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <Users className="w-4 h-4 text-[#4C1D24] shrink-0" strokeWidth={1.75} />
+                <label
+                  htmlFor="cerimonial-authorities-textarea"
+                  className="text-sm font-semibold text-[#1C1917] truncate"
+                >
+                  Autoridades Presentes / Previstas
+                </label>
+              </div>
+              <span className="text-[11px] font-medium text-[#4C1D24] bg-[#4C1D24]/10 border border-[#4C1D24]/20 px-2 py-0.5 rounded shrink-0">
+                Cerimonial
+              </span>
+            </div>
+
+            <p className="text-xs text-[#57534E]">
+              Selecione autoridades do quadro ou edite livremente abaixo na ordem de precedência desejada para inclusão obrigatória na composição de mesa.
+            </p>
+
+            {/* Barra Superior: Select + Botão Gerenciar Quadro */}
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+              <select
+                aria-label="Selecionar autoridade para inserir"
+                value=""
+                onChange={handleSelectAuthority}
+                className="flex-1 min-w-0 p-2 text-xs font-medium text-[#1C1917] bg-[#F8F7F6] border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E] cursor-pointer"
+              >
+                <option value="">Selecionar autoridade para inserir na lista...</option>
+                <optgroup label="Quadro de Autoridades da CRSC (Edição Dinâmica)">
+                  {crscAuthoritiesList.map((item) => (
+                    <option key={item.id} value={`crsc:${item.id}`}>
+                      {formatAuthorityLine(item)}
+                    </option>
+                  ))}
+                </optgroup>
+                <optgroup label="Relação Oficial de Autoridades (Referência Externa)">
+                  {oficialAuthoritiesList.map((item) => (
+                    <option key={item.id} value={`oficial:${item.id}`}>
+                      {formatAuthorityLine(item)}
+                    </option>
+                  ))}
+                </optgroup>
+              </select>
+
+              <button
+                type="button"
+                onClick={() => setIsManageAuthoritiesOpen(true)}
+                className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-white hover:bg-[#F8F7F6] text-[#4C1D24] border border-[#E7E5E4] hover:border-[#854D0E] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <UserCog className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
+                <span>Gerenciar Quadro</span>
+              </button>
+            </div>
+
+            {authorityNotice && (
+              <p className="text-[11px] font-medium text-[#854D0E]">{authorityNotice}</p>
+            )}
+
+            {/* Caixa de Texto Editável */}
+            <textarea
+              id="cerimonial-authorities-textarea"
+              rows={5}
+              value={cerimonialAuthoritiesText}
+              onChange={(e) => onChangeCerimonialAuthoritiesText(e.target.value)}
+              placeholder={`Ex:\nMirian Barrocal Tardim Collete – Coordenadora da CRSC\nMarcello Streifinger – Secretário da Administração Penitenciária\n[Nome do Prefeito] – Prefeito Municipal`}
+              className="w-full p-3 text-xs text-[#1C1917] bg-[#F8F7F6]/60 border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E] leading-relaxed"
+            />
+          </div>
+        )}
+
         {/* Fallback or Error Notices */}
         {fallbackNotice && (
           <div className="p-3.5 rounded-xl border border-[#854D0E] bg-[#FBF7EE] text-xs text-[#1C1917] flex items-start gap-2.5">
@@ -855,28 +1021,27 @@ export const ProductionPage: React.FC<ProductionPageProps> = ({
           </div>
         )}
 
-        {/* 4. Ações de Geração (Fila Editorial: Claude -> ChatGPT -> Gemini + Seleção Manual) */}
+        {/* 4. Ações de Geração (Exclusivo Google Gemini + Cascata Editorial) */}
         <div className="space-y-2.5">
           <div className="bg-white rounded-xl border border-[#E7E5E4] p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <label
-              htmlFor="production-provider-select"
+              htmlFor="production-model-select"
               className="text-xs font-semibold text-[#57534E] flex items-center gap-1.5 whitespace-nowrap"
             >
               <Cpu className="w-3.5 h-3.5 text-[#854D0E]" strokeWidth={1.75} />
-              <span>Motor de IA:</span>
+              <span>Modelo Gemini:</span>
             </label>
             <select
-              id="production-provider-select"
-              value={manualProvider}
-              onChange={(e) => setManualProvider(e.target.value as 'auto' | AIProvider)}
-              className="flex-1 p-1.5 text-xs font-medium text-[#1C1917] bg-[#F8F7F6] border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E]"
+              id="production-model-select"
+              value={selectedModel}
+              onChange={(e) => setSelectedModel(e.target.value as GeminiModelSelection)}
+              className="flex-1 min-w-0 p-1.5 text-xs font-medium text-[#1C1917] bg-[#F8F7F6] border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E]"
             >
-              <option value="auto">
-                Automático (Fila Editorial: Claude &rarr; ChatGPT &rarr; Gemini)
-              </option>
-              <option value="claude">Forçar Claude (Anthropic)</option>
-              <option value="chatgpt">Forçar ChatGPT (OpenAI)</option>
-              <option value="gemini">Forçar Google Gemini</option>
+              {GEMINI_MODEL_OPTIONS.map((opt) => (
+                <option key={opt.id} value={opt.id}>
+                  {opt.id === 'auto' ? opt.label : `${opt.label} — ${opt.description}`}
+                </option>
+              ))}
             </select>
           </div>
 
@@ -896,10 +1061,10 @@ export const ProductionPage: React.FC<ProductionPageProps> = ({
                 <Cpu className="w-4 h-4 shrink-0" strokeWidth={1.75} />
                 <span className="truncate">
                   {orderedSelectedFormats.length > 1
-                    ? `Gerar ${selectedLabelsSummary} via API`
-                    : manualProvider === 'auto'
-                    ? 'Gerar via API (Roteamento Inteligente)'
-                    : `Gerar via API (${PROVIDER_LABELS[manualProvider]})`}
+                    ? `Gerar ${selectedLabelsSummary} via Gemini`
+                    : selectedModel === 'auto'
+                    ? 'Gerar via Gemini (Automático)'
+                    : `Gerar via ${getGeminiModelLabel(selectedModel)}`}
                 </span>
               </>
             )}
@@ -918,7 +1083,7 @@ export const ProductionPage: React.FC<ProductionPageProps> = ({
             {promptCopied ? (
               <>
                 <Check className="w-4 h-4 text-[#854D0E] shrink-0" strokeWidth={1.75} />
-                <span>Prompt Completo Copiado! Cole no Claude ou ChatGPT Web</span>
+                <span>Prompt Completo Copiado! Cole no seu Chat Web</span>
               </>
             ) : (
               <>
@@ -1010,6 +1175,13 @@ export const ProductionPage: React.FC<ProductionPageProps> = ({
                   <span>Prévia</span>
                 </button>
               </div>
+
+              {activeEditorMeta?.modelUsed && activeEditorText.trim() && (
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-[#854D0E]/30 bg-[#FBF7EE] text-[11px] font-medium text-[#4C1D24] whitespace-nowrap">
+                  <Cpu className="w-3 h-3 text-[#854D0E] shrink-0" strokeWidth={1.75} />
+                  <span>Gerado com {getGeminiModelLabel(activeEditorMeta.modelUsed)}</span>
+                </span>
+              )}
             </div>
 
             {/* Action Buttons */}
@@ -1155,7 +1327,7 @@ export const ProductionPage: React.FC<ProductionPageProps> = ({
               <textarea
                 value={activeEditorText}
                 onChange={(e) => onChangeEditorContent(currentTab, e.target.value)}
-                placeholder={`Gere ${activeMeta.shortLabel} pela API ao lado ou cole livremente o resultado obtido no Claude Web ou ChatGPT Web para revisar e exportar em Word (.docx)...`}
+                placeholder={`Gere ${activeMeta.shortLabel} pelo Gemini ao lado ou cole livremente o resultado obtido em um Chat Web para revisar e exportar em Word (.docx)...`}
                 className="w-full flex-1 min-h-[520px] p-4 text-sm text-[#1C1917] bg-[#F8F7F6]/30 border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E] leading-relaxed resize-none"
               />
             ) : !activeEditorText.trim() ? (
@@ -1164,7 +1336,7 @@ export const ProductionPage: React.FC<ProductionPageProps> = ({
                   Aba {activeMeta.shortLabel} vazia
                 </p>
                 <p className="text-xs text-[#57534E] mt-1 max-w-sm">
-                  Alterne para Editor Livre para colar o texto gerado externamente ou clique em Gerar via API.
+                  Alterne para Editor Livre para colar o texto gerado externamente ou clique em Gerar via Gemini.
                 </p>
               </div>
             ) : (
@@ -1185,11 +1357,10 @@ export const ProductionPage: React.FC<ProductionPageProps> = ({
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              {activeEditorMeta?.providerUsed && (
+              {activeEditorMeta?.modelUsed && (
                 <>
                   <span className="font-medium text-[#1C1917]">
-                    {PROVIDER_LABELS[activeEditorMeta.providerUsed]}
-                    {activeEditorMeta.modelUsed ? ` (${activeEditorMeta.modelUsed})` : ''}
+                    {getGeminiModelLabel(activeEditorMeta.modelUsed)}
                   </span>
                   <span aria-hidden="true">·</span>
                 </>
@@ -1200,5 +1371,14 @@ export const ProductionPage: React.FC<ProductionPageProps> = ({
         </div>
       </div>
     </div>
+
+      <ManageAuthoritiesModal
+        isOpen={isManageAuthoritiesOpen}
+        onClose={() => setIsManageAuthoritiesOpen(false)}
+        crscList={crscAuthoritiesList}
+        oficialList={oficialAuthoritiesList}
+        onSaveLists={handleSaveAuthorityLists}
+      />
+    </>
   );
 };

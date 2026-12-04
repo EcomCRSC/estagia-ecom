@@ -2,7 +2,7 @@ import {
   KnowledgeBase,
   DraftHistoryItem,
   FormatType,
-  AIProvider,
+  GeminiModelSelection,
   Goal2027,
   PlanningRegistros2027,
   ReportSignatureConfig,
@@ -21,8 +21,16 @@ import {
 import { saveAs } from 'file-saver';
 import { DEFAULT_GAS_URL } from './sheetsSyncService';
 import { normalizeActionStatus, normalizeValidationStatus } from '../utils/statusBadge';
+import {
+  DEFAULT_AUTHORITIES_CRSC_LIST,
+  DEFAULT_AUTHORITIES_OFICIAL_LIST,
+  parseAuthorityEntries,
+  serializeAuthorityEntries,
+} from '../utils/authoritiesUtils';
 
 const KB_STORAGE_KEY = 'crsc_policia_penal_knowledge_base_v2';
+const AUTORIDADES_CRSC_CACHE_KEY = 'estagia_ecom_autoridades_crsc_v1';
+const AUTORIDADES_OFICIAL_CACHE_KEY = 'estagia_ecom_autoridades_oficial_v1';
 const HISTORY_STORAGE_KEY = 'estagia_ecom_draft_history_v1';
 const GOALS_STORAGE_KEY = 'estagia_ecom_metas_2027_v1';
 const REGISTROS_STORAGE_KEY = 'estagia_ecom_registros_2027_v1';
@@ -59,25 +67,46 @@ export function mergeKnowledgeBaseWithDefaults(rawKb: any): KnowledgeBase {
     }
   }
 
+  const validModelSelections = new Set<string>([
+    'auto',
+    'gemini-4-carbon',
+    'gemini-4-neon',
+    'gemini-4-hydrogen',
+    'gemini-3.8-flash',
+    'gemini-3.5-flash-lite',
+  ]);
+  const normalizeModelSelection = (val: unknown): GeminiModelSelection =>
+    typeof val === 'string' && validModelSelections.has(val)
+      ? (val as GeminiModelSelection)
+      : 'auto';
+
   return {
-    ...DEFAULT_KNOWLEDGE_BASE,
-    ...(rawKb || {}),
-    claudeApiKey: rawKb?.claudeApiKey || '',
-    claudeModel: rawKb?.claudeModel || DEFAULT_KNOWLEDGE_BASE.claudeModel,
-    openaiApiKey: rawKb?.openaiApiKey || '',
-    openaiModel: rawKb?.openaiModel || DEFAULT_KNOWLEDGE_BASE.openaiModel,
-    apiKey: rawKb?.apiKey || '',
-    selectedModel: rawKb?.selectedModel || DEFAULT_KNOWLEDGE_BASE.selectedModel,
-    fallbackOrder:
-      !rawKb?.fallbackOrder || (rawKb.fallbackOrder === 'gemini_first' && !rawKb.routingCustomized)
-        ? 'smart_auto'
-        : rawKb.fallbackOrder,
-    routingCustomized: Boolean(rawKb?.routingCustomized),
-    appsScriptUrl: rawKb?.appsScriptUrl?.trim() ? rawKb.appsScriptUrl : DEFAULT_GAS_URL,
-    lastSyncAt: rawKb?.lastSyncAt || '',
     generalRules: rawKb?.generalRules || DEFAULT_KNOWLEDGE_BASE.generalRules,
     authoritiesOfficial: rawKb?.authoritiesOfficial || DEFAULT_KNOWLEDGE_BASE.authoritiesOfficial,
     authoritiesCRSC: rawKb?.authoritiesCRSC || DEFAULT_KNOWLEDGE_BASE.authoritiesCRSC,
+    gemini_key: String(rawKb?.gemini_key || rawKb?.apiKey || ''),
+    defaultEditorialModel: normalizeModelSelection(rawKb?.defaultEditorialModel),
+    defaultAdminModel: normalizeModelSelection(rawKb?.defaultAdminModel),
+    appsScriptUrl: rawKb?.appsScriptUrl?.trim() ? rawKb.appsScriptUrl : DEFAULT_GAS_URL,
+    lastSyncAt: rawKb?.lastSyncAt || '',
+    autoridades_crsc: serializeAuthorityEntries(
+      parseAuthorityEntries(
+        rawKb?.autoridades_crsc ??
+          (typeof localStorage !== 'undefined'
+            ? localStorage.getItem(AUTORIDADES_CRSC_CACHE_KEY)
+            : null),
+        DEFAULT_AUTHORITIES_CRSC_LIST
+      )
+    ),
+    autoridades_oficial: serializeAuthorityEntries(
+      parseAuthorityEntries(
+        rawKb?.autoridades_oficial ??
+          (typeof localStorage !== 'undefined'
+            ? localStorage.getItem(AUTORIDADES_OFICIAL_CACHE_KEY)
+            : null),
+        DEFAULT_AUTHORITIES_OFICIAL_LIST
+      )
+    ),
     noticia: {
       ...DEFAULT_KNOWLEDGE_BASE.noticia,
       ...(rawKb?.noticia || {}),
@@ -116,6 +145,12 @@ export function loadKnowledgeBase(): KnowledgeBase {
 export function saveKnowledgeBase(kb: KnowledgeBase): void {
   try {
     localStorage.setItem(KB_STORAGE_KEY, JSON.stringify(kb));
+    if (kb.autoridades_crsc) {
+      localStorage.setItem(AUTORIDADES_CRSC_CACHE_KEY, kb.autoridades_crsc);
+    }
+    if (kb.autoridades_oficial) {
+      localStorage.setItem(AUTORIDADES_OFICIAL_CACHE_KEY, kb.autoridades_oficial);
+    }
   } catch (err) {
     console.error('Falha ao salvar Base de Conhecimento:', err);
   }
@@ -163,7 +198,6 @@ export function addDraftToHistory(params: {
   formatType: FormatType;
   content: string;
   sourceLabel?: string;
-  providerUsed?: AIProvider;
   modelUsed?: string;
 }): DraftHistoryItem[] {
   const current = loadDraftHistory();
@@ -176,7 +210,6 @@ export function addDraftToHistory(params: {
     createdAt: now,
     updatedAt: now,
     sourceLabel: params.sourceLabel,
-    providerUsed: params.providerUsed,
     modelUsed: params.modelUsed,
   };
 

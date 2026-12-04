@@ -33,7 +33,7 @@ import {
   IndividualReportHeaderType,
   ReportEvidenceImage,
   ReportSignatureConfig,
-  AIProvider,
+  GeminiModelSelection,
 } from '../types';
 import { MONTH_NAMES_PT } from '../constants/defaultPlanning2027';
 import {
@@ -47,7 +47,8 @@ import {
 import {
   draftIndividualActionReportWithAI,
   buildIndividualReportWebChatPrompt,
-  PROVIDER_LABELS,
+  GEMINI_MODEL_OPTIONS,
+  getGeminiModelLabel,
 } from '../services/geminiService';
 import { loadReportSignature, saveReportSignature } from '../services/storageService';
 import { getStatusBadgeClasses } from '../utils/statusBadge';
@@ -329,7 +330,10 @@ export const PlanningReportsPage: React.FC<PlanningReportsPageProps> = ({
   const [images, setImages] = useState<ReportEvidenceImage[]>([]);
   const [signature, setSignature] = useState<ReportSignatureConfig>(loadReportSignature);
 
-  const [manualProvider, setManualProvider] = useState<'auto' | AIProvider>('auto');
+  const [selectedModel, setSelectedModel] = useState<GeminiModelSelection>(
+    knowledgeBase.defaultAdminModel || 'auto'
+  );
+  const [draftedModelUsed, setDraftedModelUsed] = useState<string | null>(null);
   const [isDraftingAI, setIsDraftingAI] = useState<boolean>(false);
   const [aiError, setAiError] = useState<string | null>(null);
   const [aiNotice, setAiNotice] = useState<string | null>(null);
@@ -361,6 +365,10 @@ export const PlanningReportsPage: React.FC<PlanningReportsPageProps> = ({
       prefillTopics: prefillReportRequest.prefillTopics,
     });
   }, [prefillReportRequest]);
+
+  useEffect(() => {
+    setSelectedModel(knowledgeBase.defaultAdminModel || 'auto');
+  }, [knowledgeBase.defaultAdminModel]);
 
   const handleSelectIndGoal = (newGoalId: string) => {
     setIndGoalId(newGoalId);
@@ -403,11 +411,14 @@ export const PlanningReportsPage: React.FC<PlanningReportsPageProps> = ({
         rawTopics,
         knowledgeBase,
         serverHasEnvKey,
-        manualProvider,
+        modelSelection: selectedModel,
         onFallbackNotice: (msg) => setAiNotice(msg),
       });
       setBodyText(res.text);
-      setAiNotice(`Minuta redigida via ${PROVIDER_LABELS[res.providerUsed]}. Revise antes de exportar.`);
+      setDraftedModelUsed(res.modelUsed);
+      setAiNotice(
+        `Minuta redigida com ${getGeminiModelLabel(res.modelUsed)}. Revise antes de exportar.`
+      );
     } catch (err: any) {
       setAiError(err?.message || 'Não foi possível redigir a minuta com a IA configurada.');
     } finally {
@@ -1216,24 +1227,23 @@ export const PlanningReportsPage: React.FC<PlanningReportsPageProps> = ({
               <div className="space-y-2.5 pt-1">
                 <div className="flex flex-col sm:flex-row sm:items-center gap-2 p-2.5 rounded-lg bg-[#F8F7F6] border border-[#E7E5E4]">
                   <label
-                    htmlFor="report-provider-select"
+                    htmlFor="report-model-select"
                     className="text-[11px] font-semibold text-[#57534E] flex items-center gap-1.5 whitespace-nowrap"
                   >
                     <Cpu className="w-3.5 h-3.5 text-[#854D0E]" strokeWidth={1.75} />
-                    <span>Motor IA:</span>
+                    <span>Modelo Gemini:</span>
                   </label>
                   <select
-                    id="report-provider-select"
-                    value={manualProvider}
-                    onChange={(e) => setManualProvider(e.target.value as 'auto' | AIProvider)}
+                    id="report-model-select"
+                    value={selectedModel}
+                    onChange={(e) => setSelectedModel(e.target.value as GeminiModelSelection)}
                     className="flex-1 p-1.5 text-xs font-medium text-[#1C1917] bg-white border border-[#E7E5E4] rounded-md focus:outline-none focus:ring-1 focus:ring-[#854D0E]"
                   >
-                    <option value="auto">
-                      Automático (Fila Relatórios: Gemini &rarr; ChatGPT &rarr; Claude)
-                    </option>
-                    <option value="gemini">Forçar Google Gemini</option>
-                    <option value="chatgpt">Forçar ChatGPT (OpenAI)</option>
-                    <option value="claude">Forçar Claude (Anthropic)</option>
+                    {GEMINI_MODEL_OPTIONS.map((opt) => (
+                      <option key={opt.id} value={opt.id}>
+                        {opt.id === 'auto' ? opt.label : `${opt.label} — ${opt.description}`}
+                      </option>
+                    ))}
                   </select>
                 </div>
 
@@ -1400,9 +1410,17 @@ export const PlanningReportsPage: React.FC<PlanningReportsPageProps> = ({
           <div className="lg:col-span-7 bg-white rounded-xl border border-[#E7E5E4] p-5 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#E7E5E4] pb-3.5">
               <div>
-                <h3 className="text-sm font-semibold text-[#1C1917]">
-                  Texto Final do Relatório (Edição Livre)
-                </h3>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="text-sm font-semibold text-[#1C1917]">
+                    Texto Final do Relatório (Edição Livre)
+                  </h3>
+                  {draftedModelUsed && bodyText.trim() && (
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md border border-[#854D0E]/30 bg-[#FBF7EE] text-[11px] font-medium text-[#4C1D24] whitespace-nowrap">
+                      <Cpu className="w-3 h-3 text-[#854D0E] shrink-0" strokeWidth={1.75} />
+                      <span>Gerado com {getGeminiModelLabel(draftedModelUsed)}</span>
+                    </span>
+                  )}
+                </div>
                 <p className="text-[11px] text-[#57534E] mt-0.5">
                   Revise a redação oficial ou cole o texto gerado externamente antes de exportar.
                 </p>
@@ -1433,7 +1451,11 @@ export const PlanningReportsPage: React.FC<PlanningReportsPageProps> = ({
 
             <textarea
               value={bodyText}
-              onChange={(e) => setBodyText(e.target.value)}
+              onChange={(e) => {
+                const next = e.target.value;
+                setBodyText(next);
+                if (!next.trim()) setDraftedModelUsed(null);
+              }}
               rows={18}
               placeholder="O texto formal do relatório aparecerá aqui após clicar em 'Redigir Relatório com IA', ou cole diretamente o conteúdo para formatar e exportar em Word/PDF."
               className="w-full p-4 text-sm leading-relaxed text-[#1C1917] bg-white border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E] resize-y"

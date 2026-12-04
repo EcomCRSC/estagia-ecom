@@ -18,20 +18,18 @@ export type CerimonialSubtype =
   | 'eventos_institucionais'
   | 'outros';
 
-export type AIProvider = 'gemini' | 'claude' | 'chatgpt';
+export type GeminiModelId =
+  | 'gemini-4-carbon'
+  | 'gemini-4-neon'
+  | 'gemini-4-hydrogen'
+  | 'gemini-3.8-flash'
+  | 'gemini-3.5-flash-lite';
+
+export type GeminiModelSelection = 'auto' | GeminiModelId;
 
 export type AITaskContext = 'editorial' | 'administrative';
 
 export type CloudSyncStatus = 'idle' | 'syncing' | 'synced' | 'error' | 'unconfigured';
-
-export type FallbackOrderPreset =
-  | 'smart_auto'
-  | 'gemini_first'
-  | 'claude_first'
-  | 'chatgpt_first'
-  | 'gemini_only'
-  | 'claude_only'
-  | 'chatgpt_only';
 
 export type FontFamily = 'Arial' | 'Calibri' | 'Times New Roman' | 'DM Sans' | 'JetBrains Mono';
 
@@ -71,23 +69,26 @@ export interface CerimonialSubtypeConfig {
   referenceFiles?: UploadedReferenceFile[];
 }
 
+export interface AuthorityEntry {
+  id: string;
+  name: string;
+  role: string;
+}
+
 export interface KnowledgeBase {
   generalRules: string;
   authoritiesOfficial: string;
   authoritiesCRSC: string;
+  autoridades_crsc?: string;
+  autoridades_oficial?: string;
   noticia: KnowledgeBaseSection;
   release: KnowledgeBaseSection;
   cerimonial: KnowledgeBaseSection;
   cerimonialSubtypesConfig: Record<CerimonialSubtype, CerimonialSubtypeConfig>;
-  // Multi-IA API Keys & Fallback Order
-  apiKey?: string;
-  selectedModel: string;
-  claudeApiKey?: string;
-  claudeModel?: string;
-  openaiApiKey?: string;
-  openaiModel?: string;
-  fallbackOrder: FallbackOrderPreset;
-  routingCustomized?: boolean;
+  // Google Gemini Exclusive Configuration (synced as config.gemini_key)
+  gemini_key?: string;
+  defaultEditorialModel: GeminiModelSelection;
+  defaultAdminModel: GeminiModelSelection;
   // Google Sheets Apps Script Sync
   appsScriptUrl?: string;
   lastSyncAt?: string;
@@ -119,7 +120,6 @@ export interface DraftHistoryItem {
   createdAt: string;
   updatedAt: string;
   sourceLabel?: string;
-  providerUsed?: AIProvider;
   modelUsed?: string;
 }
 
