@@ -1,0 +1,521 @@
+import React, { useState } from 'react';
+import {
+  Newspaper,
+  Send,
+  ScrollText,
+  Users,
+  Check,
+  Upload,
+  FileText,
+  Trash2,
+  AlertCircle,
+  RefreshCw,
+  Calendar,
+} from 'lucide-react';
+import {
+  KnowledgeBase,
+  FormatType,
+  CerimonialSubtype,
+  UploadedReferenceFile,
+} from '../types';
+import {
+  DEFAULT_KNOWLEDGE_BASE,
+  CERIMONIAL_SUBTYPES,
+  DEFAULT_AUTHORITIES_OFFICIAL,
+  DEFAULT_AUTHORITIES_CRSC,
+} from '../constants/defaultKnowledgeBase';
+import { readFileAsText } from '../services/geminiService';
+import { extractTextFromPdf, extractTextFromDocx } from '../services/pdfService';
+
+interface KnowledgeBasePageProps {
+  knowledgeBase: KnowledgeBase;
+  onUpdateKnowledgeBase: (kb: KnowledgeBase) => void;
+  hasAppsScriptUrl?: boolean;
+  isSyncingSheets?: boolean;
+  onSyncConfigToSheets?: () => void;
+}
+
+type KBTab = FormatType | 'geral';
+
+export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
+  knowledgeBase,
+  onUpdateKnowledgeBase,
+  hasAppsScriptUrl,
+  isSyncingSheets,
+  onSyncConfigToSheets,
+}) => {
+  const [activeTab, setActiveTab] = useState<KBTab>('noticia');
+  const [activeCerimonialSubtype, setActiveCerimonialSubtype] =
+    useState<CerimonialSubtype>('inauguracao_unidade');
+  const [savedIndicator, setSavedIndicator] = useState<boolean>(false);
+  const [fileError, setFileError] = useState<string | null>(null);
+
+  const triggerSaved = () => {
+    setSavedIndicator(true);
+    setTimeout(() => setSavedIndicator(false), 1800);
+  };
+
+  const handleFormatFieldChange = (
+    format: FormatType,
+    field: 'rules' | 'legislation' | 'examples',
+    value: string
+  ) => {
+    onUpdateKnowledgeBase({
+      ...knowledgeBase,
+      [format]: {
+        ...knowledgeBase[format],
+        [field]: value,
+      },
+    });
+    triggerSaved();
+  };
+
+  const handleCerimonialSubtypeFieldChange = (
+    subtype: CerimonialSubtype,
+    field: 'rules' | 'legislation' | 'examples',
+    value: string
+  ) => {
+    const current =
+      knowledgeBase.cerimonialSubtypesConfig?.[subtype] ||
+      DEFAULT_KNOWLEDGE_BASE.cerimonialSubtypesConfig[subtype];
+
+    onUpdateKnowledgeBase({
+      ...knowledgeBase,
+      cerimonialSubtypesConfig: {
+        ...(knowledgeBase.cerimonialSubtypesConfig || DEFAULT_KNOWLEDGE_BASE.cerimonialSubtypesConfig),
+        [subtype]: {
+          ...current,
+          [field]: value,
+        },
+      },
+    });
+    triggerSaved();
+  };
+
+  const handleAddReferenceFiles = async (
+    files: FileList | null,
+    target: 'noticia' | 'release' | CerimonialSubtype
+  ) => {
+    if (!files || files.length === 0) return;
+    setFileError(null);
+    const newFiles: UploadedReferenceFile[] = [];
+
+    for (let i = 0; i < files.length; i++) {
+      const file = files[i];
+      let extractedText = '';
+      const lower = file.name.toLowerCase();
+
+      try {
+        if (lower.endsWith('.txt') || lower.endsWith('.md')) {
+          extractedText = await readFileAsText(file);
+        } else if (file.type === 'application/pdf' || lower.endsWith('.pdf')) {
+          const res = await extractTextFromPdf(file);
+          extractedText = res.text;
+        } else if (lower.endsWith('.docx')) {
+          extractedText = await extractTextFromDocx(file);
+        }
+      } catch (err) {
+        console.error('Erro ao ler arquivo de referência:', err);
+      }
+
+      if (!extractedText.trim()) {
+        setFileError(
+          `Não foi possível extrair texto de "${file.name}". Verifique se o arquivo não é uma imagem escaneada.`
+        );
+        continue;
+      }
+
+      newFiles.push({
+        id: `${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+        name: file.name,
+        size: file.size,
+        mimeType: file.type || 'text/plain',
+        extractedText,
+        uploadedAt: new Date().toLocaleDateString('pt-BR'),
+      });
+    }
+
+    if (newFiles.length === 0) return;
+
+    if (target === 'noticia' || target === 'release') {
+      const prevFiles = knowledgeBase[target].referenceFiles || [];
+      onUpdateKnowledgeBase({
+        ...knowledgeBase,
+        [target]: {
+          ...knowledgeBase[target],
+          referenceFiles: [...prevFiles, ...newFiles],
+        },
+      });
+    } else {
+      const current =
+        knowledgeBase.cerimonialSubtypesConfig?.[target] ||
+        DEFAULT_KNOWLEDGE_BASE.cerimonialSubtypesConfig[target];
+      const prevFiles = current.referenceFiles || [];
+      onUpdateKnowledgeBase({
+        ...knowledgeBase,
+        cerimonialSubtypesConfig: {
+          ...(knowledgeBase.cerimonialSubtypesConfig ||
+            DEFAULT_KNOWLEDGE_BASE.cerimonialSubtypesConfig),
+          [target]: {
+            ...current,
+            referenceFiles: [...prevFiles, ...newFiles],
+          },
+        },
+      });
+    }
+    triggerSaved();
+  };
+
+  const handleRemoveReferenceFile = (
+    fileId: string,
+    target: 'noticia' | 'release' | CerimonialSubtype
+  ) => {
+    if (target === 'noticia' || target === 'release') {
+      const prevFiles = knowledgeBase[target].referenceFiles || [];
+      onUpdateKnowledgeBase({
+        ...knowledgeBase,
+        [target]: {
+          ...knowledgeBase[target],
+          referenceFiles: prevFiles.filter((f) => f.id !== fileId),
+        },
+      });
+    } else {
+      const current =
+        knowledgeBase.cerimonialSubtypesConfig?.[target] ||
+        DEFAULT_KNOWLEDGE_BASE.cerimonialSubtypesConfig[target];
+      const prevFiles = current.referenceFiles || [];
+      onUpdateKnowledgeBase({
+        ...knowledgeBase,
+        cerimonialSubtypesConfig: {
+          ...(knowledgeBase.cerimonialSubtypesConfig ||
+            DEFAULT_KNOWLEDGE_BASE.cerimonialSubtypesConfig),
+          [target]: {
+            ...current,
+            referenceFiles: prevFiles.filter((f) => f.id !== fileId),
+          },
+        },
+      });
+    }
+    triggerSaved();
+  };
+
+  const activeCerimonialConfig =
+    knowledgeBase.cerimonialSubtypesConfig?.[activeCerimonialSubtype] ||
+    DEFAULT_KNOWLEDGE_BASE.cerimonialSubtypesConfig[activeCerimonialSubtype];
+
+  const currentSection =
+    activeTab === 'noticia'
+      ? knowledgeBase.noticia
+      : activeTab === 'release'
+      ? knowledgeBase.release
+      : activeCerimonialConfig;
+
+  const currentTarget = activeTab === 'cerimonial' ? activeCerimonialSubtype : activeTab;
+
+  return (
+    <div className="space-y-6">
+      {/* Top Tabs & Discreet "Salvo" Indicator */}
+      <div className="bg-white rounded-xl border border-[#E7E5E4] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex flex-wrap items-center gap-1 p-1 bg-[#F8F7F6] rounded-lg border border-[#E7E5E4]">
+          {(
+            [
+              { id: 'noticia', label: 'Notícia', icon: Newspaper },
+              { id: 'release', label: 'Release', icon: Send },
+              { id: 'cerimonial', label: 'Cerimonial', icon: ScrollText },
+              { id: 'geral', label: 'Manual Geral e Autoridades', icon: Users },
+            ] as const
+          ).map((tab) => {
+            const Icon = tab.icon;
+            const isActive = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveTab(tab.id)}
+                className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-md text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  isActive
+                    ? 'bg-[#4C1D24] text-white'
+                    : 'text-[#57534E] hover:text-[#1C1917]'
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5" strokeWidth={1.75} />
+                <span>{tab.label}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Ultra-discreet auto-save & optional Google Sheets sync */}
+        <div className="flex items-center gap-3 shrink-0">
+          <div className="flex items-center gap-1.5 text-xs text-[#57534E]">
+            <Check
+              className={`w-3.5 h-3.5 transition-opacity ${
+                savedIndicator ? 'text-[#854D0E] opacity-100' : 'text-[#57534E] opacity-60'
+              }`}
+              strokeWidth={1.75}
+            />
+            <span className={savedIndicator ? 'text-[#1C1917] font-medium' : ''}>
+              {savedIndicator ? 'Salvo' : 'Salvo automaticamente'}
+            </span>
+          </div>
+
+          {hasAppsScriptUrl && onSyncConfigToSheets && (
+            <button
+              type="button"
+              onClick={onSyncConfigToSheets}
+              disabled={isSyncingSheets}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-white hover:bg-[#F8F7F6] text-[#4C1D24] border border-[#854D0E] transition-colors disabled:opacity-50 cursor-pointer"
+            >
+              <RefreshCw
+                className={`w-3.5 h-3.5 ${isSyncingSheets ? 'animate-spin' : ''}`}
+                strokeWidth={1.75}
+              />
+              <span>Forçar Sincronização</span>
+            </button>
+          )}
+        </div>
+      </div>
+
+      {fileError && (
+        <div className="p-3 rounded-xl border border-red-200 bg-red-50 text-xs text-[#991B1B] flex items-center gap-2">
+          <AlertCircle className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+          <span>{fileError}</span>
+        </div>
+      )}
+
+      {/* Cerimonial Subtype Selector (only when Cerimonial tab is active) */}
+      {activeTab === 'cerimonial' && (
+        <div className="bg-white rounded-xl border border-[#E7E5E4] p-4 space-y-3">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold text-[#1C1917]">
+              Modalidade de Cerimonial
+            </span>
+            <span className="text-xs text-[#57534E]">
+              {activeCerimonialConfig.subtitle}
+            </span>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
+            {CERIMONIAL_SUBTYPES.map((sub) => {
+              const isSelected = activeCerimonialSubtype === sub.id;
+              return (
+                <button
+                  key={sub.id}
+                  type="button"
+                  onClick={() => setActiveCerimonialSubtype(sub.id)}
+                  className={`p-2.5 rounded-lg border text-left text-xs transition-colors cursor-pointer ${
+                    isSelected
+                      ? 'bg-[#4C1D24] text-white border-[#4C1D24] font-semibold'
+                      : 'bg-[#F8F7F6] text-[#1C1917] border-[#E7E5E4] hover:border-[#854D0E]'
+                  }`}
+                >
+                  <div className="truncate">{sub.title}</div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* =====================================================================
+          NOTÍCIA, RELEASE E CERIMONIAL: 3 CAMPOS AMPLOS SALVOS AUTOMATICAMENTE
+          ===================================================================== */}
+      {activeTab !== 'geral' ? (
+        <div className="space-y-5">
+          {/* 1. Manual de Estilo e Regras do Sistema */}
+          <div className="bg-white rounded-xl border border-[#E7E5E4] p-5 space-y-2.5">
+            <div>
+              <label className="text-sm font-semibold text-[#1C1917] block">
+                1. Manual de Estilo e Regras do Sistema
+              </label>
+              <p className="text-xs text-[#57534E] mt-0.5">
+                Tom de voz, pirâmide invertida, LGPD, Lei de Execução Penal e ocultação de nomes de internos.
+              </p>
+            </div>
+            <textarea
+              rows={9}
+              value={currentSection.rules}
+              onChange={(e) =>
+                activeTab === 'cerimonial'
+                  ? handleCerimonialSubtypeFieldChange(
+                      activeCerimonialSubtype,
+                      'rules',
+                      e.target.value
+                    )
+                  : handleFormatFieldChange(activeTab, 'rules', e.target.value)
+              }
+              className="w-full p-3.5 text-xs font-mono text-[#1C1917] bg-[#F8F7F6]/60 border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E] leading-relaxed"
+              placeholder="Cole aqui as diretrizes de estilo, restrições legais e estrutura..."
+            />
+          </div>
+
+          {/* 2. Decretos e Protocolos Oficiais */}
+          <div className="bg-white rounded-xl border border-[#E7E5E4] p-5 space-y-2.5">
+            <div>
+              <label className="text-sm font-semibold text-[#1C1917] block">
+                2. Decretos e Protocolos Oficiais
+              </label>
+              <p className="text-xs text-[#57534E] mt-0.5">
+                Ordem de precedência protocolar, decretos federais/estaduais e normas de cerimonial.
+              </p>
+            </div>
+            <textarea
+              rows={6}
+              value={currentSection.legislation}
+              onChange={(e) =>
+                activeTab === 'cerimonial'
+                  ? handleCerimonialSubtypeFieldChange(
+                      activeCerimonialSubtype,
+                      'legislation',
+                      e.target.value
+                    )
+                  : handleFormatFieldChange(activeTab, 'legislation', e.target.value)
+              }
+              className="w-full p-3.5 text-xs font-mono text-[#1C1917] bg-[#F8F7F6]/60 border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E] leading-relaxed"
+              placeholder="Cole decretos, leis e regras de precedência..."
+            />
+          </div>
+
+          {/* 3. Exemplos de Referência */}
+          <div className="bg-white rounded-xl border border-[#E7E5E4] p-5 space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <label className="text-sm font-semibold text-[#1C1917] block">
+                  3. Exemplos de Referência
+                </label>
+                <p className="text-xs text-[#57534E] mt-0.5">
+                  Modelos aprovados para a IA seguir o padrão editorial e estrutural.
+                </p>
+              </div>
+
+              <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-[#4C1D24] bg-white hover:bg-[#F8F7F6] border border-[#854D0E] transition-colors cursor-pointer shrink-0 self-start sm:self-auto">
+                <Upload className="w-3.5 h-3.5" strokeWidth={1.75} />
+                <span>Anexar Arquivo Modelo (.pdf, .docx, .txt)</span>
+                <input
+                  type="file"
+                  accept=".pdf,.docx,.txt,.md"
+                  multiple
+                  onChange={(e) =>
+                    handleAddReferenceFiles(
+                      e.target.files,
+                      currentTarget as 'noticia' | 'release' | CerimonialSubtype
+                    )
+                  }
+                  className="hidden"
+                />
+              </label>
+            </div>
+
+            {(currentSection.referenceFiles || []).length > 0 && (
+              <div className="divide-y divide-[#E7E5E4] border border-[#E7E5E4] rounded-lg bg-[#F8F7F6]/50">
+                {(currentSection.referenceFiles || []).map((f) => (
+                  <div
+                    key={f.id}
+                    className="px-3.5 py-2.5 flex items-center justify-between gap-3 text-xs"
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <FileText className="w-4 h-4 text-[#854D0E] shrink-0" strokeWidth={1.75} />
+                      <span className="font-medium text-[#1C1917] truncate">{f.name}</span>
+                      <span className="inline-flex items-center gap-1 text-[#57534E] font-mono tabular-nums shrink-0">
+                        <span>{(f.size / 1024).toFixed(1)} KB ·</span>
+                        <Calendar size={14} className="text-[#854D0E] shrink-0" strokeWidth={1.75} />
+                        <span>{f.uploadedAt}</span>
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleRemoveReferenceFile(
+                          f.id,
+                          currentTarget as 'noticia' | 'release' | CerimonialSubtype
+                        )
+                      }
+                      className="p-1 text-[#57534E] hover:text-[#991B1B] cursor-pointer"
+                      aria-label="Remover arquivo de referência"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" strokeWidth={1.75} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <textarea
+              rows={12}
+              value={currentSection.examples}
+              onChange={(e) =>
+                activeTab === 'cerimonial'
+                  ? handleCerimonialSubtypeFieldChange(
+                      activeCerimonialSubtype,
+                      'examples',
+                      e.target.value
+                    )
+                  : handleFormatFieldChange(activeTab, 'examples', e.target.value)
+              }
+              className="w-full p-3.5 text-xs font-mono text-[#1C1917] bg-[#F8F7F6]/60 border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E] leading-relaxed"
+              placeholder="Cole aqui textos aprovados de referência..."
+            />
+          </div>
+        </div>
+      ) : (
+        /* =====================================================================
+           ABA 4: MANUAL GERAL E AUTORIDADES DA CRSC
+           ===================================================================== */
+        <div className="space-y-5">
+          <div className="bg-white rounded-xl border border-[#E7E5E4] p-5 space-y-2.5">
+            <label className="text-sm font-semibold text-[#1C1917] block">
+              Manual Geral de Redação Institucional (Aplicado a Todos os Formatos)
+            </label>
+            <p className="text-xs text-[#57534E]">
+              Diretrizes globais da CRSC e Equipe de Comunicação (Ecom), vocabulário institucional, LGPD e Lei de Execução Penal.
+            </p>
+            <textarea
+              rows={12}
+              value={knowledgeBase.generalRules}
+              onChange={(e) => {
+                onUpdateKnowledgeBase({ ...knowledgeBase, generalRules: e.target.value });
+                triggerSaved();
+              }}
+              className="w-full p-3.5 text-xs font-mono text-[#1C1917] bg-[#F8F7F6]/60 border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E] leading-relaxed"
+            />
+          </div>
+
+          <div className="bg-white rounded-xl border border-[#E7E5E4] p-5 space-y-2.5">
+            <label className="text-sm font-semibold text-[#1C1917] block">
+              Quadro de Autoridades da CRSC (Edição Dinâmica)
+            </label>
+            <p className="text-xs text-[#57534E]">
+              Coordenadora oficial: Mirian Barrocal Tardim Collete. Atualize diretores e responsáveis regionais sempre que houver mudanças.
+            </p>
+            <textarea
+              rows={9}
+              value={knowledgeBase.authoritiesCRSC || DEFAULT_AUTHORITIES_CRSC}
+              onChange={(e) => {
+                onUpdateKnowledgeBase({ ...knowledgeBase, authoritiesCRSC: e.target.value });
+                triggerSaved();
+              }}
+              className="w-full p-3.5 text-xs font-mono text-[#1C1917] bg-[#F8F7F6]/60 border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E] leading-relaxed"
+            />
+          </div>
+
+          <div className="bg-white rounded-xl border border-[#E7E5E4] p-5 space-y-2.5">
+            <label className="text-sm font-semibold text-[#1C1917] block">
+              Relação Oficial de Autoridades (Referência Externa)
+            </label>
+            <textarea
+              rows={10}
+              value={knowledgeBase.authoritiesOfficial || DEFAULT_AUTHORITIES_OFFICIAL}
+              onChange={(e) => {
+                onUpdateKnowledgeBase({
+                  ...knowledgeBase,
+                  authoritiesOfficial: e.target.value,
+                });
+                triggerSaved();
+              }}
+              className="w-full p-3.5 text-xs font-mono text-[#1C1917] bg-[#F8F7F6]/60 border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E] leading-relaxed"
+            />
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

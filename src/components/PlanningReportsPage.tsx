@@ -1,0 +1,1103 @@
+import React, { useState, useMemo, useRef } from 'react';
+import {
+  FileBarChart2,
+  FileDown,
+  FileText,
+  ExternalLink,
+  Cpu,
+  Copy,
+  Check,
+  ImagePlus,
+  Trash2,
+  UserCheck,
+  AlertCircle,
+  CheckCircle2,
+  Calendar,
+} from 'lucide-react';
+import {
+  Goal2027,
+  KnowledgeBase,
+  PlanningRegistros2027,
+  ReportPeriodType,
+  IndividualReportHeaderType,
+  ReportEvidenceImage,
+  ReportSignatureConfig,
+  AIProvider,
+} from '../types';
+import { MONTH_NAMES_PT } from '../constants/defaultPlanning2027';
+import {
+  exportManagementReportDocx,
+  exportIndividualReportDocx,
+} from '../services/docxService';
+import {
+  buildIndividualReportBaseFilename,
+  exportIndividualReportPdf,
+} from '../services/pdfExportService';
+import {
+  draftIndividualActionReportWithAI,
+  buildIndividualReportWebChatPrompt,
+  PROVIDER_LABELS,
+} from '../services/geminiService';
+import { loadReportSignature, saveReportSignature } from '../services/storageService';
+import { getStatusBadgeClasses } from '../utils/statusBadge';
+
+type ReportsToolTab = 'individual' | 'consolidated';
+
+interface PlanningReportsPageProps {
+  goals: Goal2027[];
+  registros: PlanningRegistros2027;
+  knowledgeBase: KnowledgeBase;
+  serverHasEnvKey: boolean;
+}
+
+function getDefaultReferenceMonth(): number {
+  const now = new Date();
+  return now.getFullYear() === 2027 ? now.getMonth() + 1 : 1;
+}
+
+function readImageWithDimensions(file: File): Promise<ReportEvidenceImage> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = String(reader.result || '');
+      const img = new Image();
+      img.onload = () => {
+        const isPng = file.type === 'image/png' || file.name.toLowerCase().endsWith('.png');
+        resolve({
+          id: `${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+          name: file.name,
+          mimeType: isPng ? 'image/png' : 'image/jpeg',
+          dataUrl,
+          width: img.naturalWidth || 1200,
+          height: img.naturalHeight || 800,
+        });
+      };
+      img.onerror = () => reject(new Error(`Não foi possível carregar a imagem ${file.name}.`));
+      img.src = dataUrl;
+    };
+    reader.onerror = () => reject(new Error(`Falha ao ler o arquivo ${file.name}.`));
+    reader.readAsDataURL(file);
+  });
+}
+
+export const PlanningReportsPage: React.FC<PlanningReportsPageProps> = ({
+  goals,
+  registros,
+  knowledgeBase,
+  serverHasEnvKey,
+}) => {
+  const [activeTool, setActiveTool] = useState<ReportsToolTab>('individual');
+
+  // =========================================================================
+  // A) CONSTRUTOR DE RELATÓRIO INDIVIDUAL / CIRCUNSTANCIADO
+  // =========================================================================
+  const [indGoalId, setIndGoalId] = useState<string>(goals[0]?.id || 'meta_01');
+  const selectedIndGoal = useMemo(
+    () => goals.find((g) => g.id === indGoalId) || goals[0],
+    [goals, indGoalId]
+  );
+
+  const [indActionId, setIndActionId] = useState<string>(
+    goals[0]?.actions[0]?.id || 'm01_a01'
+  );
+  const selectedIndAction = useMemo(() => {
+    const list = selectedIndGoal?.actions || [];
+    return list.find((a) => a.id === indActionId) || list[0];
+  }, [selectedIndGoal, indActionId]);
+
+  const [reportIdCode, setReportIdCode] = useState<string>('0001');
+  const [headerType, setHeaderType] = useState<IndividualReportHeaderType>(
+    'RELATÓRIO DE EXECUÇÃO DE AÇÃO'
+  );
+  const [rawTopics, setRawTopics] = useState<string>('');
+  const [bodyText, setBodyText] = useState<string>('');
+  const [images, setImages] = useState<ReportEvidenceImage[]>([]);
+  const [signature, setSignature] = useState<ReportSignatureConfig>(loadReportSignature);
+
+  const [manualProvider, setManualProvider] = useState<'auto' | AIProvider>('auto');
+  const [isDraftingAI, setIsDraftingAI] = useState<boolean>(false);
+  const [aiError, setAiError] = useState<string | null>(null);
+  const [aiNotice, setAiNotice] = useState<string | null>(null);
+  const [copiedPrompt, setCopiedPrompt] = useState<boolean>(false);
+  const [isExportingDocx, setIsExportingDocx] = useState<boolean>(false);
+  const [isExportingPdf, setIsExportingPdf] = useState<boolean>(false);
+  const [imageUploadError, setImageUploadError] = useState<string | null>(null);
+  const imageInputRef = useRef<HTMLInputElement>(null);
+
+  const handleSelectIndGoal = (newGoalId: string) => {
+    setIndGoalId(newGoalId);
+    const goalObj = goals.find((g) => g.id === newGoalId);
+    if (goalObj && goalObj.actions.length > 0) {
+      setIndActionId(goalObj.actions[0].id);
+    }
+  };
+
+  const handleSignatureChange = <K extends keyof ReportSignatureConfig>(
+    field: K,
+    value: ReportSignatureConfig[K]
+  ) => {
+    const next = { ...signature, [field]: value };
+    setSignature(next);
+    saveReportSignature(next);
+  };
+
+  const baseFilenamePreview = useMemo(() => {
+    if (!selectedIndGoal || !selectedIndAction) return 'Plan2027_ECOM_Meta01_Ação01_Relatório_0001';
+    return buildIndividualReportBaseFilename(selectedIndGoal, selectedIndAction, reportIdCode);
+  }, [selectedIndGoal, selectedIndAction, reportIdCode]);
+
+  const handleDraftWithAI = async () => {
+    if (!selectedIndGoal || !selectedIndAction) return;
+    if (!rawTopics.trim()) {
+      setAiError('Informe os tópicos básicos ou apontamentos antes de acionar a IA.');
+      return;
+    }
+
+    setAiError(null);
+    setAiNotice(null);
+    setIsDraftingAI(true);
+    try {
+      const res = await draftIndividualActionReportWithAI({
+        goal: selectedIndGoal,
+        action: selectedIndAction,
+        headerType,
+        reportIdCode,
+        rawTopics,
+        knowledgeBase,
+        serverHasEnvKey,
+        manualProvider,
+        onFallbackNotice: (msg) => setAiNotice(msg),
+      });
+      setBodyText(res.text);
+      setAiNotice(`Minuta redigida via ${PROVIDER_LABELS[res.providerUsed]}. Revise antes de exportar.`);
+    } catch (err: any) {
+      setAiError(err?.message || 'Não foi possível redigir a minuta com a IA configurada.');
+    } finally {
+      setIsDraftingAI(false);
+    }
+  };
+
+  const handleCopyPromptForWebChat = async () => {
+    if (!selectedIndGoal || !selectedIndAction) return;
+    if (!rawTopics.trim()) {
+      setAiError('Informe os tópicos básicos ou apontamentos antes de copiar o prompt.');
+      return;
+    }
+    setAiError(null);
+    const prompt = buildIndividualReportWebChatPrompt({
+      goal: selectedIndGoal,
+      action: selectedIndAction,
+      headerType,
+      reportIdCode,
+      rawTopics,
+    });
+    await navigator.clipboard.writeText(prompt);
+    setCopiedPrompt(true);
+    setTimeout(() => setCopiedPrompt(false), 2500);
+  };
+
+  const handleImageFilesSelected = async (fileList: FileList | null) => {
+    if (!fileList || fileList.length === 0) return;
+    setImageUploadError(null);
+
+    const added: ReportEvidenceImage[] = [];
+    for (const file of Array.from(fileList)) {
+      const lower = file.name.toLowerCase();
+      const isSupported =
+        file.type === 'image/png' ||
+        file.type === 'image/jpeg' ||
+        lower.endsWith('.png') ||
+        lower.endsWith('.jpg') ||
+        lower.endsWith('.jpeg');
+
+      if (!isSupported) {
+        setImageUploadError(`Formato não suportado (${file.name}). Envie apenas arquivos .png ou .jpg.`);
+        continue;
+      }
+
+      try {
+        const parsedImg = await readImageWithDimensions(file);
+        added.push(parsedImg);
+      } catch (err: any) {
+        setImageUploadError(err?.message || `Erro ao processar imagem ${file.name}.`);
+      }
+    }
+
+    if (added.length > 0) {
+      setImages((prev) => [...prev, ...added]);
+    }
+    if (imageInputRef.current) {
+      imageInputRef.current.value = '';
+    }
+  };
+
+  const handleRemoveImage = (id: string) => {
+    setImages((prev) => prev.filter((img) => img.id !== id));
+  };
+
+  const handleExportIndividualDocx = async () => {
+    if (!selectedIndGoal || !selectedIndAction || !bodyText.trim()) return;
+    try {
+      setIsExportingDocx(true);
+      await exportIndividualReportDocx({
+        goal: selectedIndGoal,
+        action: selectedIndAction,
+        reportIdCode,
+        headerType,
+        bodyText,
+        images,
+        signature,
+      });
+    } finally {
+      setIsExportingDocx(false);
+    }
+  };
+
+  const handleExportIndividualPdf = async () => {
+    if (!selectedIndGoal || !selectedIndAction || !bodyText.trim()) return;
+    try {
+      setIsExportingPdf(true);
+      await exportIndividualReportPdf({
+        goal: selectedIndGoal,
+        action: selectedIndAction,
+        reportIdCode,
+        headerType,
+        bodyText,
+        images,
+        signature,
+      });
+    } finally {
+      setIsExportingPdf(false);
+    }
+  };
+
+  // =========================================================================
+  // B) RELATÓRIO GERENCIAL CONSOLIDADO
+  // =========================================================================
+  const [periodType, setPeriodType] = useState<ReportPeriodType>('mensal');
+  const [selectedMonth, setSelectedMonth] = useState<number>(getDefaultReferenceMonth);
+  const [selectedQuarter, setSelectedQuarter] = useState<number>(() =>
+    Math.ceil(getDefaultReferenceMonth() / 3)
+  );
+  const [selectedGoalId, setSelectedGoalId] = useState<string>('all');
+  const [isExportingConsolidated, setIsExportingConsolidated] = useState<boolean>(false);
+
+  const periodMonths = useMemo<number[]>(() => {
+    if (periodType === 'mensal') return [selectedMonth];
+    if (periodType === 'trimestral') {
+      const start = (selectedQuarter - 1) * 3 + 1;
+      return [start, start + 1, start + 2];
+    }
+    return [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+  }, [periodType, selectedMonth, selectedQuarter]);
+
+  const periodLabel = useMemo(() => {
+    if (periodType === 'mensal') {
+      return `${MONTH_NAMES_PT[selectedMonth - 1]} de 2027`;
+    }
+    if (periodType === 'trimestral') {
+      return `${selectedQuarter}º Trimestre de 2027`;
+    }
+    return 'Anual (Janeiro a Dezembro de 2027)';
+  }, [periodType, selectedMonth, selectedQuarter]);
+
+  const filteredGoals = useMemo(() => {
+    if (selectedGoalId === 'all') return goals;
+    return goals.filter((g) => g.id === selectedGoalId);
+  }, [goals, selectedGoalId]);
+
+  const filteredActivities = useMemo(() => {
+    return registros.activities.filter((a) => {
+      if (!periodMonths.includes(a.month)) return false;
+      if (selectedGoalId !== 'all' && a.goalId !== selectedGoalId) return false;
+      return true;
+    });
+  }, [registros.activities, periodMonths, selectedGoalId]);
+
+  const filteredExtraordinary = useMemo(() => {
+    return registros.extraordinaryDemands.filter((d) => periodMonths.includes(d.month));
+  }, [registros.extraordinaryDemands, periodMonths]);
+
+  const summaryStats = useMemo(() => {
+    const actions = filteredGoals.flatMap((g) => g.actions);
+    return {
+      totalGoals: filteredGoals.length,
+      actionsInProgress: actions.filter(
+        (a) => a.status === 'Em andamento' || a.status === 'Aguardando Aprovação SAP/PPESP'
+      ).length,
+      actionsCompleted: actions.filter((a) => a.status === 'Concluída').length,
+      actionsDelayed: actions.filter((a) => a.status === 'Atrasada').length,
+      registeredDeliveries: filteredActivities.length,
+      extraordinaryCount: filteredExtraordinary.length,
+    };
+  }, [filteredGoals, filteredActivities, filteredExtraordinary]);
+
+  const goalFilterLabel =
+    selectedGoalId === 'all'
+      ? 'Todas as 10 Metas'
+      : `${filteredGoals[0]?.number || ''} — ${filteredGoals[0]?.shortTitle || ''}`;
+
+  const handleExportConsolidatedReport = async () => {
+    try {
+      setIsExportingConsolidated(true);
+      await exportManagementReportDocx({
+        periodLabel,
+        goalFilterLabel,
+        goals: filteredGoals,
+        activities: filteredActivities,
+        extraordinaryDemands: filteredExtraordinary,
+        summaryStats,
+      });
+    } finally {
+      setIsExportingConsolidated(false);
+    }
+  };
+
+  const goalMap = new Map<string, Goal2027>(goals.map((g) => [g.id, g]));
+
+  return (
+    <div className="space-y-6">
+      {/* Top Tool Switcher */}
+      <div className="bg-white rounded-xl border border-[#E7E5E4] p-2 grid grid-cols-1 sm:grid-cols-2 gap-2">
+        <button
+          type="button"
+          onClick={() => setActiveTool('individual')}
+          className={`flex items-center justify-center gap-2 py-2.5 px-4 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+            activeTool === 'individual'
+              ? 'bg-[#4C1D24] text-white'
+              : 'text-[#57534E] hover:bg-[#F8F7F6] hover:text-[#1C1917]'
+          }`}
+        >
+          <FileText className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+          <span>Construtor de Relatório Individual / Circunstanciado</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTool('consolidated')}
+          className={`flex items-center justify-center gap-2 py-2.5 px-4 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+            activeTool === 'consolidated'
+              ? 'bg-[#4C1D24] text-white'
+              : 'text-[#57534E] hover:bg-[#F8F7F6] hover:text-[#1C1917]'
+          }`}
+        >
+          <FileBarChart2 className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+          <span>Relatório Gerencial Consolidado</span>
+        </button>
+      </div>
+
+      {/* TOOL A: CONSTRUTOR DE RELATÓRIO INDIVIDUAL / CIRCUNSTANCIADO */}
+      {activeTool === 'individual' && (
+        <div className="space-y-6">
+          {/* Header + Goal/Action + Identifier + Type */}
+          <div className="bg-white rounded-xl border border-[#E7E5E4] p-6 space-y-5">
+            <div className="border-b border-[#E7E5E4] pb-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+              <div>
+                <h2 className="text-lg font-semibold text-[#1C1917] flex items-center gap-2">
+                  <FileText className="w-5 h-5 text-[#4C1D24]" strokeWidth={1.75} />
+                  <span>Relatório Individual por Ação / Circunstanciado (SEI)</span>
+                </h2>
+                <p className="text-xs text-[#57534E] mt-1">
+                  Elabore relatórios formais vinculados às metas do Planejamento 2027, anexe evidências visuais e exporte em Word (.docx) ou PDF pronto para o SEI.
+                </p>
+              </div>
+              <div className="bg-[#F8F7F6] border border-[#E7E5E4] rounded-lg px-3 py-2 text-[11px]">
+                <span className="text-[#57534E] block">Nome do arquivo de saída:</span>
+                <span className="font-mono font-semibold text-[#4C1D24] break-all">
+                  {baseFilenamePreview}.docx / .pdf
+                </span>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {/* Meta */}
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-[#1C1917] block">
+                  Meta Estratégica (01 a 10)
+                </label>
+                <select
+                  value={indGoalId}
+                  onChange={(e) => handleSelectIndGoal(e.target.value)}
+                  className="w-full p-2.5 text-xs font-medium text-[#1C1917] bg-white border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E]"
+                >
+                  {goals.map((g) => (
+                    <option key={g.id} value={g.id}>
+                      {g.number} — {g.shortTitle}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Ação */}
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-[#1C1917] block">
+                  Ação Vinculada
+                </label>
+                <select
+                  value={selectedIndAction?.id || ''}
+                  onChange={(e) => setIndActionId(e.target.value)}
+                  className="w-full p-2.5 text-xs font-medium text-[#1C1917] bg-white border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E]"
+                >
+                  {(selectedIndGoal?.actions || []).map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.code} — {a.title}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {/* Identificador / Nº Sequencial */}
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-[#1C1917] block">
+                  Identificador / Nº Sequencial (XYZW)
+                </label>
+                <input
+                  type="text"
+                  value={reportIdCode}
+                  onChange={(e) => setReportIdCode(e.target.value)}
+                  placeholder="Ex: 0001 ou Placa_UA_Campinas"
+                  className="w-full p-2.5 text-xs font-mono text-[#1C1917] bg-white border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E]"
+                />
+              </div>
+
+              {/* Tipo de Cabeçalho */}
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-[#1C1917] block">
+                  Tipo de Cabeçalho Oficial
+                </label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {(
+                    [
+                      'RELATÓRIO DE EXECUÇÃO DE AÇÃO',
+                      'RELATÓRIO CIRCUNSTANCIADO',
+                    ] as IndividualReportHeaderType[]
+                  ).map((typeOpt) => (
+                    <button
+                      key={typeOpt}
+                      type="button"
+                      onClick={() => setHeaderType(typeOpt)}
+                      className={`py-2 px-3 rounded-lg border text-[11px] font-semibold transition-colors cursor-pointer text-center ${
+                        headerType === typeOpt
+                          ? 'bg-[#4C1D24] text-white border-[#4C1D24]'
+                          : 'bg-white text-[#57534E] border-[#E7E5E4] hover:border-[#854D0E]/50 hover:text-[#1C1917]'
+                      }`}
+                    >
+                      {typeOpt}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {/* Official Header Preview */}
+            {selectedIndGoal && selectedIndAction && (
+              <div className="bg-[#F8F7F6] border border-[#E7E5E4] rounded-lg p-3.5 text-xs space-y-1">
+                <div className="text-[11px] font-semibold uppercase tracking-wide text-[#854D0E]">
+                  Prévia do Cabeçalho Vinculado
+                </div>
+                <div className="font-bold text-[#4C1D24]">{headerType}</div>
+                <div className="font-bold text-[#1C1917]">
+                  {selectedIndGoal.number} - {selectedIndGoal.title}
+                </div>
+                <div className="font-semibold text-[#1C1917]">
+                  {selectedIndAction.code.toUpperCase()} – {selectedIndAction.title}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* 2-Column Builder: Left (Topics + Evidence + Signature) | Right (Final Editable Text + Exports) */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            {/* Left Column (5 cols) */}
+            <div className="lg:col-span-5 space-y-5">
+              {/* Raw Topics & AI Drafting */}
+              <div className="bg-white rounded-xl border border-[#E7E5E4] p-5 space-y-3">
+                <label className="text-xs font-semibold text-[#1C1917] block">
+                  Tópicos Básicos / Apontamentos do Fato
+                </label>
+                <p className="text-[11px] text-[#57534E]">
+                  Liste datas, locais, unidades, entregas, entregas gráficas ou ocorrências para que a IA estruture a redação administrativa formal.
+                </p>
+                <textarea
+                  value={rawTopics}
+                  onChange={(e) => setRawTopics(e.target.value)}
+                  rows={6}
+                  placeholder="Ex: Em 14/05/2027 foi realizada a entrega e instalação de 2 placas de identificação visual na Unidade de Atendimento de Campinas, conforme padrão visual CRSC, atendendo demanda da Diretoria..."
+                  className="w-full p-3 text-xs text-[#1C1917] bg-white border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E] resize-y"
+                />
+
+                {aiError && (
+                  <div className="p-2.5 rounded-lg bg-red-50 border border-red-200 text-xs text-[#991B1B] flex items-start gap-2">
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" strokeWidth={1.75} />
+                    <span>{aiError}</span>
+                  </div>
+                )}
+
+                {aiNotice && (
+                  <div className="p-2.5 rounded-lg bg-[#F0FDF4] border border-[#BBF7D0] text-xs text-[#166534] flex items-start gap-2">
+                    <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" strokeWidth={1.75} />
+                    <span>{aiNotice}</span>
+                  </div>
+                )}
+
+                <div className="space-y-2.5 pt-1">
+                  <div className="flex flex-col sm:flex-row sm:items-center gap-2 p-2.5 rounded-lg bg-[#F8F7F6] border border-[#E7E5E4]">
+                    <label
+                      htmlFor="report-provider-select"
+                      className="text-[11px] font-semibold text-[#57534E] flex items-center gap-1.5 whitespace-nowrap"
+                    >
+                      <Cpu className="w-3.5 h-3.5 text-[#854D0E]" strokeWidth={1.75} />
+                      <span>Motor IA:</span>
+                    </label>
+                    <select
+                      id="report-provider-select"
+                      value={manualProvider}
+                      onChange={(e) => setManualProvider(e.target.value as 'auto' | AIProvider)}
+                      className="flex-1 p-1.5 text-xs font-medium text-[#1C1917] bg-white border border-[#E7E5E4] rounded-md focus:outline-none focus:ring-1 focus:ring-[#854D0E]"
+                    >
+                      <option value="auto">
+                        Automático (Fila Relatórios: Gemini &rarr; ChatGPT &rarr; Claude)
+                      </option>
+                      <option value="gemini">Forçar Google Gemini</option>
+                      <option value="chatgpt">Forçar ChatGPT (OpenAI)</option>
+                      <option value="claude">Forçar Claude (Anthropic)</option>
+                    </select>
+                  </div>
+
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <button
+                      type="button"
+                      onClick={handleDraftWithAI}
+                      disabled={isDraftingAI || !rawTopics.trim()}
+                      className="flex-1 inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-lg text-xs font-semibold bg-[#4C1D24] hover:bg-[#632630] text-white transition-colors disabled:opacity-50 cursor-pointer"
+                    >
+                      <Cpu className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+                      <span>
+                        {isDraftingAI ? 'Redigindo Minuta...' : 'Redigir Relatório com IA'}
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={handleCopyPromptForWebChat}
+                      disabled={!rawTopics.trim()}
+                      className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-lg text-xs font-medium bg-[#F8F7F6] hover:bg-[#E7E5E4]/70 text-[#1C1917] border border-[#E7E5E4] transition-colors disabled:opacity-50 cursor-pointer whitespace-nowrap"
+                    >
+                      {copiedPrompt ? (
+                        <>
+                          <Check className="w-3.5 h-3.5 text-[#166534]" strokeWidth={1.75} />
+                          <span>Prompt Copiado</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-3.5 h-3.5 text-[#4C1D24]" strokeWidth={1.75} />
+                          <span>Copiar Prompt para Chat Web</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* Visual Evidence Upload */}
+              <div className="bg-white rounded-xl border border-[#E7E5E4] p-5 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-xs font-semibold text-[#1C1917]">
+                      Evidências Visuais (.png, .jpg)
+                    </h3>
+                    <p className="text-[11px] text-[#57534E] mt-0.5">
+                      Inseridas centralizadas no corpo do documento Word e PDF.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => imageInputRef.current?.click()}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-[#F8F7F6] hover:bg-[#E7E5E4]/60 text-[#1C1917] border border-[#E7E5E4] cursor-pointer shrink-0"
+                  >
+                    <ImagePlus className="w-3.5 h-3.5 text-[#4C1D24]" strokeWidth={1.75} />
+                    <span>Anexar Imagens</span>
+                  </button>
+                  <input
+                    ref={imageInputRef}
+                    type="file"
+                    accept="image/png,image/jpeg,.png,.jpg,.jpeg"
+                    multiple
+                    onChange={(e) => handleImageFilesSelected(e.target.files)}
+                    className="hidden"
+                  />
+                </div>
+
+                {imageUploadError && (
+                  <p className="text-xs text-[#991B1B]">{imageUploadError}</p>
+                )}
+
+                {images.length === 0 ? (
+                  <div className="border border-dashed border-[#D6D3D1] rounded-lg p-4 text-center text-[11px] text-[#57534E]">
+                    Nenhuma imagem anexada. Opcional: anexe fotos, prints de publicação ou comprovantes visuais.
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    {images.map((img) => (
+                      <div
+                        key={img.id}
+                        className="flex items-center justify-between gap-3 p-2 rounded-lg border border-[#E7E5E4] bg-[#F8F7F6]"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <img
+                            src={img.dataUrl}
+                            alt={img.name}
+                            className="w-11 h-11 object-cover rounded border border-[#E7E5E4] shrink-0 bg-white"
+                          />
+                          <div className="min-w-0">
+                            <div className="text-xs font-medium text-[#1C1917] truncate">
+                              {img.name}
+                            </div>
+                            <div className="text-[11px] font-mono text-[#57534E]">
+                              {img.width}x{img.height}px
+                            </div>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveImage(img.id)}
+                          className="p-1.5 rounded text-[#57534E] hover:text-[#991B1B] cursor-pointer shrink-0"
+                          title="Remover imagem"
+                        >
+                          <Trash2 className="w-4 h-4" strokeWidth={1.75} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Signature Block */}
+              <div className="bg-white rounded-xl border border-[#E7E5E4] p-5 space-y-3">
+                <div className="flex items-center gap-2 border-b border-[#E7E5E4] pb-2.5">
+                  <UserCheck className="w-4 h-4 text-[#4C1D24]" strokeWidth={1.75} />
+                  <h3 className="text-xs font-semibold text-[#1C1917]">
+                    Assinatura Institucional (Salva Localmente)
+                  </h3>
+                </div>
+                <div className="space-y-2.5">
+                  <div>
+                    <label className="text-[11px] font-medium text-[#57534E] block mb-1">
+                      Nome do Servidor
+                    </label>
+                    <input
+                      type="text"
+                      value={signature.serverName}
+                      onChange={(e) => handleSignatureChange('serverName', e.target.value)}
+                      placeholder="Nome completo do servidor responsável"
+                      className="w-full p-2 text-xs text-[#1C1917] bg-white border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E]"
+                    />
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div>
+                      <label className="text-[11px] font-medium text-[#57534E] block mb-1">
+                        Cargo / Função
+                      </label>
+                      <input
+                        type="text"
+                        value={signature.role}
+                        onChange={(e) => handleSignatureChange('role', e.target.value)}
+                        placeholder="Ex: Executivo Público / Assessor"
+                        className="w-full p-2 text-xs text-[#1C1917] bg-white border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E]"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[11px] font-medium text-[#57534E] block mb-1">
+                        Setor
+                      </label>
+                      <input
+                        type="text"
+                        value={signature.sector}
+                        onChange={(e) => handleSignatureChange('sector', e.target.value)}
+                        placeholder="Equipe de Comunicação CRSC"
+                        className="w-full p-2 text-xs text-[#1C1917] bg-white border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E]"
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Right Column (7 cols): Final Editable Text + Word & PDF Export */}
+            <div className="lg:col-span-7 bg-white rounded-xl border border-[#E7E5E4] p-5 space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#E7E5E4] pb-3.5">
+                <div>
+                  <h3 className="text-sm font-semibold text-[#1C1917]">
+                    Texto Final do Relatório (Edição Livre)
+                  </h3>
+                  <p className="text-[11px] text-[#57534E] mt-0.5">
+                    Revise a redação oficial ou cole o texto gerado externamente antes de exportar.
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={handleExportIndividualDocx}
+                    disabled={!bodyText.trim() || isExportingDocx}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold bg-[#4C1D24] hover:bg-[#632630] text-white transition-colors disabled:opacity-50 cursor-pointer"
+                  >
+                    <FileDown className="w-3.5 h-3.5" strokeWidth={1.75} />
+                    <span>{isExportingDocx ? 'Gerando...' : 'Exportar Word (.docx)'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleExportIndividualPdf}
+                    disabled={!bodyText.trim() || isExportingPdf}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold bg-[#854D0E] hover:bg-[#713F12] text-white transition-colors disabled:opacity-50 cursor-pointer"
+                  >
+                    <FileDown className="w-3.5 h-3.5" strokeWidth={1.75} />
+                    <span>{isExportingPdf ? 'Gerando...' : 'Exportar PDF (.pdf)'}</span>
+                  </button>
+                </div>
+              </div>
+
+              <textarea
+                value={bodyText}
+                onChange={(e) => setBodyText(e.target.value)}
+                rows={18}
+                placeholder="O texto formal do relatório aparecerá aqui após clicar em 'Redigir Relatório com IA', ou cole diretamente o conteúdo para formatar e exportar em Word/PDF."
+                className="w-full p-4 text-sm leading-relaxed text-[#1C1917] bg-white border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E] resize-y"
+              />
+
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#57534E] pt-1">
+                <span>
+                  Formatação aplicada na exportação: Arial 12pt, texto justificado, imagens centralizadas e assinatura alinhada à esquerda.
+                </span>
+                <span className="font-mono tabular-nums">
+                  {bodyText.trim() ? `${bodyText.trim().split(/\s+/).length} palavras` : '0 palavras'}
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TOOL B: RELATÓRIO GERENCIAL CONSOLIDADO */}
+      {activeTool === 'consolidated' && (
+        <div className="space-y-6">
+          {/* Filter & Export Bar */}
+          <div className="bg-white rounded-xl border border-[#E7E5E4] p-5 space-y-4">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-[#E7E5E4] pb-4">
+              <div>
+                <h2 className="text-lg font-semibold text-[#1C1917] flex items-center gap-2">
+                  <FileBarChart2 className="w-5 h-5 text-[#4C1D24]" strokeWidth={1.75} />
+                  <span>Relatório Gerencial Consolidado — Planejamento 2027</span>
+                </h2>
+                <p className="text-xs text-[#57534E] mt-1">
+                  Filtre por período e por meta para gerar o relatório institucional consolidado em Word (.docx).
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleExportConsolidatedReport}
+                disabled={isExportingConsolidated}
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-xs font-semibold bg-[#4C1D24] hover:bg-[#632630] text-white transition-colors whitespace-nowrap shrink-0 disabled:opacity-50 cursor-pointer self-start lg:self-auto"
+              >
+                <FileDown className="w-4 h-4" strokeWidth={1.75} />
+                <span>
+                  {isExportingConsolidated
+                    ? 'Gerando Relatório...'
+                    : 'Exportar Relatório Gerencial (.docx)'}
+                </span>
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              {/* Period Type */}
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-[#1C1917] block">Periodicidade</label>
+                <div className="grid grid-cols-3 gap-1 p-1 bg-[#F8F7F6] rounded-lg border border-[#E7E5E4]">
+                  {(
+                    [
+                      { id: 'mensal', label: 'Mensal' },
+                      { id: 'trimestral', label: 'Trimestral' },
+                      { id: 'anual', label: 'Anual' },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setPeriodType(opt.id)}
+                      className={`py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
+                        periodType === opt.id
+                          ? 'bg-[#4C1D24] text-white'
+                          : 'text-[#57534E] hover:text-[#1C1917]'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Period Sub-Selector */}
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-[#1C1917] flex items-center gap-1.5">
+                  <Calendar size={14} className="text-[#854D0E] shrink-0" strokeWidth={1.75} />
+                  <span>
+                    {periodType === 'mensal'
+                      ? 'Mês de Referência'
+                      : periodType === 'trimestral'
+                      ? 'Trimestre'
+                      : 'Exercício'}
+                  </span>
+                </label>
+                {periodType === 'mensal' && (
+                  <select
+                    value={selectedMonth}
+                    onChange={(e) => setSelectedMonth(Number(e.target.value))}
+                    className="w-full p-2 text-xs font-medium text-[#1C1917] bg-white border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E]"
+                  >
+                    {MONTH_NAMES_PT.map((m, idx) => (
+                      <option key={m} value={idx + 1}>
+                        {m} / 2027
+                      </option>
+                    ))}
+                  </select>
+                )}
+                {periodType === 'trimestral' && (
+                  <select
+                    value={selectedQuarter}
+                    onChange={(e) => setSelectedQuarter(Number(e.target.value))}
+                    className="w-full p-2 text-xs font-medium text-[#1C1917] bg-white border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E]"
+                  >
+                    <option value={1}>1º Trimestre (Jan - Mar)</option>
+                    <option value={2}>2º Trimestre (Abr - Jun)</option>
+                    <option value={3}>3º Trimestre (Jul - Set)</option>
+                    <option value={4}>4º Trimestre (Out - Dez)</option>
+                  </select>
+                )}
+                {periodType === 'anual' && (
+                  <div className="p-2 text-xs font-medium text-[#57534E] bg-[#F8F7F6] border border-[#E7E5E4] rounded-lg">
+                    Ano completo (Jan - Dez 2027)
+                  </div>
+                )}
+              </div>
+
+              {/* Goal Filter */}
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-[#1C1917] block">
+                  Filtrar por Meta
+                </label>
+                <select
+                  value={selectedGoalId}
+                  onChange={(e) => setSelectedGoalId(e.target.value)}
+                  className="w-full p-2 text-xs font-medium text-[#1C1917] bg-white border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E]"
+                >
+                  <option value="all">Todas as 10 Metas</option>
+                  {goals.map((g) => (
+                    <option key={g.id} value={g.id}>
+                      {g.number} — {g.shortTitle}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+          </div>
+
+          {/* Report Preview */}
+          <div className="bg-white rounded-xl border border-[#E7E5E4] p-6 space-y-6">
+            <div className="border-b border-[#E7E5E4] pb-4">
+              <h3 className="text-base font-bold text-[#4C1D24] flex items-center gap-2">
+                <Calendar size={16} className="text-[#854D0E] shrink-0" strokeWidth={1.75} />
+                <span>Prévia do Relatório Gerencial · {periodLabel}</span>
+              </h3>
+              <p className="text-xs text-[#57534E] mt-0.5">Recorte: {goalFilterLabel}</p>
+            </div>
+
+            {/* Summary Metrics Row */}
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+              <div className="p-3 rounded-lg bg-[#F8F7F6] border border-[#E7E5E4]">
+                <div className="text-[11px] text-[#57534E]">Metas no Escopo</div>
+                <div className="text-lg font-bold font-mono tabular-nums text-[#1C1917]">
+                  {summaryStats.totalGoals}
+                </div>
+              </div>
+              <div className="p-3 rounded-lg bg-[#F8F7F6] border border-[#E7E5E4]">
+                <div className="text-[11px] text-[#57534E]">Em Andamento</div>
+                <div className="text-lg font-bold font-mono tabular-nums text-[#1C1917]">
+                  {summaryStats.actionsInProgress}
+                </div>
+              </div>
+              <div className="p-3 rounded-lg bg-[#F8F7F6] border border-[#E7E5E4]">
+                <div className="text-[11px] text-[#57534E]">Concluídas</div>
+                <div className="text-lg font-bold font-mono tabular-nums text-[#1C1917]">
+                  {summaryStats.actionsCompleted}
+                </div>
+              </div>
+              <div className="p-3 rounded-lg bg-[#F8F7F6] border border-[#E7E5E4]">
+                <div className="text-[11px] text-[#57534E]">Atrasadas</div>
+                <div className="text-lg font-bold font-mono tabular-nums text-[#1C1917]">
+                  {summaryStats.actionsDelayed}
+                </div>
+              </div>
+              <div className="p-3 rounded-lg bg-[#F8F7F6] border border-[#E7E5E4]">
+                <div className="text-[11px] text-[#57534E]">Entregas no Período</div>
+                <div className="text-lg font-bold font-mono tabular-nums text-[#1C1917]">
+                  {summaryStats.registeredDeliveries}
+                </div>
+              </div>
+              <div className="p-3 rounded-lg bg-[#F8F7F6] border border-[#E7E5E4]">
+                <div className="text-[11px] text-[#57534E]">Extraordinárias</div>
+                <div className="text-lg font-bold font-mono tabular-nums text-[#1C1917]">
+                  {summaryStats.extraordinaryCount}
+                </div>
+              </div>
+            </div>
+
+            {/* Goals Status Table */}
+            <div className="space-y-3">
+              <h4 className="text-sm font-semibold text-[#1C1917]">Status das Metas e Ações</h4>
+              <div className="overflow-x-auto border border-[#E7E5E4] rounded-lg">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="bg-[#F8F7F6] border-b border-[#E7E5E4] text-[#57534E]">
+                      <th className="py-2.5 px-3 font-semibold">Meta / Ação</th>
+                      <th className="py-2.5 px-3 font-semibold">Prazo</th>
+                      <th className="py-2.5 px-3 font-semibold">Realizado / Meta</th>
+                      <th className="py-2.5 px-3 font-semibold">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#E7E5E4]">
+                    {filteredGoals.flatMap((g) =>
+                      g.actions.map((a) => {
+                        const pct =
+                          a.metaNumerica > 0
+                            ? Math.min(
+                                100,
+                                Math.round((a.realizadoAtual / a.metaNumerica) * 100)
+                              )
+                            : 0;
+                        return (
+                          <tr key={a.id}>
+                            <td className="py-2.5 px-3">
+                              <span className="font-semibold text-[#4C1D24]">{g.number}</span> ·{' '}
+                              <span className="font-medium text-[#1C1917]">
+                                {a.code}: {a.title}
+                              </span>
+                            </td>
+                            <td className="py-2.5 px-3 text-[#57534E]">
+                              <span className="inline-flex items-center gap-1.5">
+                                <Calendar size={14} className="text-[#854D0E] shrink-0" strokeWidth={1.75} />
+                                <span>{a.deadlineLabel}</span>
+                              </span>
+                            </td>
+                            <td className="py-2.5 px-3 font-mono tabular-nums text-[#1C1917]">
+                              {a.realizadoAtual} / {a.metaNumerica} {a.unitLabel} ({pct}%)
+                            </td>
+                            <td className="py-2.5 px-3">
+                              <span
+                                className={`inline-flex items-center px-2.5 py-0.5 rounded-full border text-[11px] font-semibold whitespace-nowrap ${getStatusBadgeClasses(
+                                  a.status
+                                )}`}
+                              >
+                                {a.status}
+                              </span>
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            {/* Deliveries in Period */}
+            <div className="space-y-3">
+              <h4 className="text-sm font-semibold text-[#1C1917]">
+                Entregas Registradas no Período ({filteredActivities.length})
+              </h4>
+              {filteredActivities.length === 0 ? (
+                <p className="text-xs text-[#57534E]">
+                  Nenhuma entrega vinculada registrada neste recorte.
+                </p>
+              ) : (
+                <div className="divide-y divide-[#E7E5E4] border border-[#E7E5E4] rounded-lg">
+                  {filteredActivities.map((item) => {
+                    const g = goalMap.get(item.goalId);
+                    const act = g?.actions.find((a) => a.id === item.actionId);
+                    return (
+                      <div key={item.id} className="p-3.5 text-xs space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="inline-flex items-center gap-1 font-mono tabular-nums font-semibold text-[#854D0E]">
+                            <Calendar size={14} className="text-[#854D0E] shrink-0" strokeWidth={1.75} />
+                            <span>{item.date}</span>
+                          </span>
+                          <span className="font-semibold text-[#4C1D24]">
+                            {g?.number} ({act?.code})
+                          </span>
+                          <span className="text-[#57534E]">· {item.unitOrLocation}</span>
+                          <span className="font-mono tabular-nums text-[#1C1917]">
+                            · Qtd: {item.quantity}
+                          </span>
+                          <span
+                            className={`inline-flex items-center px-2.5 py-0.5 rounded-full border text-[11px] font-semibold ${getStatusBadgeClasses(
+                              item.validationStatus
+                            )}`}
+                          >
+                            {item.validationStatus}
+                          </span>
+                        </div>
+                        {item.title && <div className="font-medium text-[#1C1917]">{item.title}</div>}
+                        {item.evidenceLink && (
+                          <div className="text-[11px] text-[#4C1D24] flex items-center gap-1 break-all">
+                            <ExternalLink className="w-3 h-3 shrink-0" strokeWidth={1.75} />
+                            <span>{item.evidenceLink}</span>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {/* Extraordinary Demands in Period */}
+            <div className="space-y-3">
+              <h4 className="text-sm font-semibold text-[#1C1917]">
+                Demandas Extraordinárias no Período ({filteredExtraordinary.length})
+              </h4>
+              {filteredExtraordinary.length === 0 ? (
+                <p className="text-xs text-[#57534E]">
+                  Nenhuma demanda extraordinária registrada neste recorte.
+                </p>
+              ) : (
+                <div className="divide-y divide-[#E7E5E4] border border-[#E7E5E4] rounded-lg">
+                  {filteredExtraordinary.map((d) => (
+                    <div key={d.id} className="p-3.5 text-xs space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="inline-flex items-center gap-1 font-mono tabular-nums font-semibold text-[#854D0E]">
+                          <Calendar size={14} className="text-[#854D0E] shrink-0" strokeWidth={1.75} />
+                          <span>{d.date}</span>
+                        </span>
+                        <span className="font-semibold text-[#1C1917]">{d.requester}</span>
+                        <span className="text-[#57534E]">({d.origin})</span>
+                      </div>
+                      <p className="text-[#1C1917]">{d.description}</p>
+                      {d.evidenceLink && (
+                        <div className="text-[11px] text-[#4C1D24] flex items-center gap-1 break-all">
+                          <ExternalLink className="w-3 h-3 shrink-0" strokeWidth={1.75} />
+                          <span>{d.evidenceLink}</span>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

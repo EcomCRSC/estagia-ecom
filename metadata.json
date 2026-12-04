@@ -1,0 +1,8 @@
+{
+  "name": "2027 estag.IA_ecom | Hub de Comunicação CRSC",
+  "description": "Sistema institucional para automação e redação de Notícias, Releases de Imprensa e Roteiros de Cerimonial a partir de formulários em PDF com base de regras, legislação e exemplos.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

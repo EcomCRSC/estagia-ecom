@@ -1,0 +1,293 @@
+import React from 'react';
+import {
+  PenLine,
+  PenTool,
+  BookOpen,
+  History,
+  LayoutDashboard,
+  Target,
+  ClipboardList,
+  FileBarChart2,
+  Settings,
+  X,
+  CloudCheck,
+  Cloud,
+  CloudOff,
+  RefreshCw,
+} from 'lucide-react';
+import { NavPage, CloudSyncStatus } from '../types';
+
+interface SidebarProps {
+  activePage: NavPage;
+  onSelectPage: (page: NavPage) => void;
+  historyCount: number;
+  pendingDiaryCount: number;
+  hasAppsScriptConfigured: boolean;
+  hasAnyAiConfigured: boolean;
+  cloudSyncStatus: CloudSyncStatus;
+  cloudSyncError?: string | null;
+  lastSyncAt?: string;
+  onForceSync: () => void;
+  mobileOpen: boolean;
+  onCloseMobile: () => void;
+}
+
+export const Sidebar: React.FC<SidebarProps> = ({
+  activePage,
+  onSelectPage,
+  historyCount,
+  pendingDiaryCount,
+  hasAppsScriptConfigured,
+  hasAnyAiConfigured,
+  cloudSyncStatus,
+  cloudSyncError,
+  lastSyncAt,
+  onForceSync,
+  mobileOpen,
+  onCloseMobile,
+}) => {
+  const module1Items: Array<{
+    id: NavPage;
+    label: string;
+    icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
+    count?: number;
+  }> = [
+    { id: 'production', label: 'Redação e Produção', icon: PenTool },
+    { id: 'knowledge', label: 'Base de Conhecimento', icon: BookOpen },
+    { id: 'history', label: 'Histórico de Rascunhos', icon: History, count: historyCount },
+  ];
+
+  const module2Items: Array<{
+    id: NavPage;
+    label: string;
+    icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
+    count?: number;
+  }> = [
+    { id: 'planning_dashboard', label: 'Painel Geral', icon: LayoutDashboard },
+    { id: 'planning_goals', label: 'Metas e Ações', icon: Target },
+    {
+      id: 'planning_register',
+      label: 'Registro de Atividades',
+      icon: ClipboardList,
+      count: pendingDiaryCount,
+    },
+    { id: 'planning_reports', label: 'Relatórios', icon: FileBarChart2 },
+  ];
+
+  const handleNavClick = (page: NavPage) => {
+    onSelectPage(page);
+    onCloseMobile();
+  };
+
+  const renderNavButton = (item: {
+    id: NavPage;
+    label: string;
+    icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
+    count?: number;
+  }) => {
+    const Icon = item.icon;
+    const isActive = activePage === item.id;
+    return (
+      <button
+        key={item.id}
+        type="button"
+        onClick={() => handleNavClick(item.id)}
+        className={`w-full flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-lg text-xs font-medium transition-colors duration-150 cursor-pointer whitespace-nowrap ${
+          isActive
+            ? 'bg-[#632630] text-white ring-1 ring-[#854D0E]/80'
+            : 'text-[#E7E5E4]/85 hover:bg-[#632630]/60 hover:text-white'
+        }`}
+      >
+        <span className="flex items-center gap-2.5 min-w-0">
+          <Icon
+            className={`w-4 h-4 shrink-0 ${
+              isActive ? 'text-[#FDE68A]' : 'text-[#E7E5E4]/75'
+            }`}
+            strokeWidth={1.75}
+          />
+          <span className="truncate">{item.label}</span>
+        </span>
+        {typeof item.count === 'number' && item.count > 0 && (
+          <span className="text-[11px] font-mono tabular-nums text-[#E7E5E4]/80 shrink-0">
+            {item.count}
+          </span>
+        )}
+      </button>
+    );
+  };
+
+  const isSettingsActive = activePage === 'settings';
+
+  const formattedSyncTime = (() => {
+    if (!lastSyncAt) return '';
+    try {
+      return new Date(lastSyncAt).toLocaleTimeString('pt-BR', {
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+    } catch {
+      return '';
+    }
+  })();
+
+  return (
+    <>
+      {mobileOpen && (
+        <div
+          className="fixed inset-0 z-40 bg-[#1C1917]/50 lg:hidden"
+          onClick={onCloseMobile}
+          aria-hidden="true"
+        />
+      )}
+
+      <aside
+        className={`fixed inset-y-0 left-0 z-50 w-64 bg-[#4C1D24] text-white flex flex-col border-r border-[#3B151B] transition-transform duration-200 lg:translate-x-0 ${
+          mobileOpen ? 'translate-x-0' : '-translate-x-full'
+        }`}
+      >
+        {/* Brand Block */}
+        <div className="px-5 py-5 border-b border-white/10 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-lg bg-[#632630] border border-[#854D0E]/60 flex items-center justify-center shrink-0 text-[#FDE68A]">
+              <PenLine className="w-5 h-5" strokeWidth={1.75} />
+            </div>
+            <div className="min-w-0">
+              <div className="font-semibold text-base tracking-tight text-white truncate">
+                estag.IA_ecom
+              </div>
+              <div className="text-[11px] text-[#E7E5E4]/75 truncate">
+                CRSC · Ecom
+              </div>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={onCloseMobile}
+            className="lg:hidden p-1.5 rounded-md text-[#E7E5E4]/80 hover:text-white hover:bg-[#632630] cursor-pointer"
+            aria-label="Fechar menu"
+          >
+            <X className="w-4 h-4" strokeWidth={1.75} />
+          </button>
+        </div>
+
+        {/* Navigation Modules */}
+        <nav
+          className="flex-1 px-3 py-4 space-y-6 overflow-y-auto"
+          aria-label="Navegação principal"
+        >
+          {/* Módulo 1 */}
+          <div className="space-y-1.5">
+            <div className="px-3 text-[10px] font-semibold uppercase tracking-wider text-[#FDE68A]/80">
+              Produção de Conteúdos
+            </div>
+            <div className="space-y-1">{module1Items.map(renderNavButton)}</div>
+          </div>
+
+          {/* Módulo 2 */}
+          <div className="space-y-1.5">
+            <div className="px-3 text-[10px] font-semibold uppercase tracking-wider text-[#FDE68A]/80">
+              Planejamento 2027
+            </div>
+            <div className="space-y-1">{module2Items.map(renderNavButton)}</div>
+          </div>
+        </nav>
+
+        {/* Bottom Institutional Footer: Cloud Sync Status + Configurações */}
+        <div className="p-3 border-t border-white/10 space-y-2">
+          {/* Discreet Real-Time Cloud Sync Indicator + Contingency Force Sync */}
+          <div className="px-3 py-2 rounded-lg bg-[#3B151B]/70 border border-white/10 space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                {cloudSyncStatus === 'syncing' ? (
+                  <RefreshCw
+                    className="w-3.5 h-3.5 text-[#FDE68A] animate-spin shrink-0"
+                    strokeWidth={1.75}
+                  />
+                ) : cloudSyncStatus === 'error' ? (
+                  <CloudOff
+                    className="w-3.5 h-3.5 text-red-300 shrink-0"
+                    strokeWidth={1.75}
+                  />
+                ) : cloudSyncStatus === 'unconfigured' ? (
+                  <Cloud
+                    className="w-3.5 h-3.5 text-[#E7E5E4]/60 shrink-0"
+                    strokeWidth={1.75}
+                  />
+                ) : (
+                  <CloudCheck
+                    className="w-3.5 h-3.5 text-emerald-300 shrink-0"
+                    strokeWidth={1.75}
+                  />
+                )}
+
+                <span
+                  className="text-[11px] font-medium text-[#E7E5E4] truncate"
+                  title={cloudSyncError || undefined}
+                >
+                  {cloudSyncStatus === 'syncing'
+                    ? 'Sincronizando...'
+                    : cloudSyncStatus === 'error'
+                    ? 'Erro ao sincronizar'
+                    : cloudSyncStatus === 'unconfigured'
+                    ? 'Somente local'
+                    : 'Sincronizado na nuvem'}
+                </span>
+              </div>
+
+              {formattedSyncTime && cloudSyncStatus !== 'syncing' && (
+                <span className="text-[10px] font-mono tabular-nums text-[#E7E5E4]/55 shrink-0">
+                  {formattedSyncTime}
+                </span>
+              )}
+            </div>
+
+            {hasAppsScriptConfigured && (
+              <button
+                type="button"
+                onClick={onForceSync}
+                disabled={cloudSyncStatus === 'syncing'}
+                className="w-full flex items-center justify-center gap-1.5 py-1 px-2 rounded border border-white/15 bg-[#4C1D24]/60 hover:bg-[#632630] text-[10px] font-medium text-[#FDE68A] transition-colors disabled:opacity-50 cursor-pointer"
+              >
+                <RefreshCw
+                  className={`w-3 h-3 ${cloudSyncStatus === 'syncing' ? 'animate-spin' : ''}`}
+                  strokeWidth={1.75}
+                />
+                <span>Forçar Sincronização</span>
+              </button>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => handleNavClick('settings')}
+            className={`w-full flex items-start gap-2.5 px-3 py-2.5 rounded-lg text-left transition-colors cursor-pointer ${
+              isSettingsActive
+                ? 'bg-[#632630] text-white ring-1 ring-[#854D0E]/80'
+                : 'text-[#E7E5E4]/85 hover:bg-[#632630]/60 hover:text-white'
+            }`}
+          >
+            <Settings
+              className={`w-4 h-4 shrink-0 mt-0.5 ${
+                isSettingsActive ? 'text-[#FDE68A]' : 'text-[#E7E5E4]/75'
+              }`}
+              strokeWidth={1.75}
+            />
+            <div className="min-w-0">
+              <div className="text-xs font-medium truncate">
+                Configurações e Sincronização
+              </div>
+              <div className="text-[11px] text-[#E7E5E4]/65 truncate mt-0.5">
+                {hasAppsScriptConfigured
+                  ? 'Google Sheets conectado'
+                  : hasAnyAiConfigured
+                  ? 'API configurada · Local'
+                  : 'Definir API e Planilha'}
+              </div>
+            </div>
+          </button>
+        </div>
+      </aside>
+    </>
+  );
+};
