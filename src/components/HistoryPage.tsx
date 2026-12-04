@@ -16,6 +16,7 @@ import { DraftHistoryItem, FormatType } from '../types';
 import { FORMAT_METADATA } from '../constants/defaultKnowledgeBase';
 import { exportToDocx } from '../services/docxService';
 import { PROVIDER_LABELS } from '../services/geminiService';
+import { FormattedContentPreview } from './FormattedContentPreview';
 
 interface HistoryPageProps {
   history: DraftHistoryItem[];
@@ -317,8 +318,11 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
             </div>
 
             <div className="flex-1 overflow-y-auto p-6">
-              <div className="p-5 rounded-xl border border-[#E7E5E4] bg-[#F8F7F6]/40 text-sm text-[#1C1917] leading-relaxed whitespace-pre-wrap font-sans">
-                {previewDraft.content}
+              <div className="p-6 rounded-xl border border-[#E7E5E4] bg-white">
+                <FormattedContentPreview
+                  text={previewDraft.content}
+                  formatType={previewDraft.formatType}
+                />
               </div>
             </div>
 

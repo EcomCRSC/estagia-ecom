@@ -41,6 +41,7 @@ import {
   PROVIDER_LABELS,
 } from '../services/geminiService';
 import { exportToDocx, exportBatchToZip } from '../services/docxService';
+import { FormattedContentPreview } from './FormattedContentPreview';
 
 const FORMAT_ORDER: FormatType[] = ['noticia', 'release', 'cerimonial'];
 
@@ -527,7 +528,6 @@ export const ProductionPage: React.FC<ProductionPageProps> = ({
   const wordCount = activeEditorText.trim() ? activeEditorText.trim().split(/\s+/).length : 0;
   const charCount = activeEditorText.length;
   const activeMeta = FORMAT_METADATA[currentTab];
-  const isCerimonial = currentTab === 'cerimonial';
   const showBatchExport = populatedFormats.length >= 2;
   const selectedLabelsSummary = joinPortugueseList(
     orderedSelectedFormats.map((f) => FORMAT_METADATA[f].shortLabel)
@@ -1168,83 +1168,8 @@ export const ProductionPage: React.FC<ProductionPageProps> = ({
                 </p>
               </div>
             ) : (
-              <div
-                className={`flex-1 min-h-[520px] p-6 sm:p-8 border border-[#E7E5E4] rounded-lg bg-white text-[#1C1917] overflow-y-auto space-y-3 ${
-                  isCerimonial ? 'text-left text-base leading-relaxed' : 'text-justify text-sm leading-snug'
-                }`}
-                style={{ fontFamily: 'Arial, sans-serif' }}
-              >
-                {activeEditorText.split('\n').map((line, index) => {
-                  const trimmed = line.trim();
-                  if (!trimmed) return <div key={index} className="h-2" />;
-
-                  if (trimmed.startsWith('# ')) {
-                    const clean = trimmed.replace(/^#\s+/, '').replace(/^\*\*|\*\*$/g, '');
-                    return (
-                      <h1
-                        key={index}
-                        className={`font-bold text-[#1C1917] text-left mb-2 ${
-                          isCerimonial ? 'text-xl uppercase' : 'text-base'
-                        }`}
-                      >
-                        {clean}
-                      </h1>
-                    );
-                  }
-
-                  if (trimmed.startsWith('## ')) {
-                    const clean = trimmed.replace(/^##\s+/, '').replace(/^[\*_]|[\*_]$/g, '');
-                    return (
-                      <h2 key={index} className="italic text-[#57534E] mb-2">
-                        {clean}
-                      </h2>
-                    );
-                  }
-
-                  if (
-                    trimmed.includes('Equipe de Comunicação/CRSC') ||
-                    trimmed.includes('Equipe de Comunicação / CRSC')
-                  ) {
-                    return (
-                      <p key={index} className="font-bold text-[#1C1917] text-left mb-3">
-                        {trimmed.replace(/^\*\*|\*\*$/g, '').trim()}
-                      </p>
-                    );
-                  }
-
-                  if (trimmed.startsWith('### ')) {
-                    const clean = trimmed.replace(/^###\s+/, '').replace(/^\*\*|\*\*$/g, '');
-                    return (
-                      <h3 key={index} className="font-bold text-[#1C1917] text-left pt-3">
-                        {clean}
-                      </h3>
-                    );
-                  }
-
-                  if (
-                    isCerimonial &&
-                    ((trimmed.startsWith('[') && trimmed.includes(']')) ||
-                      /^[A-ZÀ-Ú0-9\s/().-]{3,45}:$/.test(trimmed) ||
-                      /^(MESTRE DE CERIMÔNIAS|CERIMONIALISTA|LOCUTOR|APRESENTADOR)\s*:/i.test(
-                        trimmed
-                      ))
-                  ) {
-                    return (
-                      <p
-                        key={index}
-                        className="font-bold uppercase text-[#4C1D24] bg-[#F8F7F6] px-3 py-2 rounded border border-[#E7E5E4] text-left"
-                      >
-                        {trimmed.replace(/\*\*/g, '')}
-                      </p>
-                    );
-                  }
-
-                  return (
-                    <p key={index} className="text-[#1C1917]">
-                      {renderInlineBoldItalic(trimmed)}
-                    </p>
-                  );
-                })}
+              <div className="flex-1 min-h-[520px] p-6 sm:p-8 border border-[#E7E5E4] rounded-lg bg-white overflow-y-auto">
+                <FormattedContentPreview text={activeEditorText} formatType={currentTab} />
               </div>
             )}
           </div>
@@ -1277,24 +1202,3 @@ export const ProductionPage: React.FC<ProductionPageProps> = ({
     </div>
   );
 };
-
-function renderInlineBoldItalic(text: string) {
-  const parts = text.split(/(\*\*.*?\*\*|\*.*?\*)/g);
-  return parts.map((part, i) => {
-    if (part.startsWith('**') && part.endsWith('**') && part.length >= 4) {
-      return (
-        <strong key={i} className="font-semibold text-[#1C1917]">
-          {part.slice(2, -2)}
-        </strong>
-      );
-    }
-    if (part.startsWith('*') && part.endsWith('*') && part.length >= 2) {
-      return (
-        <em key={i} className="italic">
-          {part.slice(1, -1)}
-        </em>
-      );
-    }
-    return part;
-  });
-}

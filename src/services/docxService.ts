@@ -37,11 +37,12 @@ function parseInlineRuns(
   text: string,
   defaultFont: string,
   defaultSizeHalfPt: number,
-  defaultColor = '1C1917',
-  forceBold = false
+  defaultColor = '000000',
+  forceBold = false,
+  forceItalics = false
 ): TextRun[] {
   const runs: TextRun[] = [];
-  const regex = /(\*\*.*?\*\*|\*.*?\*|[^*]+)/g;
+  const regex = /(\*\*[^*]+\*\*|\*[^*]+\*|[^*]+)/g;
   let match: RegExpExecArray | null;
 
   while ((match = regex.exec(text)) !== null) {
@@ -51,6 +52,7 @@ function parseInlineRuns(
         new TextRun({
           text: chunk.slice(2, -2),
           bold: true,
+          italics: forceItalics,
           font: defaultFont,
           size: defaultSizeHalfPt,
           color: defaultColor,
@@ -72,6 +74,7 @@ function parseInlineRuns(
         new TextRun({
           text: chunk,
           bold: forceBold,
+          italics: forceItalics,
           font: defaultFont,
           size: defaultSizeHalfPt,
           color: defaultColor,
@@ -85,6 +88,7 @@ function parseInlineRuns(
       new TextRun({
         text,
         bold: forceBold,
+        italics: forceItalics,
         font: defaultFont,
         size: defaultSizeHalfPt,
         color: defaultColor,
@@ -95,82 +99,314 @@ function parseInlineRuns(
   return runs;
 }
 
-function mapAlignment(align?: 'left' | 'justify' | 'center') {
-  if (align === 'center') return AlignmentType.CENTER;
-  if (align === 'justify') return AlignmentType.JUSTIFIED;
-  return AlignmentType.LEFT;
+/**
+ * Parses inline Cerimonial runs:
+ * - [BRACKETED RUBRICS] -> Arial 12pt (24), italic, UPPERCASE, red (#B91C1C)
+ * - **Bold Authorities / Attention Points** -> Arial 16pt (32), bold, black (#000000)
+ * - Regular speech text -> Arial 16pt (32), normal, black (#000000)
+ */
+function parseCerimonialInlineRuns(
+  text: string,
+  font: string,
+  speechSizeHalfPt: number,
+  rubricSizeHalfPt: number
+): TextRun[] {
+  const runs: TextRun[] = [];
+  const regex = /(\[[^\]]+\]|\*\*[^*]+\*\*|\*[^*]+\*)/g;
+  let lastIndex = 0;
+  let match: RegExpExecArray | null;
+
+  while ((match = regex.exec(text)) !== null) {
+    if (match.index > lastIndex) {
+      const plain = text.slice(lastIndex, match.index);
+      runs.push(
+        new TextRun({
+          text: plain,
+          font,
+          size: speechSizeHalfPt,
+          bold: false,
+          italics: false,
+          color: '000000',
+        })
+      );
+    }
+
+    const chunk = match[0];
+    if (chunk.startsWith('[') && chunk.endsWith(']')) {
+      runs.push(
+        new TextRun({
+          text: chunk.toUpperCase(),
+          font,
+          size: rubricSizeHalfPt,
+          bold: false,
+          italics: true,
+          color: 'B91C1C',
+        })
+      );
+    } else if (chunk.startsWith('**') && chunk.endsWith('**') && chunk.length >= 4) {
+      const inner = chunk.slice(2, -2);
+      runs.push(
+        new TextRun({
+          text: inner,
+          font,
+          size: speechSizeHalfPt,
+          bold: true,
+          italics: false,
+          color: '000000',
+        })
+      );
+    } else if (chunk.startsWith('*') && chunk.endsWith('*') && chunk.length >= 2) {
+      runs.push(
+        new TextRun({
+          text: chunk.slice(1, -1),
+          font,
+          size: speechSizeHalfPt,
+          bold: false,
+          italics: true,
+          color: '000000',
+        })
+      );
+    }
+
+    lastIndex = match.index + chunk.length;
+  }
+
+  if (lastIndex < text.length) {
+    runs.push(
+      new TextRun({
+        text: text.slice(lastIndex),
+        font,
+        size: speechSizeHalfPt,
+        bold: false,
+        italics: false,
+        color: '000000',
+      })
+    );
+  }
+
+  if (runs.length === 0) {
+    runs.push(
+      new TextRun({
+        text,
+        font,
+        size: speechSizeHalfPt,
+        bold: false,
+        italics: false,
+        color: '000000',
+      })
+    );
+  }
+
+  return runs;
 }
 
 /**
- * Checks if a cerimonial line is a stage rubric ([PALCO], [HINO]) or speaker marker (MESTRE DE CERIMÔNIAS:)
+ * Checks if an entire line in Cerimonial is a standalone rubric block in [BRACKETS]
  */
-function isCerimonialRubricOrSpeaker(trimmed: string): boolean {
-  if (trimmed.startsWith('[') && trimmed.includes(']')) return true;
-  if (/^[A-ZÀ-Ú0-9\s/().-]{3,45}:$/.test(trimmed)) return true;
-  if (/^(MESTRE DE CERIMÔNIAS|CERIMONIALISTA|LOCUTOR|APRESENTADOR)\s*:/i.test(trimmed)) return true;
+function isStandaloneBracketRubric(trimmed: string): boolean {
+  const clean = trimmed.replace(/^(\*\*|\*)+|(\*\*|\*)+$/g, '').trim();
+  if (!clean.startsWith('[') || !clean.endsWith(']')) return false;
+  // Ensure there is no unbracketed text outside [...] blocks
+  const strippedBrackets = clean.replace(/\[[^\]]+\]/g, '').replace(/[\s\-–—·.,;:]+/g, '');
+  return strippedBrackets.length === 0;
+}
+
+/**
+ * Checks if a cerimonial line is a speaker marker (e.g. MESTRE DE CERIMÔNIAS:)
+ */
+function isCerimonialSpeakerCue(trimmed: string): boolean {
+  const clean = trimmed.replace(/\*\*/g, '').trim();
+  if (/^[A-ZÀ-Ú0-9\s/().-]{3,45}:$/.test(clean)) return true;
+  if (/^(MESTRE DE CERIMÔNIAS|CERIMONIALISTA|LOCUTOR|APRESENTADOR)\s*:/i.test(clean)) {
+    return true;
+  }
   return false;
 }
 
 /**
+ * Checks if a line is a standalone italic subtitle (*Linha fina...*)
+ */
+function isStandaloneItalicLine(trimmed: string): boolean {
+  return (
+    trimmed.startsWith('*') &&
+    !trimmed.startsWith('**') &&
+    !trimmed.startsWith('* ') &&
+    trimmed.endsWith('*') &&
+    trimmed.length > 2 &&
+    !trimmed.slice(1, -1).includes('*')
+  );
+}
+
+/**
  * Builds a Word (.docx) Blob strictly following CRSC/Ecom formatting rules:
- * - Notícia & Release: Arial 12pt, line spacing 1.15, justified, bold title 14pt
- * - Cerimonial: Arial 16pt, line spacing 1.5, stage cues & speaker cues in BOLD UPPERCASE
+ * - Never emits empty paragraphs between blocks
+ * - Notícia & Release: Arial, line 276 (1.15), after 160, Justified; Title (#) 14pt bold; Linha fina (*...*) 12pt italic after 200; Intertítulos (##) 12pt bold before 160 after 80
+ * - Cerimonial: Arial, line 360 (1.5), after 200, Left-aligned; Rubrics ([...]) 12pt italic UPPERCASE red (#B91C1C) before 120 after 120; Speech 16pt normal with **bold** black authorities
  */
 export async function createDocxBlob(
   text: string,
   formatType: FormatType,
-  customFormatting?: DocumentFormatting
+  _customFormatting?: DocumentFormatting
 ): Promise<Blob> {
-  const defaultFmt = FORMAT_METADATA[formatType].defaultFormatting;
-  const formatting: DocumentFormatting = {
-    ...defaultFmt,
-    ...(customFormatting || {}),
-  };
-
   const isCerimonial = formatType === 'cerimonial';
-  const bodyFont = formatting.fontFamily || 'Arial';
-  const bodySizePt = formatting.fontSizePt || (isCerimonial ? 16 : 12);
-  const bodySizeHalfPt = Math.round(bodySizePt * 2);
+  const bodyFont = 'Arial';
+  const bodySizeHalfPt = isCerimonial ? 32 : 24; // Cerimonial speech 16pt (32), Notícia/Release 12pt (24)
+  const titleSizeHalfPt = isCerimonial ? 32 : 28; // Notícia/Release 14pt (28)
+  const rubricSizeHalfPt = 24; // 12pt
+  const lineSpacingTwips = isCerimonial ? 360 : 276; // 1.5 -> 360, 1.15 -> 276
+  const defaultAfterTwips = isCerimonial ? 200 : 160;
+  const bodyAlignment = isCerimonial ? AlignmentType.LEFT : AlignmentType.JUSTIFIED;
 
-  // For Notícia & Release, title is strictly 14pt bold (28 half-pts). For Cerimonial, 18pt bold.
-  const titleSizeHalfPt = isCerimonial ? bodySizeHalfPt + 4 : 28;
+  const nonEmptyLines = text
+    .split('\n')
+    .map((l) => l.trim())
+    .filter((l) => l.length > 0);
 
-  // Line spacing in twips: 1.15 -> 276, 1.5 -> 360
-  const lineSpacingTwips = Math.round((formatting.lineSpacing || (isCerimonial ? 1.5 : 1.15)) * 240);
-  const paragraphSpacingAfter = Math.round(bodySizePt * 12);
-  const alignment = isCerimonial ? AlignmentType.LEFT : mapAlignment(formatting.alignment);
-
-  const lines = text.split('\n');
   const paragraphs: Paragraph[] = [];
 
-  for (let i = 0; i < lines.length; i++) {
-    const trimmed = lines[i].trim();
+  for (let i = 0; i < nonEmptyLines.length; i++) {
+    const trimmed = nonEmptyLines[i];
 
-    if (!trimmed) {
+    // =========================================================================
+    // MODO CERIMONIAL
+    // =========================================================================
+    if (isCerimonial) {
+      // 1. Standalone Rubrica entre [COLCHETES]: Arial 12pt, itálico, CAIXA ALTA, vermelho (#B91C1C)
+      if (isStandaloneBracketRubric(trimmed)) {
+        const cleanRubric = trimmed.replace(/^(\*\*|\*)+|(\*\*|\*)+$/g, '').trim().toUpperCase();
+        paragraphs.push(
+          new Paragraph({
+            alignment: AlignmentType.LEFT,
+            spacing: {
+              line: lineSpacingTwips,
+              before: 120,
+              after: 120,
+            },
+            children: [
+              new TextRun({
+                text: cleanRubric,
+                font: bodyFont,
+                size: rubricSizeHalfPt,
+                bold: false,
+                italics: true,
+                color: 'B91C1C',
+              }),
+            ],
+          })
+        );
+        continue;
+      }
+
+      // 2. Título (# ...) ou Intertítulo (## ... / ### ...) no Cerimonial
+      if (/^#{1,3}\s+/.test(trimmed)) {
+        const headingText = trimmed.replace(/^#{1,3}\s+/, '').replace(/^\*\*|\*\*$/g, '').trim();
+        paragraphs.push(
+          new Paragraph({
+            alignment: AlignmentType.LEFT,
+            spacing: {
+              line: lineSpacingTwips,
+              before: i === 0 ? 0 : 120,
+              after: 200,
+            },
+            children: [
+              new TextRun({
+                text: headingText.toUpperCase(),
+                font: bodyFont,
+                size: titleSizeHalfPt,
+                bold: true,
+                color: '000000',
+              }),
+            ],
+          })
+        );
+        continue;
+      }
+
+      // 3. Marcador de locutor (ex: MESTRE DE CERIMÔNIAS:)
+      if (isCerimonialSpeakerCue(trimmed)) {
+        paragraphs.push(
+          new Paragraph({
+            alignment: AlignmentType.LEFT,
+            spacing: {
+              line: lineSpacingTwips,
+              before: 120,
+              after: 100,
+            },
+            children: [
+              new TextRun({
+                text: trimmed.replace(/\*\*/g, '').toUpperCase(),
+                font: bodyFont,
+                size: bodySizeHalfPt,
+                bold: true,
+                color: '000000',
+              }),
+            ],
+          })
+        );
+        continue;
+      }
+
+      // 4. Bullet items no Cerimonial
+      if (trimmed.startsWith('• ') || trimmed.startsWith('- ') || trimmed.startsWith('* ')) {
+        const bulletText = trimmed.replace(/^[•\-*]\s+/, '');
+        paragraphs.push(
+          new Paragraph({
+            bullet: { level: 0 },
+            alignment: AlignmentType.LEFT,
+            spacing: {
+              line: lineSpacingTwips,
+              after: 160,
+            },
+            children: parseCerimonialInlineRuns(
+              bulletText,
+              bodyFont,
+              bodySizeHalfPt,
+              rubricSizeHalfPt
+            ),
+          })
+        );
+        continue;
+      }
+
+      // 5. Texto de locução: Arial 16pt, estilo normal, alinhamento à esquerda, **negrito** preto para autoridades
       paragraphs.push(
         new Paragraph({
-          spacing: { after: Math.round(paragraphSpacingAfter * 0.5) },
-          children: [],
+          alignment: AlignmentType.LEFT,
+          spacing: {
+            line: lineSpacingTwips,
+            after: defaultAfterTwips,
+          },
+          children: parseCerimonialInlineRuns(
+            trimmed,
+            bodyFont,
+            bodySizeHalfPt,
+            rubricSizeHalfPt
+          ),
         })
       );
       continue;
     }
 
-    // 1. TÍTULO: em negrito (14pt para Notícia/Release)
+    // =========================================================================
+    // MODO NOTÍCIA OU RELEASE
+    // =========================================================================
+
+    // 1. Título (1ª linha / #): Arial 14pt (28), negrito, spacing after 120
     if (trimmed.startsWith('# ')) {
-      const headingText = trimmed.replace(/^#\s+/, '').replace(/^\*\*|\*\*$/g, '');
+      const headingText = trimmed.replace(/^#\s+/, '').replace(/^\*\*|\*\*$/g, '').trim();
       paragraphs.push(
         new Paragraph({
           heading: HeadingLevel.HEADING_1,
           alignment: AlignmentType.LEFT,
-          spacing: { before: 120, after: 120, line: lineSpacingTwips },
+          spacing: { line: lineSpacingTwips, after: 120 },
           children: [
             new TextRun({
-              text: isCerimonial ? headingText.toUpperCase() : headingText,
+              text: headingText,
               font: bodyFont,
               size: titleSizeHalfPt,
               bold: true,
-              color: '1C1917',
+              italics: false,
+              color: '000000',
             }),
           ],
         })
@@ -178,14 +414,19 @@ export async function createDocxBlob(
       continue;
     }
 
-    // 2. LINHA-FINA (SUBTÍTULO): em itálico
-    if (trimmed.startsWith('## ')) {
-      const subText = trimmed.replace(/^##\s+/, '').replace(/^[\*_]|[\*_]$/g, '');
+    // 2. Linha fina (2ª linha / *...* ou legado ## *...*): Arial 12pt (24), itálico, spacing after 200
+    if (
+      isStandaloneItalicLine(trimmed) ||
+      (i === 1 && trimmed.startsWith('## '))
+    ) {
+      const subText = trimmed
+        .replace(/^##\s+/, '')
+        .replace(/^[\*_]+|[\*_]+$/g, '')
+        .trim();
       paragraphs.push(
         new Paragraph({
-          heading: HeadingLevel.HEADING_2,
-          alignment: alignment,
-          spacing: { before: 40, after: 120, line: lineSpacingTwips },
+          alignment: bodyAlignment,
+          spacing: { line: lineSpacingTwips, after: 200 },
           children: [
             new TextRun({
               text: subText,
@@ -193,7 +434,7 @@ export async function createDocxBlob(
               size: bodySizeHalfPt,
               bold: false,
               italics: true,
-              color: '44403C',
+              color: '000000',
             }),
           ],
         })
@@ -201,7 +442,33 @@ export async function createDocxBlob(
       continue;
     }
 
-    // 3. ASSINATURA: Equipe de Comunicação/CRSC em negrito
+    // 3. Intertítulos (## ou ### legado): Arial 12pt (24), negrito, before 160, after 80
+    if (trimmed.startsWith('## ') || trimmed.startsWith('### ')) {
+      const interText = trimmed
+        .replace(/^#{2,3}\s+/, '')
+        .replace(/^\*\*|\*\*$/g, '')
+        .trim();
+      paragraphs.push(
+        new Paragraph({
+          heading: HeadingLevel.HEADING_2,
+          alignment: AlignmentType.LEFT,
+          spacing: { line: lineSpacingTwips, before: 160, after: 80 },
+          children: [
+            new TextRun({
+              text: interText,
+              font: bodyFont,
+              size: bodySizeHalfPt,
+              bold: true,
+              italics: false,
+              color: '000000',
+            }),
+          ],
+        })
+      );
+      continue;
+    }
+
+    // 4. Assinatura institucional: Equipe de Comunicação/CRSC em negrito
     if (
       trimmed.includes('Equipe de Comunicação/CRSC') ||
       trimmed.includes('Equipe de Comunicação / CRSC')
@@ -209,15 +476,16 @@ export async function createDocxBlob(
       const cleanSig = trimmed.replace(/^\*\*|\*\*$/g, '').trim();
       paragraphs.push(
         new Paragraph({
-          alignment: AlignmentType.LEFT,
-          spacing: { before: 40, after: 180, line: lineSpacingTwips },
+          alignment: bodyAlignment,
+          spacing: { line: lineSpacingTwips, after: defaultAfterTwips },
           children: [
             new TextRun({
               text: cleanSig,
               font: bodyFont,
               size: bodySizeHalfPt,
               bold: true,
-              color: '1C1917',
+              italics: false,
+              color: '000000',
             }),
           ],
         })
@@ -225,83 +493,54 @@ export async function createDocxBlob(
       continue;
     }
 
-    // 4. INTERTÍTULO: em negrito
-    if (trimmed.startsWith('### ')) {
-      const interText = trimmed.replace(/^###\s+/, '').replace(/^\*\*|\*\*$/g, '');
-      paragraphs.push(
-        new Paragraph({
-          heading: HeadingLevel.HEADING_3,
-          alignment: AlignmentType.LEFT,
-          spacing: { before: 200, after: 80, line: lineSpacingTwips },
-          children: [
-            new TextRun({
-              text: interText,
-              font: bodyFont,
-              size: bodySizeHalfPt + 2,
-              bold: true,
-              color: '1C1917',
-            }),
-          ],
-        })
-      );
-      continue;
-    }
-
-    // 5. CERIMONIAL: Rubricas, instruções de palco [PALCO] e marcadores de fala em NEGRITO E CAIXA ALTA
-    if (isCerimonial && isCerimonialRubricOrSpeaker(trimmed)) {
-      paragraphs.push(
-        new Paragraph({
-          alignment: AlignmentType.LEFT,
-          spacing: {
-            line: lineSpacingTwips,
-            before: 160,
-            after: 120,
-          },
-          children: [
-            new TextRun({
-              text: trimmed.replace(/\*\*/g, '').toUpperCase(),
-              font: bodyFont,
-              size: bodySizeHalfPt,
-              bold: true,
-              color: '4C1D24',
-            }),
-          ],
-        })
-      );
-      continue;
-    }
-
-    // 6. Bullet items
+    // 5. Bullet items
     if (trimmed.startsWith('• ') || trimmed.startsWith('- ') || trimmed.startsWith('* ')) {
       const bulletText = trimmed.replace(/^[•\-*]\s+/, '');
       paragraphs.push(
         new Paragraph({
           bullet: { level: 0 },
-          alignment,
+          alignment: bodyAlignment,
           spacing: {
             line: lineSpacingTwips,
-            after: 80,
+            after: defaultAfterTwips,
           },
-          children: parseInlineRuns(bulletText, bodyFont, bodySizeHalfPt, '1C1917'),
+          children: parseInlineRuns(bulletText, bodyFont, bodySizeHalfPt, '000000'),
         })
       );
       continue;
     }
 
-    // 7. Corpo do texto normal
+    // 6. Corpo do texto normal: Arial 12pt (24), line 276 (1.15), after 160, Justificado
     paragraphs.push(
       new Paragraph({
-        alignment,
+        alignment: bodyAlignment,
         spacing: {
           line: lineSpacingTwips,
-          after: paragraphSpacingAfter,
+          after: defaultAfterTwips,
         },
-        children: parseInlineRuns(trimmed, bodyFont, bodySizeHalfPt, '1C1917'),
+        children: parseInlineRuns(trimmed, bodyFont, bodySizeHalfPt, '000000'),
       })
     );
   }
 
   const doc = new Document({
+    styles: {
+      default: {
+        document: {
+          run: {
+            font: bodyFont,
+            size: bodySizeHalfPt,
+            color: '000000',
+          },
+          paragraph: {
+            spacing: {
+              line: lineSpacingTwips,
+              after: defaultAfterTwips,
+            },
+          },
+        },
+      },
+    },
     sections: [
       {
         properties: {

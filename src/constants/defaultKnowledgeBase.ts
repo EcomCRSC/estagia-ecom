@@ -7,7 +7,7 @@ export const FORMAT_METADATA: Record<string, FormatMetadata> = {
     title: 'Notícia Institucional',
     shortLabel: 'Notícia',
     description: 'Matéria jornalística para publicação institucional da CRSC.',
-    docxSummary: 'Arial 12pt · Título 14pt negrito · Espaçamento 1.15 · Justificado',
+    docxSummary: 'Arial 12pt · Título 14pt negrito · Linha fina itálico · Espaçamento 1.15 · Justificado',
     defaultFormatting: {
       fontFamily: 'Arial',
       fontSizePt: 12,
@@ -20,7 +20,7 @@ export const FORMAT_METADATA: Record<string, FormatMetadata> = {
     title: 'Release para Imprensa',
     shortLabel: 'Release',
     description: 'Sugestão de pauta estruturada para redações, TVs, rádios e portais.',
-    docxSummary: 'Arial 12pt · Título 14pt negrito · Espaçamento 1.15 · Justificado',
+    docxSummary: 'Arial 12pt · Título 14pt negrito · Linha fina itálico · Espaçamento 1.15 · Justificado',
     defaultFormatting: {
       fontFamily: 'Arial',
       fontSizePt: 12,
@@ -33,7 +33,7 @@ export const FORMAT_METADATA: Record<string, FormatMetadata> = {
     title: 'Roteiro de Cerimonial',
     shortLabel: 'Cerimonial',
     description: 'Roteiro de púlpito para solenidades, formaturas, inaugurações e jornadas.',
-    docxSummary: 'Arial 16pt · Espaçamento 1.5 · Rubricas em negrito e caixa alta',
+    docxSummary: 'Arial 16pt · Espaçamento 1.5 · Rubricas 12pt vermelho itálico em caixa alta',
     defaultFormatting: {
       fontFamily: 'Arial',
       fontSizePt: 16,
@@ -89,12 +89,12 @@ export const DEFAULT_GENERAL_RULES = `MANUAL DE REDAÇÃO INSTITUCIONAL - CRSC &
 - Os arquivos devem começar em branco no topo, iniciando diretamente pelo título.
 - Fazer referência exclusivamente à CRSC (Coordenadoria de Reintegração Social e Cidadania) e à Equipe de Comunicação (Ecom).
 
-2. ESTRUTURA OBRIGATÓRIA PARA NOTÍCIAS E RELEASES:
-- TÍTULO: em negrito (# Título da Peça);
-- LINHA-FINA (SUBTÍTULO): em itálico (## *Linha-fina síntese de 1 a 2 linhas*);
-- ASSINATURA: em negrito logo abaixo da linha-fina: **Equipe de Comunicação/CRSC**;
-- CORPO DO TEXTO: normal (sem negritos em excesso, apenas em termos-chave);
-- INTERTÍTULO (quando houver): em negrito (### Intertítulo).
+2. ESTRUTURA OBRIGATÓRIA PARA NOTÍCIAS E RELEASES (SEM LINHAS EM BRANCO EXTRAS):
+- 1ª LINHA (TÍTULO): # Título da Matéria
+- 2ª LINHA (LINHA-FINA / SUBTÍTULO): *Linha fina ou subtítulo completo em itálico*
+- 3ª LINHA (ASSINATURA): **Equipe de Comunicação/CRSC**
+- INTERTÍTULOS (quando houver): ## Intertítulo da Seção
+- CORPO DO TEXTO: parágrafos diretos separados por apenas uma quebra de linha (\\n), sem negrito ou itálico desnecessário.
 
 3. PRINCÍPIOS DA COMUNICAÇÃO PÚBLICA E LEGALIDADE:
 - Toda comunicação pública vinculada à CRSC obedece aos princípios da Impessoalidade, Legalidade, Moralidade e Publicidade (Art. 37 da Constituição Federal).
@@ -460,15 +460,15 @@ export const DEFAULT_KNOWLEDGE_BASE: KnowledgeBase = {
   fallbackOrder: 'smart_auto',
   noticia: {
     rules: `REGRAS ESPECÍFICAS - NOTÍCIA INSTITUCIONAL (CRSC / ECOM):
-ESTRUTURA OBRIGATÓRIA DA PEÇA:
-1. TÍTULO: em negrito (# Título da Notícia).
-2. LINHA-FINA (SUBTÍTULO): em itálico (## *Linha-fina síntese de 1 a 2 linhas contextualizando o fato*).
-3. ASSINATURA: em negrito logo após a linha-fina: **Equipe de Comunicação/CRSC**.
-4. CORPO DO TEXTO: normal (sem negritos em excesso), com lead (quem, o que, onde, quando, por que), desenvolvimento dos dados e aspas de fontes.
-5. INTERTÍTULO (quando houver): em negrito (### Intertítulo).
-6. SEÇÃO DE LEGENDAS DE FOTOS (quando solicitada): 3 a 5 legendas contextualizadoras ao final.
+ESTRUTURA OBRIGATÓRIA DA PEÇA (SEM LINHAS VAZIAS INTERCALADAS):
+1. 1ª linha (TÍTULO): # Título da Matéria
+2. 2ª linha (LINHA-FINA): *Linha fina ou subtítulo completo em itálico*
+3. 3ª linha (ASSINATURA): **Equipe de Comunicação/CRSC**
+4. CORPO DO TEXTO: parágrafos diretos separados por apenas uma quebra de linha (\\n), sem negrito ou itálico desnecessário, com lead e desenvolvimento factual.
+5. INTERTÍTULOS (quando houver): ## Intertítulo da Seção
+6. SEÇÃO DE LEGENDAS DE FOTOS (quando solicitada): ## Sugestões de Legendas para Fotos com 3 a 5 legendas contextualizadoras ao final.
 
-ATENÇÃO: NÃO inserir cabeçalhos institucionais prévios (Governo do Estado, SAP, Polícia Penal etc.). O texto deve começar diretamente pelo título. Assinar sempre como: **Equipe de Comunicação/CRSC**.`,
+ATENÇÃO: NÃO inserir cabeçalhos institucionais prévios (Governo do Estado, SAP, Polícia Penal etc.) nem linhas em branco extras entre parágrafos. O texto deve começar diretamente pelo título (# Título). Assinar sempre como: **Equipe de Comunicação/CRSC**.`,
 
     legislation: `LEGISLAÇÃO E NORMAS - CRSC:
 - Lei nº 7.210/1984 (LEP - Arts. 10 a 27 sobre Assistência material, social e educacional; Art. 126 sobre Remição de Pena).
@@ -477,22 +477,14 @@ ATENÇÃO: NÃO inserir cabeçalhos institucionais prévios (Governo do Estado, 
 
     examples: `EXEMPLO DE REFERÊNCIA (NOTÍCIA INSTITUCIONAL):
 # CRSC forma 45 reeducandos em oficina de panificação industrial no Vale do Paraíba
-
-## *Iniciativa em parceria com entidades técnicas capacita custodiados e destina pães para creches comunitárias*
-
+*Iniciativa em parceria com entidades técnicas capacita custodiados e destina pães para creches comunitárias*
 **Equipe de Comunicação/CRSC**
-
 A Coordenadoria de Reintegração Social e Cidadania (CRSC) certificou nesta quinta-feira (18) uma turma de 45 reeducandos no curso de Panificação Industrial e Boas Práticas de Fabricação. A cerimônia marcou a conclusão de 160 horas de treinamento técnico profissionalizante.
-
 Ao longo de dois meses, os participantes aprenderam desde técnicas de confeitaria básica e manuseio de maquinário até normas sanitárias e controle de estoque. Toda a produção das aulas práticas foi destinada a creches comunitárias conveniadas da região.
-
-### Qualificação profissional e remição de pena
-
+## Qualificação profissional e remição de pena
 Conforme prevê o artigo 126 da Lei de Execução Penal (LEP), as horas dedicadas ao aprendizado proporcionam aos reeducandos o benefício da remição de pena por estudo. Além disso, os certificados emitidos não possuem menção ao cumprimento de pena, garantindo equidade na busca por oportunidades no mercado formal de trabalho.
-
 "O objetivo central do trabalho da CRSC é fornecer ferramentas concretas para que essas pessoas construam novas trajetórias com autonomia e dignidade após o cumprimento da pena", destacou a coordenadora de Reintegração Social e Cidadania, Mirian Barrocal Tardim Collete.
-
-### Sugestões de Legendas para Fotos:
+## Sugestões de Legendas para Fotos
 • Foto 1: Reeducandos concluintes recebem certificados de panificação industrial, habilitação técnica que facilita o ingresso formal no mercado gastronômico após a soltura.
 • Foto 2: Alunos manuseiam fornos e masseiras industriais em aula prática; pães produzidos durante a capacitação são doados integralmente para creches do município.`,
     referenceFiles: [],
@@ -500,15 +492,15 @@ Conforme prevê o artigo 126 da Lei de Execução Penal (LEP), as horas dedicada
 
   release: {
     rules: `REGRAS ESPECÍFICAS - RELEASE PARA IMPRENSA (CRSC / ECOM):
-ESTRUTURA OBRIGATÓRIA DA PEÇA:
-1. TÍTULO: em negrito (# Título do Release).
-2. LINHA-FINA (SUBTÍTULO): em itálico (## *Sugestão de pauta estruturada para redações jornalísticas*).
-3. ASSINATURA: em negrito logo após a linha-fina: **Equipe de Comunicação/CRSC**.
-4. CORPO DO TEXTO: normal, com gancho ágil de interesse público e tópicos (bullet points) com dados consolidados.
-5. INTERTÍTULO (quando houver): em negrito (### Intertítulo).
+ESTRUTURA OBRIGATÓRIA DA PEÇA (SEM LINHAS VAZIAS INTERCALADAS):
+1. 1ª linha (TÍTULO): # Título do Release
+2. 2ª linha (LINHA-FINA): *Sugestão de pauta estruturada para redações jornalísticas*
+3. 3ª linha (ASSINATURA): **Equipe de Comunicação/CRSC**
+4. CORPO DO TEXTO: parágrafos diretos separados por apenas uma quebra de linha (\\n), com gancho ágil de interesse público e tópicos com dados consolidados.
+5. INTERTÍTULOS (quando houver): ## Intertítulo da Seção
 6. SERVIÇO E CREDENCIAMENTO: ao final, assinado por **Equipe de Comunicação/CRSC**.
 
-ATENÇÃO: NÃO inserir cabeçalhos de outros órgãos (Governo do Estado, SAP, Polícia Penal etc.). O texto deve começar em branco direto pelo título. Assinar sempre como: **Equipe de Comunicação/CRSC**.`,
+ATENÇÃO: NÃO inserir cabeçalhos de outros órgãos (Governo do Estado, SAP, Polícia Penal etc.) nem linhas em branco extras entre parágrafos. O texto deve começar direto pelo título (# Título). Assinar sempre como: **Equipe de Comunicação/CRSC**.`,
 
     legislation: `LEGISLAÇÃO E NORMAS - ASSESSORIA DE IMPRENSA CRSC:
 - Lei de Acesso à Informação (LAI - Lei nº 12.527/2011).
@@ -517,49 +509,40 @@ ATENÇÃO: NÃO inserir cabeçalhos de outros órgãos (Governo do Estado, SAP, 
 
     examples: `EXEMPLO DE REFERÊNCIA (RELEASE PARA IMPRENSA):
 # Mutirão de Cidadania da CRSC prevê 800 atendimentos para regularização documental e vagas de trabalho
-
-## *Ação na capital paulista oferece emissão gratuita de RG, Carteira Digital, orientação jurídica e balcão de vagas para cumpridores de penas alternativas e egressos*
-
+*Ação na capital paulista oferece emissão gratuita de RG, Carteira Digital, orientação jurídica e balcão de vagas para cumpridores de penas alternativas e egressos*
 **Equipe de Comunicação/CRSC**
-
 SÃO PAULO – A Coordenadoria de Reintegração Social e Cidadania (CRSC) realiza na próxima terça-feira (16) um mutirão estadual para regularização documental e inclusão social de 800 egressos do sistema prisional e cumpridores de penas alternativas na Região Metropolitana de São Paulo.
-
 A iniciativa visa eliminar uma das principais barreiras para a obtenção de emprego formal: a ausência de documentos civis básicos. Durante a força-tarefa, os participantes terão acesso gratuito à emissão de 2ª via de Certidão de Nascimento, Registro Geral (RG), CPF, Carteira de Trabalho Digital e regularização do Título de Eleitor.
-
-### Destaques da Ação
-
+## Destaques da Ação
 • 800 atendimentos previstos ao longo do dia com agendamento prévio;
 • Balcão de oportunidades com empresas parceiras dos setores de logística e serviços;
 • Atendimento jurídico e orientação psicológica para familiares;
 • Inscrição em cursos gratuitos de manutenção predial e tecnologia.
-
 "Sem documentação regularizada, o egresso não consegue alugar uma residência nem concorrer a vagas com carteira assinada. Esse mutirão une esforços para devolver o direito à formalidade e combater o ciclo da reincidência", explica a coordenadora da CRSC, Mirian Barrocal Tardim Collete.
-
-### Serviço e Informações à Imprensa
-
-Ação: Mutirão de Cidadania e Empregabilidade da CRSC  
-Data: Terça-feira, 16 de novembro de 2026  
-Horário: Das 9h às 16h  
-Local: Central de Atenção ao Egresso e Família (CAEF Central)  
-Endereço: Rua Líbero Badaró, nº 600 – Centro Histórico – São Paulo/SP  
-
+## Serviço e Informações à Imprensa
+Ação: Mutirão de Cidadania e Empregabilidade da CRSC
+Data: Terça-feira, 16 de novembro de 2026
+Horário: Das 9h às 16h
+Local: Central de Atenção ao Egresso e Família (CAEF Central)
+Endereço: Rua Líbero Badaró, nº 600 – Centro Histórico – São Paulo/SP
 **Equipe de Comunicação/CRSC**`,
     referenceFiles: [],
   },
 
   cerimonial: {
     rules: `REGRAS GERAIS DE CERIMONIAL (PÚLPITO):
-1. ESTRUTURA PARA LEITURA EM VOZ ALTA (MESTRE DE CERIMÔNIAS):
+1. ESTRUTURA PARA LEITURA EM VOZ ALTA (MESTRE DE CERIMÔNIAS - SEM LINHAS VAZIAS INTERCALADAS):
 - Formatação em fonte grande (padrão 16pt) e entrelinhas 1.5 para leitura fácil em púlpito.
-- Orientações cênicas e instruções de palco DEVEM estar em CAIXA ALTA E NEGRITO entre colchetes:
-  [MÚSICA SUAVE DE FUNDO]
+- Rubricas e orientações técnicas DEVEM vir sempre em linha própria ou bloco isolado entre colchetes e em CAIXA ALTA (exportadas em 12pt, itálico e vermelho):
+  [INÍCIO DA SOLENIDADE]
   [AGUARDAR AUTORIDADES TOMAREM ASSENTO]
   [CHAMADA NOMINAL DAS AUTORIDADES]
-  [EXECUÇÃO DO HINO NACIONAL BRASILEIRO]
+  [EXECUÇÃO DO HINO NACIONAL]
   [DESCERRAMENTO DA PLACA INAUGURAL]
+- No texto de locução, destaque nomes de autoridades, pessoas mencionadas e pontos de atenção em negrito (**Nome da Autoridade**).
 - Ordem rigorosa de precedência protocolar (do menor cargo ao maior cargo nos discursos).
-- Citar nominalmente a Coordenadora da CRSC: Mirian Barrocal Tardim Collete.
-- Iniciar diretamente pelo título do roteiro, sem cabeçalhos prévios de outros órgãos.`,
+- Citar nominalmente a Coordenadora da CRSC: **Mirian Barrocal Tardim Collete**.
+- Iniciar diretamente pelo título do roteiro, sem cabeçalhos prévios de outros órgãos e sem linhas em branco extras entre os blocos.`,
 
     legislation: `LEGISLAÇÃO E PROTOCOLOS DE CERIMONIAL:
 - Decreto Federal nº 70.274/1972: Normas do Cerimonial Público e Ordem Geral de Precedência.

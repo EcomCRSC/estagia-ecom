@@ -162,26 +162,34 @@ function buildPrompts(payload: GenerateRequestPayload): {
   }
 
   if (payload.formatType === 'noticia' || payload.formatType === 'release') {
-    userPromptText += `ESTRUTURA OBRIGATÓRIA DO TEXTO (${payload.formatType.toUpperCase()}):\n`;
-    userPromptText += `1. Título em negrito (# Título da Matéria);\n`;
-    userPromptText += `2. Linha-fina (subtítulo) em itálico (## *Linha-fina síntese factual*);\n`;
-    userPromptText += `3. Assinatura em negrito logo após a linha-fina: **Equipe de Comunicação/CRSC**;\n`;
-    userPromptText += `4. Corpo do texto normal (lead jornalístico, dados, parágrafos bem estruturados);\n`;
-    userPromptText += `5. Intertítulo (quando houver) em negrito (### Intertítulo);\n`;
-    userPromptText += `IMPORTANTE: NÃO faça menção ao Governo do Estado, SAP ou Polícia Penal nos cabeçalhos. O arquivo deve começar em branco no topo, iniciando direto pelo título (# Título). Assine a matéria ou release obrigatoriamente como: **Equipe de Comunicação/CRSC**.\n`;
+    userPromptText += `ESTRUTURA E MARCAÇÃO OBRIGATÓRIA DO TEXTO (${payload.formatType.toUpperCase()}):\n`;
+    userPromptText += `REGRAS DE PARSER PARA EXPORTAÇÃO WORD (.docx) — SIGA RIGOROSAMENTE E NÃO INSIRA LINHAS EM BRANCO EXTRAS (Enter duplo) ENTRE PARÁGRAFOS:\n`;
+    userPromptText += `- 1ª linha: # Título da Matéria\n`;
+    userPromptText += `- 2ª linha: *Linha fina ou subtítulo completo em itálico*\n`;
+    userPromptText += `- 3ª linha (assinatura institucional): **Equipe de Comunicação/CRSC**\n`;
+    userPromptText += `- Intertítulos ao longo do texto (quando houver): ## Intertítulo da Seção\n`;
+    userPromptText += `- Corpo do texto: Parágrafos diretos separados por apenas uma quebra de linha (\\n), sem negrito ou itálico desnecessário.\n`;
+    userPromptText += `IMPORTANTE: NÃO faça menção ao Governo do Estado, SAP ou Polícia Penal nos cabeçalhos. O texto deve começar direto na 1ª linha pelo título (# Título), sem linhas vazias antes ou entre blocos.\n`;
   } else {
-    userPromptText += `Elabore o roteiro de cerimonial completo iniciando direto pelo título, sem cabeçalhos prévios de outros órgãos, com marcações cênicas em CAIXA ALTA entre colchetes [ex: PALCO].\n`;
+    userPromptText += `ESTRUTURA E MARCAÇÃO OBRIGATÓRIA DO ROTEIRO DE CERIMONIAL:\n`;
+    userPromptText += `REGRAS DE PARSER PARA EXPORTAÇÃO WORD (.docx) — NÃO INSIRA LINHAS EM BRANCO EXTRAS (Enter duplo) ENTRE BLOCOS (separe tudo por apenas uma quebra de linha simples \\n):\n`;
+    userPromptText += `- Rubricas e orientações técnicas: Sempre em linha própria ou bloco isolado entre colchetes e em CAIXA ALTA (ex: [INÍCIO DA SOLENIDADE], [EXECUÇÃO DO HINO NACIONAL]).\n`;
+    userPromptText += `- Texto de locução: Parágrafos diretos sem cabeçalhos prévios de outros órgãos, com nomes de autoridades, pessoas mencionadas e pontos de atenção devidamente marcados em negrito (**Nome da Autoridade**).\n`;
   }
 
   userPromptText += `\nCITAÇÃO DE AUTORIDADES: A Coordenadora oficial da CRSC é Mirian Barrocal Tardim Collete. Não invente dados não constantes da solicitação.\n`;
 
   if (payload.generatePhotoCaptions && payload.formatType === 'noticia') {
-    userPromptText += `\nAo final da matéria, crie uma seção "### Sugestões de Legendas para Fotos" com 3 a 5 legendas contextualizadoras (resumindo passagens do texto, ressaltando o impacto pedagógico ou institucional, e NÃO meramente descritivas da cena visual).\n`;
+    userPromptText += `\nAo final da matéria, crie a seção "## Sugestões de Legendas para Fotos" com 3 a 5 legendas contextualizadoras (resumindo passagens do texto, ressaltando o impacto pedagógico ou institucional, e NÃO meramente descritivas da cena visual), sem linhas em branco extras.\n`;
   }
 
   let systemInstruction = `Você é o Redator da Equipe de Comunicação (Ecom) da Coordenadoria de Reintegração Social e Cidadania (CRSC).\n`;
   systemInstruction += `Sua missão é redigir peças de comunicação institucional, notícias, releases e cerimoniais de alto padrão para a CRSC.\n`;
-  systemInstruction += `OBRIGAÇÕES:\n- Não faça menção a Governo do Estado, SAP ou Polícia Penal nos cabeçalhos;\n- As notícias e releases devem ser assinadas exclusivamente como: **Equipe de Comunicação/CRSC**;\n- A estrutura obrigatória é: Título em negrito; Linha-fina em itálico; Assinatura em negrito; Corpo do texto normal; Intertítulo em negrito.\n\n`;
+  if (payload.formatType === 'cerimonial') {
+    systemInstruction += `OBRIGAÇÕES DE ESTRUTURA E FORMATAÇÃO (CERIMONIAL):\n- Não faça menção a Governo do Estado, SAP ou Polícia Penal nos cabeçalhos;\n- NÃO insira linhas em branco extras (Enter duplo / \\n\\n) entre parágrafos ou rubricas; separe todos os blocos por apenas UMA quebra de linha (\\n);\n- Rubricas e orientações técnicas devem vir sempre em linha própria ou bloco isolado entre colchetes e em CAIXA ALTA (ex: [INÍCIO DA SOLENIDADE], [EXECUÇÃO DO HINO NACIONAL]);\n- No texto de locução, destaque nomes de autoridades, pessoas mencionadas e pontos de atenção em negrito (**Nome da Autoridade**).\n\n`;
+  } else {
+    systemInstruction += `OBRIGAÇÕES DE ESTRUTURA E FORMATAÇÃO (${payload.formatType.toUpperCase()}):\n- Não faça menção a Governo do Estado, SAP ou Polícia Penal nos cabeçalhos;\n- NÃO insira linhas em branco extras (Enter duplo / \\n\\n) entre parágrafos, títulos ou intertítulos; separe cada linha ou parágrafo por apenas UMA quebra de linha (\\n);\n- 1ª linha: # Título da Matéria;\n- 2ª linha: *Linha fina ou subtítulo completo em itálico*;\n- Assinatura institucional: **Equipe de Comunicação/CRSC**;\n- Intertítulos ao longo do texto: ## Intertítulo da Seção;\n- Corpo do texto: parágrafos diretos sem negrito ou itálico desnecessário.\n\n`;
+  }
 
   if (payload.generalRules && payload.generalRules.trim()) {
     systemInstruction += `=== MANUAL GERAL DE REDAÇÃO INSTITUCIONAL (COMUM A TODOS OS FORMATOS) ===\n${payload.generalRules.trim()}\n\n`;
@@ -364,27 +372,33 @@ export function buildCompleteWebChatPrompt(params: WebChatPromptParams): string 
     );
   }
 
+  outputInstructions.push(
+    `- REGRA GERAL DE QUEBRA DE LINHA: NÃO insira linhas em branco extras (Enter duplo) entre parágrafos ou blocos em nenhum formato. Separe todos os parágrafos e títulos por apenas UMA quebra de linha simples (\\n).`
+  );
+
   if (selectedFormats.includes('noticia') || selectedFormats.includes('release')) {
     outputInstructions.push(
-      `- Para Notícia e Release, siga estritamente esta estrutura em Markdown:\n` +
-        `  1. Título em negrito (# Título da Matéria)\n` +
-        `  2. Linha-fina em itálico (## *Linha-fina síntese factual*)\n` +
-        `  3. Assinatura em negrito logo abaixo da linha-fina: **Equipe de Comunicação/CRSC**\n` +
-        `  4. Corpo do texto normal (lead jornalístico, dados e parágrafos bem estruturados)\n` +
-        `  5. Intertítulos (quando houver) em negrito (### Intertítulo)\n` +
-        `- NÃO faça menção a Governo do Estado, SAP ou Polícia Penal nos cabeçalhos; comece direto pelo título (# Título).`
+      `- Para Notícia e Release, siga estritamente esta estrutura de marcação (sem linhas vazias intercaladas):\n` +
+        `  1. 1ª linha: # Título da Matéria\n` +
+        `  2. 2ª linha: *Linha fina ou subtítulo completo em itálico*\n` +
+        `  3. 3ª linha (assinatura institucional): **Equipe de Comunicação/CRSC**\n` +
+        `  4. Intertítulos ao longo do texto (quando houver): ## Intertítulo da Seção\n` +
+        `  5. Corpo do texto: Parágrafos diretos separados por apenas uma quebra de linha (\\n), sem negrito ou itálico desnecessário.\n` +
+        `- NÃO faça menção a Governo do Estado, SAP ou Polícia Penal nos cabeçalhos; comece direto na 1ª linha pelo título (# Título).`
     );
   }
 
   if (selectedFormats.includes('cerimonial')) {
     outputInstructions.push(
-      `- Para Roteiro de Cerimonial, inicie direto pelo título sem cabeçalhos prévios de outros órgãos e destaque orientações de palco em CAIXA ALTA entre colchetes [ex: PALCO].`
+      `- Para Roteiro de Cerimonial, inicie direto pelo título sem cabeçalhos prévios de outros órgãos e sem linhas em branco extras:\n` +
+        `  • Rubricas e orientações técnicas: Sempre em linha própria ou bloco isolado entre colchetes e em CAIXA ALTA (ex: [INÍCIO DA SOLENIDADE], [EXECUÇÃO DO HINO NACIONAL]).\n` +
+        `  • Texto de locução: Parágrafos diretos com nomes de autoridades, pessoas mencionadas e pontos de atenção devidamente marcados em negrito (**Nome da Autoridade**).`
     );
   }
 
   if (generatePhotoCaptions && selectedFormats.includes('noticia')) {
     outputInstructions.push(
-      `- Ao final da Notícia Institucional, inclua a seção "### Sugestões de Legendas para Fotos" com 3 a 5 legendas SEMPRE contextualizadoras (resumindo passagens do texto e o impacto social/pedagógico, nunca meramente descritivas).`
+      `- Ao final da Notícia Institucional, inclua a seção "## Sugestões de Legendas para Fotos" com 3 a 5 legendas SEMPRE contextualizadoras (resumindo passagens do texto e o impacto social/pedagógico, nunca meramente descritivas).`
     );
   }
 
