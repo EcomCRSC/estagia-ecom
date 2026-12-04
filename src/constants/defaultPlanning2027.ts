@@ -18,14 +18,14 @@ export const MONTH_NAMES_PT: string[] = [
 export const ACTION_STATUS_OPTIONS: ActionStatus[] = [
   'Não iniciada',
   'Em andamento',
-  'Aguardando Aprovação SAP/PPESP',
+  'Aguardando',
   'Concluída',
   'Atrasada',
 ];
 
 export const VALIDATION_STATUS_OPTIONS: ValidationStatus[] = [
   'Publicado/Concluído',
-  'Aguardando Aprovação Imprensa SAP/Ascom PPESP',
+  'Aguardando',
   'Em Execução',
 ];
 

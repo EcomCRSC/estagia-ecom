@@ -129,13 +129,13 @@ export interface DraftHistoryItem {
 export type ActionStatus =
   | 'Não iniciada'
   | 'Em andamento'
-  | 'Aguardando Aprovação SAP/PPESP'
+  | 'Aguardando'
   | 'Concluída'
   | 'Atrasada';
 
 export type ValidationStatus =
   | 'Publicado/Concluído'
-  | 'Aguardando Aprovação Imprensa SAP/Ascom PPESP'
+  | 'Aguardando'
   | 'Em Execução';
 
 export interface GoalAction2027 {
@@ -149,6 +149,8 @@ export interface GoalAction2027 {
   unitLabel: string;
   realizadoAtual: number;
   status: ActionStatus;
+  isNewlyAdded?: boolean;
+  lastActivityRegisteredAt?: string;
 }
 
 export interface Goal2027 {
@@ -183,8 +185,11 @@ export interface ActivityRecord2027 {
 export interface QuickDiaryItem2027 {
   id: string;
   description: string;
-  date: string; // DD/MM/AAAA
+  date: string; // DD/MM/AAAA ou '' (opcional)
   classifiedGoalId?: string;
+  classifiedActionId?: string;
+  aiRationale?: string;
+  aiProviderLabel?: string;
   createdAt: string;
 }
 
@@ -205,7 +210,7 @@ export interface PlanningRegistros2027 {
   extraordinaryDemands: ExtraordinaryDemand2027[];
 }
 
-export type ReportPeriodType = 'mensal' | 'trimestral' | 'anual';
+export type ReportPeriodType = 'mensal' | 'trimestral' | 'semestral' | 'anual';
 
 export type IndividualReportHeaderType =
   | 'RELATÓRIO DE EXECUÇÃO DE AÇÃO'

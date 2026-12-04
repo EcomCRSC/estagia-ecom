@@ -992,6 +992,113 @@ export async function classifyDiaryEntryWithAI(params: {
   };
 }
 
+export interface BatchDiaryClassificationItem {
+  id: string;
+  goalId: string;
+  actionId: string;
+  rationale: string;
+  providerUsed: AIProvider;
+}
+
+/**
+ * Classifies one or multiple selected diary items against the 10 Goals & Actions of 2027 in a single batch prompt.
+ */
+export async function classifyDiaryBatchWithAI(params: {
+  items: Array<{ id: string; description: string }>;
+  goals: Goal2027[];
+  knowledgeBase: KnowledgeBase;
+  serverHasEnvKey?: boolean;
+  manualProvider?: 'auto' | AIProvider;
+  onFallbackNotice?: (msg: string) => void;
+}): Promise<BatchDiaryClassificationItem[]> {
+  const { items, goals, knowledgeBase, serverHasEnvKey, manualProvider, onFallbackNotice } =
+    params;
+
+  if (items.length === 0) return [];
+  if (items.length === 1) {
+    const single = await classifyDiaryEntryWithAI({
+      description: items[0].description,
+      goals,
+      knowledgeBase,
+      serverHasEnvKey,
+      manualProvider,
+      onFallbackNotice,
+    });
+    return [
+      {
+        id: items[0].id,
+        goalId: single.goalId,
+        actionId: single.actionId,
+        rationale: single.rationale,
+        providerUsed: single.providerUsed,
+      },
+    ];
+  }
+
+  const catalog = goals
+    .map(
+      (g) =>
+        `${g.id} (${g.number} - ${g.title}):\n` +
+        g.actions.map((a) => `  - ${a.id} (${a.code}): ${a.title}`).join('\n')
+    )
+    .join('\n');
+
+  const systemInstruction =
+    'Você é um assistente de planejamento estratégico da Equipe de Comunicação (Ecom/CRSC). ' +
+    'Classifique cada atividade listada na Meta e Ação mais compatível dentre as 10 Metas de 2027. ' +
+    'Responda ESTRITAMENTE em JSON válido no formato de array: ' +
+    '[{"id":"...","goalId":"...","actionId":"...","rationale":"frase curta em português"}].';
+
+  const itemsText = items
+    .map((it, idx) => `${idx + 1}. [id: ${it.id}] "${it.description.trim()}"`)
+    .join('\n');
+
+  const userPromptText =
+    `ATIVIDADES SELECIONADAS PARA CLASSIFICAÇÃO:\n${itemsText}\n\n` +
+    `CATÁLOGO RESUMIDO DAS 10 METAS E AÇÕES 2027:\n${catalog}\n\n` +
+    `Retorne apenas o array JSON com um objeto para cada id informado.`;
+
+  const res = await runPromptWithFallback({
+    systemInstruction,
+    userPromptText,
+    knowledgeBase,
+    serverHasEnvKey,
+    manualProvider,
+    context: 'administrative',
+    onFallbackNotice,
+  });
+
+  const arrayMatch = res.text.match(/\[[\s\S]*\]/);
+  if (!arrayMatch) {
+    throw new Error('A IA não retornou uma lista JSON estruturada válida.');
+  }
+
+  let parsedList: any[];
+  try {
+    parsedList = JSON.parse(arrayMatch[0]);
+  } catch {
+    throw new Error('Falha ao interpretar as classificações retornadas pela IA.');
+  }
+
+  return items.map((item) => {
+    const found = Array.isArray(parsedList)
+      ? parsedList.find((p) => String(p?.id) === item.id)
+      : undefined;
+    const matchedGoal = goals.find((g) => g.id === found?.goalId) || goals[0];
+    const matchedAction =
+      matchedGoal.actions.find((a) => a.id === found?.actionId) || matchedGoal.actions[0];
+    return {
+      id: item.id,
+      goalId: matchedGoal.id,
+      actionId: matchedAction.id,
+      rationale: String(
+        found?.rationale || 'Classificação sugerida com base no escopo da meta.'
+      ),
+      providerUsed: res.providerUsed,
+    };
+  });
+}
+
 export function buildIndividualReportWebChatPrompt(params: {
   goal: Goal2027;
   action: GoalAction2027;

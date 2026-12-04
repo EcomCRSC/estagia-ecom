@@ -446,8 +446,10 @@ export interface ManagementReportParams {
   summaryStats: {
     totalGoals: number;
     actionsInProgress: number;
+    actionsAwaiting?: number;
     actionsCompleted: number;
     actionsDelayed: number;
+    demandsStarted?: number;
     registeredDeliveries: number;
     extraordinaryCount: number;
   };
@@ -569,7 +571,7 @@ export async function exportManagementReportDocx(
         }),
         new TableRow({
           children: [
-            makeCell('Ações em Andamento / Aguardando Aprovação'),
+            makeCell('Ações em Andamento / Aguardando'),
             makeCell(String(summaryStats.actionsInProgress), true),
           ],
         }),
@@ -583,6 +585,12 @@ export async function exportManagementReportDocx(
           children: [
             makeCell('Ações Atrasadas'),
             makeCell(String(summaryStats.actionsDelayed), true),
+          ],
+        }),
+        new TableRow({
+          children: [
+            makeCell('Demandas Iniciadas no Período'),
+            makeCell(String(summaryStats.demandsStarted ?? 0), true),
           ],
         }),
         new TableRow({

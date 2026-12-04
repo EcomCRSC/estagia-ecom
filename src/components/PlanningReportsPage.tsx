@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useRef } from 'react';
+import React, { useState, useMemo, useRef, useEffect } from 'react';
 import {
   FileBarChart2,
   FileDown,
@@ -13,11 +13,23 @@ import {
   AlertCircle,
   CheckCircle2,
   Calendar,
+  Target,
+  Clock,
+  Hourglass,
+  AlertTriangle,
+  PlayCircle,
+  PackageCheck,
+  Inbox,
+  X,
+  ArrowDown,
 } from 'lucide-react';
 import {
   Goal2027,
+  GoalAction2027,
   KnowledgeBase,
   PlanningRegistros2027,
+  ActivityRecord2027,
+  ExtraordinaryDemand2027,
   ReportPeriodType,
   IndividualReportHeaderType,
   ReportEvidenceImage,
@@ -40,19 +52,54 @@ import {
 } from '../services/geminiService';
 import { loadReportSignature, saveReportSignature } from '../services/storageService';
 import { getStatusBadgeClasses } from '../utils/statusBadge';
+import { extractMonthFromRecord, isRecentOrNewAction } from '../utils/dateUtils';
+import {
+  GoalDetailModal,
+  ActionExecutionsModal,
+  ExtraordinaryDemandModal,
+} from './DetailModals';
 
-type ReportsToolTab = 'individual' | 'consolidated';
+type ConsolidatedKpiModal =
+  | 'total_goals'
+  | 'in_progress'
+  | 'awaiting'
+  | 'completed'
+  | 'delayed'
+  | 'demands_started'
+  | 'deliveries'
+  | 'extraordinary'
+  | null;
 
 interface PlanningReportsPageProps {
   goals: Goal2027[];
   registros: PlanningRegistros2027;
   knowledgeBase: KnowledgeBase;
   serverHasEnvKey: boolean;
+  prefillReportRequest?: {
+    goalId: string;
+    actionId: string;
+    prefillTopics: string;
+    timestamp: number;
+  } | null;
+  onUpdateActivityRecord?: (updated: ActivityRecord2027) => void;
+  onDeleteActivityRecord?: (id: string) => void;
+  onUpdateExtraordinaryDemand?: (updated: ExtraordinaryDemand2027) => void;
+  onDeleteExtraordinaryDemand?: (id: string) => void;
 }
 
-function getDefaultReferenceMonth(): number {
+function getDefaultReferenceMonth(activities: ActivityRecord2027[]): number {
   const now = new Date();
-  return now.getFullYear() === 2027 ? now.getMonth() + 1 : 1;
+  if (now.getFullYear() === 2027) {
+    return now.getMonth() + 1;
+  }
+  if (activities.length > 0) {
+    return extractMonthFromRecord(
+      activities[0].date,
+      activities[0].month,
+      activities[0].createdAt
+    );
+  }
+  return now.getMonth() + 1;
 }
 
 function readImageWithDimensions(file: File): Promise<ReportEvidenceImage> {
@@ -85,11 +132,169 @@ export const PlanningReportsPage: React.FC<PlanningReportsPageProps> = ({
   registros,
   knowledgeBase,
   serverHasEnvKey,
+  prefillReportRequest,
+  onUpdateActivityRecord,
+  onDeleteActivityRecord,
+  onUpdateExtraordinaryDemand,
+  onDeleteExtraordinaryDemand,
 }) => {
-  const [activeTool, setActiveTool] = useState<ReportsToolTab>('individual');
+  // =========================================================================
+  // A) RELATÓRIO GERENCIAL CONSOLIDADO (1º NO TOPO DA PÁGINA)
+  // =========================================================================
+  const [periodType, setPeriodType] = useState<ReportPeriodType>('mensal');
+  const [selectedMonth, setSelectedMonth] = useState<number>(() =>
+    getDefaultReferenceMonth(registros.activities)
+  );
+  const [selectedQuarter, setSelectedQuarter] = useState<number>(() =>
+    Math.ceil(getDefaultReferenceMonth(registros.activities) / 3)
+  );
+  const [selectedSemester, setSelectedSemester] = useState<number>(() =>
+    getDefaultReferenceMonth(registros.activities) <= 6 ? 1 : 2
+  );
+  const [selectedGoalId, setSelectedGoalId] = useState<string>('all');
+  const [isExportingConsolidated, setIsExportingConsolidated] = useState<boolean>(false);
+
+  // Modals in Reports Page
+  const [activeKpiModal, setActiveKpiModal] = useState<ConsolidatedKpiModal>(null);
+  const [selectedGoalModal, setSelectedGoalModal] = useState<Goal2027 | null>(null);
+  const [selectedActionModal, setSelectedActionModal] = useState<{
+    goal: Goal2027;
+    action: GoalAction2027;
+  } | null>(null);
+  const [selectedExtraModal, setSelectedExtraModal] =
+    useState<ExtraordinaryDemand2027 | null>(null);
+
+  const periodMonths = useMemo<number[]>(() => {
+    if (periodType === 'mensal') return [selectedMonth];
+    if (periodType === 'trimestral') {
+      const start = (selectedQuarter - 1) * 3 + 1;
+      return [start, start + 1, start + 2];
+    }
+    if (periodType === 'semestral') {
+      return selectedSemester === 1 ? [1, 2, 3, 4, 5, 6] : [7, 8, 9, 10, 11, 12];
+    }
+    return [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+  }, [periodType, selectedMonth, selectedQuarter, selectedSemester]);
+
+  const periodLabel = useMemo(() => {
+    if (periodType === 'mensal') {
+      return `${MONTH_NAMES_PT[selectedMonth - 1]} de 2027`;
+    }
+    if (periodType === 'trimestral') {
+      return `${selectedQuarter}º Trimestre de 2027`;
+    }
+    if (periodType === 'semestral') {
+      return selectedSemester === 1
+        ? '1º Semestre (Jan a Jun de 2027)'
+        : '2º Semestre (Jul a Dez de 2027)';
+    }
+    return 'Anual (Janeiro a Dezembro de 2027)';
+  }, [periodType, selectedMonth, selectedQuarter, selectedSemester]);
+
+  const filteredGoals = useMemo(() => {
+    if (selectedGoalId === 'all') return goals;
+    return goals.filter((g) => g.id === selectedGoalId);
+  }, [goals, selectedGoalId]);
+
+  const filteredActivities = useMemo(() => {
+    return registros.activities.filter((a) => {
+      const m = extractMonthFromRecord(a.date, a.month, a.createdAt);
+      if (!periodMonths.includes(m)) return false;
+      if (selectedGoalId !== 'all' && a.goalId !== selectedGoalId) return false;
+      return true;
+    });
+  }, [registros.activities, periodMonths, selectedGoalId]);
+
+  const filteredExtraordinary = useMemo(() => {
+    return registros.extraordinaryDemands.filter((d) => {
+      const m = extractMonthFromRecord(d.date, d.month, d.createdAt);
+      return periodMonths.includes(m);
+    });
+  }, [registros.extraordinaryDemands, periodMonths]);
+
+  const metricsBreakdown = useMemo(() => {
+    const actionEntries = filteredGoals.flatMap((g) =>
+      g.actions.map((a) => ({ goal: g, action: a }))
+    );
+
+    const actionsInProgressList = actionEntries.filter(
+      (e) => e.action.status === 'Em andamento'
+    );
+    const actionsAwaitingList = actionEntries.filter(
+      (e) => e.action.status === 'Aguardando'
+    );
+    const actionsCompletedList = actionEntries.filter(
+      (e) => e.action.status === 'Concluída'
+    );
+    const actionsDelayedList = actionEntries.filter(
+      (e) => e.action.status === 'Atrasada'
+    );
+
+    const demandsStartedActionsList = actionEntries.filter(
+      (e) =>
+        e.action.months.some((m) => periodMonths.includes(m)) &&
+        (e.action.status === 'Em andamento' || e.action.status === 'Aguardando')
+    );
+
+    const demandsStartedActivitiesList = filteredActivities.filter(
+      (a) => a.validationStatus === 'Em Execução' || a.validationStatus === 'Aguardando'
+    );
+
+    const registeredDeliveriesQty = filteredActivities.reduce(
+      (sum, item) => sum + (Number(item.quantity) || 1),
+      0
+    );
+
+    return {
+      actionsInProgressList,
+      actionsAwaitingList,
+      actionsCompletedList,
+      actionsDelayedList,
+      demandsStartedActionsList,
+      demandsStartedActivitiesList,
+      demandsStartedCount:
+        demandsStartedActionsList.length + demandsStartedActivitiesList.length,
+      registeredDeliveriesQty,
+    };
+  }, [filteredGoals, filteredActivities, periodMonths]);
+
+  const summaryStats = useMemo(
+    () => ({
+      totalGoals: filteredGoals.length,
+      actionsInProgress: metricsBreakdown.actionsInProgressList.length,
+      actionsAwaiting: metricsBreakdown.actionsAwaitingList.length,
+      actionsCompleted: metricsBreakdown.actionsCompletedList.length,
+      actionsDelayed: metricsBreakdown.actionsDelayedList.length,
+      demandsStarted: metricsBreakdown.demandsStartedCount,
+      registeredDeliveries: metricsBreakdown.registeredDeliveriesQty,
+      extraordinaryCount: filteredExtraordinary.length,
+    }),
+    [filteredGoals.length, metricsBreakdown, filteredExtraordinary.length]
+  );
+
+  const goalFilterLabel =
+    selectedGoalId === 'all'
+      ? 'Todas as 10 Metas'
+      : `${filteredGoals[0]?.number || ''} — ${filteredGoals[0]?.shortTitle || ''}`;
+
+  const handleExportConsolidatedReport = async () => {
+    try {
+      setIsExportingConsolidated(true);
+      await exportManagementReportDocx({
+        periodLabel,
+        goalFilterLabel,
+        goals: filteredGoals,
+        activities: filteredActivities,
+        extraordinaryDemands: filteredExtraordinary,
+        summaryStats,
+      });
+    } finally {
+      setIsExportingConsolidated(false);
+    }
+  };
 
   // =========================================================================
-  // A) CONSTRUTOR DE RELATÓRIO INDIVIDUAL / CIRCUNSTANCIADO
+  // B) CONSTRUTOR DE RELATÓRIO INDIVIDUAL / CIRCUNSTANCIADO (2º ABAIXO)
   // =========================================================================
   const [indGoalId, setIndGoalId] = useState<string>(goals[0]?.id || 'meta_01');
   const selectedIndGoal = useMemo(
@@ -123,6 +328,31 @@ export const PlanningReportsPage: React.FC<PlanningReportsPageProps> = ({
   const [isExportingPdf, setIsExportingPdf] = useState<boolean>(false);
   const [imageUploadError, setImageUploadError] = useState<string | null>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
+
+  const prefillIndividualSection = (params: {
+    goalId: string;
+    actionId: string;
+    prefillTopics: string;
+  }) => {
+    setIndGoalId(params.goalId);
+    setIndActionId(params.actionId);
+    setRawTopics(params.prefillTopics);
+    setAiError(null);
+    setAiNotice('Tópicos carregados a partir do registro selecionado. Revise e acione a IA.');
+    window.setTimeout(() => {
+      const el = document.getElementById('individual-report-section');
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 60);
+  };
+
+  useEffect(() => {
+    if (!prefillReportRequest) return;
+    prefillIndividualSection({
+      goalId: prefillReportRequest.goalId,
+      actionId: prefillReportRequest.actionId,
+      prefillTopics: prefillReportRequest.prefillTopics,
+    });
+  }, [prefillReportRequest]);
 
   const handleSelectIndGoal = (newGoalId: string) => {
     setIndGoalId(newGoalId);
@@ -271,775 +501,1195 @@ export const PlanningReportsPage: React.FC<PlanningReportsPageProps> = ({
     }
   };
 
-  // =========================================================================
-  // B) RELATÓRIO GERENCIAL CONSOLIDADO
-  // =========================================================================
-  const [periodType, setPeriodType] = useState<ReportPeriodType>('mensal');
-  const [selectedMonth, setSelectedMonth] = useState<number>(getDefaultReferenceMonth);
-  const [selectedQuarter, setSelectedQuarter] = useState<number>(() =>
-    Math.ceil(getDefaultReferenceMonth() / 3)
-  );
-  const [selectedGoalId, setSelectedGoalId] = useState<string>('all');
-  const [isExportingConsolidated, setIsExportingConsolidated] = useState<boolean>(false);
-
-  const periodMonths = useMemo<number[]>(() => {
-    if (periodType === 'mensal') return [selectedMonth];
-    if (periodType === 'trimestral') {
-      const start = (selectedQuarter - 1) * 3 + 1;
-      return [start, start + 1, start + 2];
-    }
-    return [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
-  }, [periodType, selectedMonth, selectedQuarter]);
-
-  const periodLabel = useMemo(() => {
-    if (periodType === 'mensal') {
-      return `${MONTH_NAMES_PT[selectedMonth - 1]} de 2027`;
-    }
-    if (periodType === 'trimestral') {
-      return `${selectedQuarter}º Trimestre de 2027`;
-    }
-    return 'Anual (Janeiro a Dezembro de 2027)';
-  }, [periodType, selectedMonth, selectedQuarter]);
-
-  const filteredGoals = useMemo(() => {
-    if (selectedGoalId === 'all') return goals;
-    return goals.filter((g) => g.id === selectedGoalId);
-  }, [goals, selectedGoalId]);
-
-  const filteredActivities = useMemo(() => {
-    return registros.activities.filter((a) => {
-      if (!periodMonths.includes(a.month)) return false;
-      if (selectedGoalId !== 'all' && a.goalId !== selectedGoalId) return false;
-      return true;
-    });
-  }, [registros.activities, periodMonths, selectedGoalId]);
-
-  const filteredExtraordinary = useMemo(() => {
-    return registros.extraordinaryDemands.filter((d) => periodMonths.includes(d.month));
-  }, [registros.extraordinaryDemands, periodMonths]);
-
-  const summaryStats = useMemo(() => {
-    const actions = filteredGoals.flatMap((g) => g.actions);
-    return {
-      totalGoals: filteredGoals.length,
-      actionsInProgress: actions.filter(
-        (a) => a.status === 'Em andamento' || a.status === 'Aguardando Aprovação SAP/PPESP'
-      ).length,
-      actionsCompleted: actions.filter((a) => a.status === 'Concluída').length,
-      actionsDelayed: actions.filter((a) => a.status === 'Atrasada').length,
-      registeredDeliveries: filteredActivities.length,
-      extraordinaryCount: filteredExtraordinary.length,
-    };
-  }, [filteredGoals, filteredActivities, filteredExtraordinary]);
-
-  const goalFilterLabel =
-    selectedGoalId === 'all'
-      ? 'Todas as 10 Metas'
-      : `${filteredGoals[0]?.number || ''} — ${filteredGoals[0]?.shortTitle || ''}`;
-
-  const handleExportConsolidatedReport = async () => {
-    try {
-      setIsExportingConsolidated(true);
-      await exportManagementReportDocx({
-        periodLabel,
-        goalFilterLabel,
-        goals: filteredGoals,
-        activities: filteredActivities,
-        extraordinaryDemands: filteredExtraordinary,
-        summaryStats,
-      });
-    } finally {
-      setIsExportingConsolidated(false);
-    }
-  };
-
   const goalMap = new Map<string, Goal2027>(goals.map((g) => [g.id, g]));
 
+  const scrollToSection = (sectionId: string) => {
+    const el = document.getElementById(sectionId);
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  const kpiModalTitle = useMemo(() => {
+    switch (activeKpiModal) {
+      case 'total_goals':
+        return `Metas no Escopo (${summaryStats.totalGoals})`;
+      case 'in_progress':
+        return `Ações Em Andamento (${summaryStats.actionsInProgress})`;
+      case 'awaiting':
+        return `Ações Aguardando (${summaryStats.actionsAwaiting})`;
+      case 'completed':
+        return `Ações Concluídas (${summaryStats.actionsCompleted})`;
+      case 'delayed':
+        return `Ações Atrasadas (${summaryStats.actionsDelayed})`;
+      case 'demands_started':
+        return `Demandas Iniciadas no Período (${summaryStats.demandsStarted})`;
+      case 'deliveries':
+        return `Entregas Registradas no Período (${summaryStats.registeredDeliveries} unidades em ${filteredActivities.length} registros)`;
+      case 'extraordinary':
+        return `Demandas Extraordinárias no Período (${summaryStats.extraordinaryCount})`;
+      default:
+        return '';
+    }
+  }, [activeKpiModal, summaryStats, filteredActivities.length]);
+
   return (
-    <div className="space-y-6">
-      {/* Top Tool Switcher */}
-      <div className="bg-white rounded-xl border border-[#E7E5E4] p-2 grid grid-cols-1 sm:grid-cols-2 gap-2">
-        <button
-          type="button"
-          onClick={() => setActiveTool('individual')}
-          className={`flex items-center justify-center gap-2 py-2.5 px-4 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-            activeTool === 'individual'
-              ? 'bg-[#4C1D24] text-white'
-              : 'text-[#57534E] hover:bg-[#F8F7F6] hover:text-[#1C1917]'
-          }`}
-        >
-          <FileText className="w-4 h-4 shrink-0" strokeWidth={1.75} />
-          <span>Construtor de Relatório Individual / Circunstanciado</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveTool('consolidated')}
-          className={`flex items-center justify-center gap-2 py-2.5 px-4 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-            activeTool === 'consolidated'
-              ? 'bg-[#4C1D24] text-white'
-              : 'text-[#57534E] hover:bg-[#F8F7F6] hover:text-[#1C1917]'
-          }`}
-        >
-          <FileBarChart2 className="w-4 h-4 shrink-0" strokeWidth={1.75} />
-          <span>Relatório Gerencial Consolidado</span>
-        </button>
+    <div className="space-y-8">
+      {/* Quick Section Anchor Bar */}
+      <div className="bg-white rounded-xl border border-[#E7E5E4] p-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div className="px-2 text-xs text-[#57534E]">
+          Ordem da página: <strong className="text-[#1C1917]">1º Consolidado Gerencial</strong> ·{' '}
+          <strong className="text-[#1C1917]">2º Construtor Individual (SEI)</strong>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => scrollToSection('consolidated-report-section')}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#4C1D24] text-white hover:bg-[#632630] cursor-pointer"
+          >
+            <FileBarChart2 className="w-3.5 h-3.5" strokeWidth={1.75} />
+            <span>Relatório Gerencial Consolidado</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => scrollToSection('individual-report-section')}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#F8F7F6] text-[#1C1917] border border-[#E7E5E4] hover:border-[#854D0E] cursor-pointer"
+          >
+            <FileText className="w-3.5 h-3.5 text-[#4C1D24]" strokeWidth={1.75} />
+            <span>Ir para Relatório Individual</span>
+            <ArrowDown className="w-3 h-3 text-[#854D0E]" strokeWidth={1.75} />
+          </button>
+        </div>
       </div>
 
-      {/* TOOL A: CONSTRUTOR DE RELATÓRIO INDIVIDUAL / CIRCUNSTANCIADO */}
-      {activeTool === 'individual' && (
-        <div className="space-y-6">
-          {/* Header + Goal/Action + Identifier + Type */}
-          <div className="bg-white rounded-xl border border-[#E7E5E4] p-6 space-y-5">
-            <div className="border-b border-[#E7E5E4] pb-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-              <div>
-                <h2 className="text-lg font-semibold text-[#1C1917] flex items-center gap-2">
-                  <FileText className="w-5 h-5 text-[#4C1D24]" strokeWidth={1.75} />
-                  <span>Relatório Individual por Ação / Circunstanciado (SEI)</span>
-                </h2>
-                <p className="text-xs text-[#57534E] mt-1">
-                  Elabore relatórios formais vinculados às metas do Planejamento 2027, anexe evidências visuais e exporte em Word (.docx) ou PDF pronto para o SEI.
-                </p>
-              </div>
-              <div className="bg-[#F8F7F6] border border-[#E7E5E4] rounded-lg px-3 py-2 text-[11px]">
-                <span className="text-[#57534E] block">Nome do arquivo de saída:</span>
-                <span className="font-mono font-semibold text-[#4C1D24] break-all">
-                  {baseFilenamePreview}.docx / .pdf
-                </span>
-              </div>
+      {/* =================================================================== */}
+      {/* 1º BLOCO: RELATÓRIO GERENCIAL CONSOLIDADO                          */}
+      {/* =================================================================== */}
+      <section id="consolidated-report-section" className="space-y-6 scroll-mt-24">
+        {/* Filter & Export Bar */}
+        <div className="bg-white rounded-xl border border-[#E7E5E4] p-5 space-y-4">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-[#E7E5E4] pb-4">
+            <div>
+              <h2 className="text-lg font-semibold text-[#1C1917] flex items-center gap-2">
+                <FileBarChart2 className="w-5 h-5 text-[#4C1D24]" strokeWidth={1.75} />
+                <span>Relatório Gerencial Consolidado — Planejamento 2027</span>
+              </h2>
+              <p className="text-xs text-[#57534E] mt-1">
+                Filtre por periodicidade (mensal, trimestral, semestral ou anual) e clique em qualquer indicador, meta ou entrega para inspecionar os detalhes.
+              </p>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {/* Meta */}
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-[#1C1917] block">
-                  Meta Estratégica (01 a 10)
-                </label>
-                <select
-                  value={indGoalId}
-                  onChange={(e) => handleSelectIndGoal(e.target.value)}
-                  className="w-full p-2.5 text-xs font-medium text-[#1C1917] bg-white border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E]"
-                >
-                  {goals.map((g) => (
-                    <option key={g.id} value={g.id}>
-                      {g.number} — {g.shortTitle}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {/* Ação */}
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-[#1C1917] block">
-                  Ação Vinculada
-                </label>
-                <select
-                  value={selectedIndAction?.id || ''}
-                  onChange={(e) => setIndActionId(e.target.value)}
-                  className="w-full p-2.5 text-xs font-medium text-[#1C1917] bg-white border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E]"
-                >
-                  {(selectedIndGoal?.actions || []).map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.code} — {a.title}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {/* Identificador / Nº Sequencial */}
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-[#1C1917] block">
-                  Identificador / Nº Sequencial (XYZW)
-                </label>
-                <input
-                  type="text"
-                  value={reportIdCode}
-                  onChange={(e) => setReportIdCode(e.target.value)}
-                  placeholder="Ex: 0001 ou Placa_UA_Campinas"
-                  className="w-full p-2.5 text-xs font-mono text-[#1C1917] bg-white border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E]"
-                />
-              </div>
-
-              {/* Tipo de Cabeçalho */}
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-[#1C1917] block">
-                  Tipo de Cabeçalho Oficial
-                </label>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {(
-                    [
-                      'RELATÓRIO DE EXECUÇÃO DE AÇÃO',
-                      'RELATÓRIO CIRCUNSTANCIADO',
-                    ] as IndividualReportHeaderType[]
-                  ).map((typeOpt) => (
-                    <button
-                      key={typeOpt}
-                      type="button"
-                      onClick={() => setHeaderType(typeOpt)}
-                      className={`py-2 px-3 rounded-lg border text-[11px] font-semibold transition-colors cursor-pointer text-center ${
-                        headerType === typeOpt
-                          ? 'bg-[#4C1D24] text-white border-[#4C1D24]'
-                          : 'bg-white text-[#57534E] border-[#E7E5E4] hover:border-[#854D0E]/50 hover:text-[#1C1917]'
-                      }`}
-                    >
-                      {typeOpt}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-
-            {/* Official Header Preview */}
-            {selectedIndGoal && selectedIndAction && (
-              <div className="bg-[#F8F7F6] border border-[#E7E5E4] rounded-lg p-3.5 text-xs space-y-1">
-                <div className="text-[11px] font-semibold uppercase tracking-wide text-[#854D0E]">
-                  Prévia do Cabeçalho Vinculado
-                </div>
-                <div className="font-bold text-[#4C1D24]">{headerType}</div>
-                <div className="font-bold text-[#1C1917]">
-                  {selectedIndGoal.number} - {selectedIndGoal.title}
-                </div>
-                <div className="font-semibold text-[#1C1917]">
-                  {selectedIndAction.code.toUpperCase()} – {selectedIndAction.title}
-                </div>
-              </div>
-            )}
+            <button
+              type="button"
+              onClick={handleExportConsolidatedReport}
+              disabled={isExportingConsolidated}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-xs font-semibold bg-[#4C1D24] hover:bg-[#632630] text-white transition-colors whitespace-nowrap shrink-0 disabled:opacity-50 cursor-pointer self-start lg:self-auto"
+            >
+              <FileDown className="w-4 h-4" strokeWidth={1.75} />
+              <span>
+                {isExportingConsolidated
+                  ? 'Gerando Relatório...'
+                  : 'Exportar Relatório Gerencial (.docx)'}
+              </span>
+            </button>
           </div>
 
-          {/* 2-Column Builder: Left (Topics + Evidence + Signature) | Right (Final Editable Text + Exports) */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            {/* Left Column (5 cols) */}
-            <div className="lg:col-span-5 space-y-5">
-              {/* Raw Topics & AI Drafting */}
-              <div className="bg-white rounded-xl border border-[#E7E5E4] p-5 space-y-3">
-                <label className="text-xs font-semibold text-[#1C1917] block">
-                  Tópicos Básicos / Apontamentos do Fato
-                </label>
-                <p className="text-[11px] text-[#57534E]">
-                  Liste datas, locais, unidades, entregas, entregas gráficas ou ocorrências para que a IA estruture a redação administrativa formal.
-                </p>
-                <textarea
-                  value={rawTopics}
-                  onChange={(e) => setRawTopics(e.target.value)}
-                  rows={6}
-                  placeholder="Ex: Em 14/05/2027 foi realizada a entrega e instalação de 2 placas de identificação visual na Unidade de Atendimento de Campinas, conforme padrão visual CRSC, atendendo demanda da Diretoria..."
-                  className="w-full p-3 text-xs text-[#1C1917] bg-white border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E] resize-y"
-                />
-
-                {aiError && (
-                  <div className="p-2.5 rounded-lg bg-red-50 border border-red-200 text-xs text-[#991B1B] flex items-start gap-2">
-                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" strokeWidth={1.75} />
-                    <span>{aiError}</span>
-                  </div>
-                )}
-
-                {aiNotice && (
-                  <div className="p-2.5 rounded-lg bg-[#F0FDF4] border border-[#BBF7D0] text-xs text-[#166534] flex items-start gap-2">
-                    <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" strokeWidth={1.75} />
-                    <span>{aiNotice}</span>
-                  </div>
-                )}
-
-                <div className="space-y-2.5 pt-1">
-                  <div className="flex flex-col sm:flex-row sm:items-center gap-2 p-2.5 rounded-lg bg-[#F8F7F6] border border-[#E7E5E4]">
-                    <label
-                      htmlFor="report-provider-select"
-                      className="text-[11px] font-semibold text-[#57534E] flex items-center gap-1.5 whitespace-nowrap"
-                    >
-                      <Cpu className="w-3.5 h-3.5 text-[#854D0E]" strokeWidth={1.75} />
-                      <span>Motor IA:</span>
-                    </label>
-                    <select
-                      id="report-provider-select"
-                      value={manualProvider}
-                      onChange={(e) => setManualProvider(e.target.value as 'auto' | AIProvider)}
-                      className="flex-1 p-1.5 text-xs font-medium text-[#1C1917] bg-white border border-[#E7E5E4] rounded-md focus:outline-none focus:ring-1 focus:ring-[#854D0E]"
-                    >
-                      <option value="auto">
-                        Automático (Fila Relatórios: Gemini &rarr; ChatGPT &rarr; Claude)
-                      </option>
-                      <option value="gemini">Forçar Google Gemini</option>
-                      <option value="chatgpt">Forçar ChatGPT (OpenAI)</option>
-                      <option value="claude">Forçar Claude (Anthropic)</option>
-                    </select>
-                  </div>
-
-                  <div className="flex flex-col sm:flex-row gap-2">
-                    <button
-                      type="button"
-                      onClick={handleDraftWithAI}
-                      disabled={isDraftingAI || !rawTopics.trim()}
-                      className="flex-1 inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-lg text-xs font-semibold bg-[#4C1D24] hover:bg-[#632630] text-white transition-colors disabled:opacity-50 cursor-pointer"
-                    >
-                      <Cpu className="w-4 h-4 shrink-0" strokeWidth={1.75} />
-                      <span>
-                        {isDraftingAI ? 'Redigindo Minuta...' : 'Redigir Relatório com IA'}
-                      </span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={handleCopyPromptForWebChat}
-                      disabled={!rawTopics.trim()}
-                      className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-lg text-xs font-medium bg-[#F8F7F6] hover:bg-[#E7E5E4]/70 text-[#1C1917] border border-[#E7E5E4] transition-colors disabled:opacity-50 cursor-pointer whitespace-nowrap"
-                    >
-                      {copiedPrompt ? (
-                        <>
-                          <Check className="w-3.5 h-3.5 text-[#166534]" strokeWidth={1.75} />
-                          <span>Prompt Copiado</span>
-                        </>
-                      ) : (
-                        <>
-                          <Copy className="w-3.5 h-3.5 text-[#4C1D24]" strokeWidth={1.75} />
-                          <span>Copiar Prompt para Chat Web</span>
-                        </>
-                      )}
-                    </button>
-                  </div>
-                </div>
-              </div>
-
-              {/* Visual Evidence Upload */}
-              <div className="bg-white rounded-xl border border-[#E7E5E4] p-5 space-y-3">
-                <div className="flex items-center justify-between gap-2">
-                  <div>
-                    <h3 className="text-xs font-semibold text-[#1C1917]">
-                      Evidências Visuais (.png, .jpg)
-                    </h3>
-                    <p className="text-[11px] text-[#57534E] mt-0.5">
-                      Inseridas centralizadas no corpo do documento Word e PDF.
-                    </p>
-                  </div>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {/* Period Type */}
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-[#1C1917] block">Periodicidade</label>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1 p-1 bg-[#F8F7F6] rounded-lg border border-[#E7E5E4]">
+                {(
+                  [
+                    { id: 'mensal', label: 'Mensal' },
+                    { id: 'trimestral', label: 'Trimestral' },
+                    { id: 'semestral', label: 'Semestral' },
+                    { id: 'anual', label: 'Anual' },
+                  ] as const
+                ).map((opt) => (
                   <button
+                    key={opt.id}
                     type="button"
-                    onClick={() => imageInputRef.current?.click()}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-[#F8F7F6] hover:bg-[#E7E5E4]/60 text-[#1C1917] border border-[#E7E5E4] cursor-pointer shrink-0"
+                    onClick={() => setPeriodType(opt.id)}
+                    className={`py-1.5 px-2 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
+                      periodType === opt.id
+                        ? 'bg-[#4C1D24] text-white'
+                        : 'text-[#57534E] hover:text-[#1C1917]'
+                    }`}
                   >
-                    <ImagePlus className="w-3.5 h-3.5 text-[#4C1D24]" strokeWidth={1.75} />
-                    <span>Anexar Imagens</span>
+                    {opt.label}
                   </button>
-                  <input
-                    ref={imageInputRef}
-                    type="file"
-                    accept="image/png,image/jpeg,.png,.jpg,.jpeg"
-                    multiple
-                    onChange={(e) => handleImageFilesSelected(e.target.files)}
-                    className="hidden"
-                  />
-                </div>
-
-                {imageUploadError && (
-                  <p className="text-xs text-[#991B1B]">{imageUploadError}</p>
-                )}
-
-                {images.length === 0 ? (
-                  <div className="border border-dashed border-[#D6D3D1] rounded-lg p-4 text-center text-[11px] text-[#57534E]">
-                    Nenhuma imagem anexada. Opcional: anexe fotos, prints de publicação ou comprovantes visuais.
-                  </div>
-                ) : (
-                  <div className="space-y-2">
-                    {images.map((img) => (
-                      <div
-                        key={img.id}
-                        className="flex items-center justify-between gap-3 p-2 rounded-lg border border-[#E7E5E4] bg-[#F8F7F6]"
-                      >
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <img
-                            src={img.dataUrl}
-                            alt={img.name}
-                            className="w-11 h-11 object-cover rounded border border-[#E7E5E4] shrink-0 bg-white"
-                          />
-                          <div className="min-w-0">
-                            <div className="text-xs font-medium text-[#1C1917] truncate">
-                              {img.name}
-                            </div>
-                            <div className="text-[11px] font-mono text-[#57534E]">
-                              {img.width}x{img.height}px
-                            </div>
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveImage(img.id)}
-                          className="p-1.5 rounded text-[#57534E] hover:text-[#991B1B] cursor-pointer shrink-0"
-                          title="Remover imagem"
-                        >
-                          <Trash2 className="w-4 h-4" strokeWidth={1.75} />
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              {/* Signature Block */}
-              <div className="bg-white rounded-xl border border-[#E7E5E4] p-5 space-y-3">
-                <div className="flex items-center gap-2 border-b border-[#E7E5E4] pb-2.5">
-                  <UserCheck className="w-4 h-4 text-[#4C1D24]" strokeWidth={1.75} />
-                  <h3 className="text-xs font-semibold text-[#1C1917]">
-                    Assinatura Institucional (Salva Localmente)
-                  </h3>
-                </div>
-                <div className="space-y-2.5">
-                  <div>
-                    <label className="text-[11px] font-medium text-[#57534E] block mb-1">
-                      Nome do Servidor
-                    </label>
-                    <input
-                      type="text"
-                      value={signature.serverName}
-                      onChange={(e) => handleSignatureChange('serverName', e.target.value)}
-                      placeholder="Nome completo do servidor responsável"
-                      className="w-full p-2 text-xs text-[#1C1917] bg-white border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E]"
-                    />
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                    <div>
-                      <label className="text-[11px] font-medium text-[#57534E] block mb-1">
-                        Cargo / Função
-                      </label>
-                      <input
-                        type="text"
-                        value={signature.role}
-                        onChange={(e) => handleSignatureChange('role', e.target.value)}
-                        placeholder="Ex: Executivo Público / Assessor"
-                        className="w-full p-2 text-xs text-[#1C1917] bg-white border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E]"
-                      />
-                    </div>
-                    <div>
-                      <label className="text-[11px] font-medium text-[#57534E] block mb-1">
-                        Setor
-                      </label>
-                      <input
-                        type="text"
-                        value={signature.sector}
-                        onChange={(e) => handleSignatureChange('sector', e.target.value)}
-                        placeholder="Equipe de Comunicação CRSC"
-                        className="w-full p-2 text-xs text-[#1C1917] bg-white border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E]"
-                      />
-                    </div>
-                  </div>
-                </div>
+                ))}
               </div>
             </div>
 
-            {/* Right Column (7 cols): Final Editable Text + Word & PDF Export */}
-            <div className="lg:col-span-7 bg-white rounded-xl border border-[#E7E5E4] p-5 space-y-4">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#E7E5E4] pb-3.5">
-                <div>
-                  <h3 className="text-sm font-semibold text-[#1C1917]">
-                    Texto Final do Relatório (Edição Livre)
-                  </h3>
-                  <p className="text-[11px] text-[#57534E] mt-0.5">
-                    Revise a redação oficial ou cole o texto gerado externamente antes de exportar.
-                  </p>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    onClick={handleExportIndividualDocx}
-                    disabled={!bodyText.trim() || isExportingDocx}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold bg-[#4C1D24] hover:bg-[#632630] text-white transition-colors disabled:opacity-50 cursor-pointer"
-                  >
-                    <FileDown className="w-3.5 h-3.5" strokeWidth={1.75} />
-                    <span>{isExportingDocx ? 'Gerando...' : 'Exportar Word (.docx)'}</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={handleExportIndividualPdf}
-                    disabled={!bodyText.trim() || isExportingPdf}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold bg-[#854D0E] hover:bg-[#713F12] text-white transition-colors disabled:opacity-50 cursor-pointer"
-                  >
-                    <FileDown className="w-3.5 h-3.5" strokeWidth={1.75} />
-                    <span>{isExportingPdf ? 'Gerando...' : 'Exportar PDF (.pdf)'}</span>
-                  </button>
-                </div>
-              </div>
-
-              <textarea
-                value={bodyText}
-                onChange={(e) => setBodyText(e.target.value)}
-                rows={18}
-                placeholder="O texto formal do relatório aparecerá aqui após clicar em 'Redigir Relatório com IA', ou cole diretamente o conteúdo para formatar e exportar em Word/PDF."
-                className="w-full p-4 text-sm leading-relaxed text-[#1C1917] bg-white border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E] resize-y"
-              />
-
-              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#57534E] pt-1">
+            {/* Period Sub-Selector */}
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-[#1C1917] flex items-center gap-1.5">
+                <Calendar size={14} className="text-[#854D0E] shrink-0" strokeWidth={1.75} />
                 <span>
-                  Formatação aplicada na exportação: Arial 12pt, texto justificado, imagens centralizadas e assinatura alinhada à esquerda.
+                  {periodType === 'mensal'
+                    ? 'Mês de Referência'
+                    : periodType === 'trimestral'
+                    ? 'Trimestre'
+                    : periodType === 'semestral'
+                    ? 'Semestre'
+                    : 'Exercício'}
                 </span>
-                <span className="font-mono tabular-nums">
-                  {bodyText.trim() ? `${bodyText.trim().split(/\s+/).length} palavras` : '0 palavras'}
-                </span>
-              </div>
+              </label>
+              {periodType === 'mensal' && (
+                <select
+                  value={selectedMonth}
+                  onChange={(e) => setSelectedMonth(Number(e.target.value))}
+                  className="w-full p-2 text-xs font-medium text-[#1C1917] bg-white border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E]"
+                >
+                  {MONTH_NAMES_PT.map((m, idx) => (
+                    <option key={m} value={idx + 1}>
+                      {m} / 2027
+                    </option>
+                  ))}
+                </select>
+              )}
+              {periodType === 'trimestral' && (
+                <select
+                  value={selectedQuarter}
+                  onChange={(e) => setSelectedQuarter(Number(e.target.value))}
+                  className="w-full p-2 text-xs font-medium text-[#1C1917] bg-white border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E]"
+                >
+                  <option value={1}>1º Trimestre (Jan - Mar)</option>
+                  <option value={2}>2º Trimestre (Abr - Jun)</option>
+                  <option value={3}>3º Trimestre (Jul - Set)</option>
+                  <option value={4}>4º Trimestre (Out - Dez)</option>
+                </select>
+              )}
+              {periodType === 'semestral' && (
+                <select
+                  value={selectedSemester}
+                  onChange={(e) => setSelectedSemester(Number(e.target.value))}
+                  className="w-full p-2 text-xs font-medium text-[#1C1917] bg-white border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E]"
+                >
+                  <option value={1}>1º Semestre (Jan - Jun)</option>
+                  <option value={2}>2º Semestre (Jul - Dez)</option>
+                </select>
+              )}
+              {periodType === 'anual' && (
+                <div className="p-2 text-xs font-medium text-[#57534E] bg-[#F8F7F6] border border-[#E7E5E4] rounded-lg">
+                  Ano completo (Jan - Dez 2027)
+                </div>
+              )}
+            </div>
+
+            {/* Goal Filter */}
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-[#1C1917] block">
+                Filtrar por Meta
+              </label>
+              <select
+                value={selectedGoalId}
+                onChange={(e) => setSelectedGoalId(e.target.value)}
+                className="w-full p-2 text-xs font-medium text-[#1C1917] bg-white border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E]"
+              >
+                <option value="all">Todas as 10 Metas</option>
+                {goals.map((g) => (
+                  <option key={g.id} value={g.id}>
+                    {g.number} — {g.shortTitle}
+                  </option>
+                ))}
+              </select>
             </div>
           </div>
         </div>
-      )}
 
-      {/* TOOL B: RELATÓRIO GERENCIAL CONSOLIDADO */}
-      {activeTool === 'consolidated' && (
-        <div className="space-y-6">
-          {/* Filter & Export Bar */}
-          <div className="bg-white rounded-xl border border-[#E7E5E4] p-5 space-y-4">
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-[#E7E5E4] pb-4">
-              <div>
-                <h2 className="text-lg font-semibold text-[#1C1917] flex items-center gap-2">
-                  <FileBarChart2 className="w-5 h-5 text-[#4C1D24]" strokeWidth={1.75} />
-                  <span>Relatório Gerencial Consolidado — Planejamento 2027</span>
-                </h2>
-                <p className="text-xs text-[#57534E] mt-1">
-                  Filtre por período e por meta para gerar o relatório institucional consolidado em Word (.docx).
-                </p>
-              </div>
-
-              <button
-                type="button"
-                onClick={handleExportConsolidatedReport}
-                disabled={isExportingConsolidated}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-xs font-semibold bg-[#4C1D24] hover:bg-[#632630] text-white transition-colors whitespace-nowrap shrink-0 disabled:opacity-50 cursor-pointer self-start lg:self-auto"
-              >
-                <FileDown className="w-4 h-4" strokeWidth={1.75} />
-                <span>
-                  {isExportingConsolidated
-                    ? 'Gerando Relatório...'
-                    : 'Exportar Relatório Gerencial (.docx)'}
-                </span>
-              </button>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              {/* Period Type */}
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-[#1C1917] block">Periodicidade</label>
-                <div className="grid grid-cols-3 gap-1 p-1 bg-[#F8F7F6] rounded-lg border border-[#E7E5E4]">
-                  {(
-                    [
-                      { id: 'mensal', label: 'Mensal' },
-                      { id: 'trimestral', label: 'Trimestral' },
-                      { id: 'anual', label: 'Anual' },
-                    ] as const
-                  ).map((opt) => (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => setPeriodType(opt.id)}
-                      className={`py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
-                        periodType === opt.id
-                          ? 'bg-[#4C1D24] text-white'
-                          : 'text-[#57534E] hover:text-[#1C1917]'
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Period Sub-Selector */}
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-[#1C1917] flex items-center gap-1.5">
-                  <Calendar size={14} className="text-[#854D0E] shrink-0" strokeWidth={1.75} />
-                  <span>
-                    {periodType === 'mensal'
-                      ? 'Mês de Referência'
-                      : periodType === 'trimestral'
-                      ? 'Trimestre'
-                      : 'Exercício'}
-                  </span>
-                </label>
-                {periodType === 'mensal' && (
-                  <select
-                    value={selectedMonth}
-                    onChange={(e) => setSelectedMonth(Number(e.target.value))}
-                    className="w-full p-2 text-xs font-medium text-[#1C1917] bg-white border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E]"
-                  >
-                    {MONTH_NAMES_PT.map((m, idx) => (
-                      <option key={m} value={idx + 1}>
-                        {m} / 2027
-                      </option>
-                    ))}
-                  </select>
-                )}
-                {periodType === 'trimestral' && (
-                  <select
-                    value={selectedQuarter}
-                    onChange={(e) => setSelectedQuarter(Number(e.target.value))}
-                    className="w-full p-2 text-xs font-medium text-[#1C1917] bg-white border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E]"
-                  >
-                    <option value={1}>1º Trimestre (Jan - Mar)</option>
-                    <option value={2}>2º Trimestre (Abr - Jun)</option>
-                    <option value={3}>3º Trimestre (Jul - Set)</option>
-                    <option value={4}>4º Trimestre (Out - Dez)</option>
-                  </select>
-                )}
-                {periodType === 'anual' && (
-                  <div className="p-2 text-xs font-medium text-[#57534E] bg-[#F8F7F6] border border-[#E7E5E4] rounded-lg">
-                    Ano completo (Jan - Dez 2027)
-                  </div>
-                )}
-              </div>
-
-              {/* Goal Filter */}
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-[#1C1917] block">
-                  Filtrar por Meta
-                </label>
-                <select
-                  value={selectedGoalId}
-                  onChange={(e) => setSelectedGoalId(e.target.value)}
-                  className="w-full p-2 text-xs font-medium text-[#1C1917] bg-white border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E]"
-                >
-                  <option value="all">Todas as 10 Metas</option>
-                  {goals.map((g) => (
-                    <option key={g.id} value={g.id}>
-                      {g.number} — {g.shortTitle}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-          </div>
-
-          {/* Report Preview */}
-          <div className="bg-white rounded-xl border border-[#E7E5E4] p-6 space-y-6">
-            <div className="border-b border-[#E7E5E4] pb-4">
+        {/* Report Preview */}
+        <div className="bg-white rounded-xl border border-[#E7E5E4] p-6 space-y-6">
+          <div className="border-b border-[#E7E5E4] pb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
               <h3 className="text-base font-bold text-[#4C1D24] flex items-center gap-2">
                 <Calendar size={16} className="text-[#854D0E] shrink-0" strokeWidth={1.75} />
                 <span>Prévia do Relatório Gerencial · {periodLabel}</span>
               </h3>
               <p className="text-xs text-[#57534E] mt-0.5">Recorte: {goalFilterLabel}</p>
             </div>
+            <span className="text-[11px] text-[#854D0E] font-medium">
+              Clique nos cartões abaixo para listar os itens correspondentes
+            </span>
+          </div>
 
-            {/* Summary Metrics Row */}
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-              <div className="p-3 rounded-lg bg-[#F8F7F6] border border-[#E7E5E4]">
-                <div className="text-[11px] text-[#57534E]">Metas no Escopo</div>
-                <div className="text-lg font-bold font-mono tabular-nums text-[#1C1917]">
-                  {summaryStats.totalGoals}
-                </div>
+          {/* 8 Clickable Summary Indicator Cards (2 rows of 4) */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <button
+              type="button"
+              onClick={() => setActiveKpiModal('total_goals')}
+              className="p-3.5 rounded-lg bg-[#F8F7F6] border border-[#E7E5E4] hover:border-[#4C1D24] text-left transition-colors cursor-pointer space-y-1"
+            >
+              <div className="flex items-center justify-between text-[11px] text-[#57534E]">
+                <span>Metas no Escopo</span>
+                <Target className="w-3.5 h-3.5 text-[#4C1D24]" strokeWidth={1.75} />
               </div>
-              <div className="p-3 rounded-lg bg-[#F8F7F6] border border-[#E7E5E4]">
-                <div className="text-[11px] text-[#57534E]">Em Andamento</div>
-                <div className="text-lg font-bold font-mono tabular-nums text-[#1C1917]">
-                  {summaryStats.actionsInProgress}
-                </div>
+              <div className="text-xl font-bold font-mono tabular-nums text-[#1C1917]">
+                {summaryStats.totalGoals}
               </div>
-              <div className="p-3 rounded-lg bg-[#F8F7F6] border border-[#E7E5E4]">
-                <div className="text-[11px] text-[#57534E]">Concluídas</div>
-                <div className="text-lg font-bold font-mono tabular-nums text-[#1C1917]">
-                  {summaryStats.actionsCompleted}
-                </div>
-              </div>
-              <div className="p-3 rounded-lg bg-[#F8F7F6] border border-[#E7E5E4]">
-                <div className="text-[11px] text-[#57534E]">Atrasadas</div>
-                <div className="text-lg font-bold font-mono tabular-nums text-[#1C1917]">
-                  {summaryStats.actionsDelayed}
-                </div>
-              </div>
-              <div className="p-3 rounded-lg bg-[#F8F7F6] border border-[#E7E5E4]">
-                <div className="text-[11px] text-[#57534E]">Entregas no Período</div>
-                <div className="text-lg font-bold font-mono tabular-nums text-[#1C1917]">
-                  {summaryStats.registeredDeliveries}
-                </div>
-              </div>
-              <div className="p-3 rounded-lg bg-[#F8F7F6] border border-[#E7E5E4]">
-                <div className="text-[11px] text-[#57534E]">Extraordinárias</div>
-                <div className="text-lg font-bold font-mono tabular-nums text-[#1C1917]">
-                  {summaryStats.extraordinaryCount}
-                </div>
-              </div>
-            </div>
+              <div className="text-[10px] font-medium text-[#854D0E]">Ver metas</div>
+            </button>
 
-            {/* Goals Status Table */}
-            <div className="space-y-3">
-              <h4 className="text-sm font-semibold text-[#1C1917]">Status das Metas e Ações</h4>
-              <div className="overflow-x-auto border border-[#E7E5E4] rounded-lg">
-                <table className="w-full text-left border-collapse text-xs">
-                  <thead>
-                    <tr className="bg-[#F8F7F6] border-b border-[#E7E5E4] text-[#57534E]">
-                      <th className="py-2.5 px-3 font-semibold">Meta / Ação</th>
-                      <th className="py-2.5 px-3 font-semibold">Prazo</th>
-                      <th className="py-2.5 px-3 font-semibold">Realizado / Meta</th>
-                      <th className="py-2.5 px-3 font-semibold">Status</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#E7E5E4]">
-                    {filteredGoals.flatMap((g) =>
-                      g.actions.map((a) => {
-                        const pct =
-                          a.metaNumerica > 0
-                            ? Math.min(
-                                100,
-                                Math.round((a.realizadoAtual / a.metaNumerica) * 100)
-                              )
-                            : 0;
-                        return (
-                          <tr key={a.id}>
-                            <td className="py-2.5 px-3">
-                              <span className="font-semibold text-[#4C1D24]">{g.number}</span> ·{' '}
+            <button
+              type="button"
+              onClick={() => setActiveKpiModal('in_progress')}
+              className="p-3.5 rounded-lg bg-[#F8F7F6] border border-[#E7E5E4] hover:border-[#4C1D24] text-left transition-colors cursor-pointer space-y-1"
+            >
+              <div className="flex items-center justify-between text-[11px] text-[#57534E]">
+                <span>Em Andamento</span>
+                <Clock className="w-3.5 h-3.5 text-sky-700" strokeWidth={1.75} />
+              </div>
+              <div className="text-xl font-bold font-mono tabular-nums text-[#1C1917]">
+                {summaryStats.actionsInProgress}
+              </div>
+              <div className="text-[10px] font-medium text-[#854D0E]">Ver ações</div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveKpiModal('awaiting')}
+              className="p-3.5 rounded-lg bg-[#F8F7F6] border border-[#E7E5E4] hover:border-[#4C1D24] text-left transition-colors cursor-pointer space-y-1"
+            >
+              <div className="flex items-center justify-between text-[11px] text-[#57534E]">
+                <span>Aguardando</span>
+                <Hourglass className="w-3.5 h-3.5 text-[#854D0E]" strokeWidth={1.75} />
+              </div>
+              <div className="text-xl font-bold font-mono tabular-nums text-[#1C1917]">
+                {summaryStats.actionsAwaiting}
+              </div>
+              <div className="text-[10px] font-medium text-[#854D0E]">Ver ações</div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveKpiModal('completed')}
+              className="p-3.5 rounded-lg bg-[#F8F7F6] border border-[#E7E5E4] hover:border-[#4C1D24] text-left transition-colors cursor-pointer space-y-1"
+            >
+              <div className="flex items-center justify-between text-[11px] text-[#57534E]">
+                <span>Ações Concluídas</span>
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700" strokeWidth={1.75} />
+              </div>
+              <div className="text-xl font-bold font-mono tabular-nums text-[#1C1917]">
+                {summaryStats.actionsCompleted}
+              </div>
+              <div className="text-[10px] font-medium text-[#854D0E]">Ver ações</div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveKpiModal('delayed')}
+              className="p-3.5 rounded-lg bg-[#F8F7F6] border border-[#E7E5E4] hover:border-[#4C1D24] text-left transition-colors cursor-pointer space-y-1"
+            >
+              <div className="flex items-center justify-between text-[11px] text-[#57534E]">
+                <span>Atrasadas</span>
+                <AlertTriangle className="w-3.5 h-3.5 text-[#991B1B]" strokeWidth={1.75} />
+              </div>
+              <div className="text-xl font-bold font-mono tabular-nums text-[#1C1917]">
+                {summaryStats.actionsDelayed}
+              </div>
+              <div className="text-[10px] font-medium text-[#854D0E]">Ver ações</div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveKpiModal('demands_started')}
+              className="p-3.5 rounded-lg bg-[#FBF7EE] border border-[#854D0E]/40 hover:border-[#4C1D24] text-left transition-colors cursor-pointer space-y-1"
+            >
+              <div className="flex items-center justify-between text-[11px] text-[#4C1D24] font-semibold">
+                <span>Demandas Iniciadas no Período</span>
+                <PlayCircle className="w-3.5 h-3.5 text-[#854D0E]" strokeWidth={1.75} />
+              </div>
+              <div className="text-xl font-bold font-mono tabular-nums text-[#4C1D24]">
+                {summaryStats.demandsStarted}
+              </div>
+              <div className="text-[10px] font-medium text-[#854D0E]">
+                Andamento / Aguardando
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveKpiModal('deliveries')}
+              className="p-3.5 rounded-lg bg-[#F8F7F6] border border-[#E7E5E4] hover:border-[#4C1D24] text-left transition-colors cursor-pointer space-y-1"
+            >
+              <div className="flex items-center justify-between text-[11px] text-[#57534E]">
+                <span>Entregas Registradas no Período</span>
+                <PackageCheck className="w-3.5 h-3.5 text-[#4C1D24]" strokeWidth={1.75} />
+              </div>
+              <div className="text-xl font-bold font-mono tabular-nums text-[#1C1917]">
+                {summaryStats.registeredDeliveries}
+              </div>
+              <div className="text-[10px] font-medium text-[#854D0E]">
+                {filteredActivities.length} registros vinculados
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveKpiModal('extraordinary')}
+              className="p-3.5 rounded-lg bg-[#F8F7F6] border border-[#E7E5E4] hover:border-[#4C1D24] text-left transition-colors cursor-pointer space-y-1"
+            >
+              <div className="flex items-center justify-between text-[11px] text-[#57534E]">
+                <span>Extraordinárias</span>
+                <Inbox className="w-3.5 h-3.5 text-[#854D0E]" strokeWidth={1.75} />
+              </div>
+              <div className="text-xl font-bold font-mono tabular-nums text-[#1C1917]">
+                {summaryStats.extraordinaryCount}
+              </div>
+              <div className="text-[10px] font-medium text-[#854D0E]">Ver demandas</div>
+            </button>
+          </div>
+
+          {/* Goals Status Table */}
+          <div className="space-y-3">
+            <h4 className="text-sm font-semibold text-[#1C1917]">Status das Metas e Ações</h4>
+            <div className="overflow-x-auto border border-[#E7E5E4] rounded-lg">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="bg-[#F8F7F6] border-b border-[#E7E5E4] text-[#57534E]">
+                    <th className="py-2.5 px-3 font-semibold">Meta / Ação</th>
+                    <th className="py-2.5 px-3 font-semibold">Prazo</th>
+                    <th className="py-2.5 px-3 font-semibold">Realizado / Meta</th>
+                    <th className="py-2.5 px-3 font-semibold">Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#E7E5E4]">
+                  {filteredGoals.flatMap((g) =>
+                    g.actions.map((a) => {
+                      const pct =
+                        a.metaNumerica > 0
+                          ? Math.min(
+                              100,
+                              Math.round((a.realizadoAtual / a.metaNumerica) * 100)
+                            )
+                          : 0;
+                      return (
+                        <tr
+                          key={a.id}
+                          onClick={() => setSelectedActionModal({ goal: g, action: a })}
+                          className="hover:bg-[#F8F7F6]/80 transition-colors cursor-pointer"
+                        >
+                          <td className="py-2.5 px-3">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setSelectedGoalModal(g);
+                                }}
+                                title="Ver detalhes completos da Meta"
+                                className="inline-flex items-center px-2 py-0.5 rounded-md border border-[#854D0E]/40 bg-[#FBF7EE] hover:bg-[#F3E9D2] hover:border-[#854D0E] text-[11px] font-semibold text-[#854D0E] transition-colors cursor-pointer"
+                              >
+                                {g.number}
+                              </button>
                               <span className="font-medium text-[#1C1917]">
                                 {a.code}: {a.title}
                               </span>
-                            </td>
-                            <td className="py-2.5 px-3 text-[#57534E]">
-                              <span className="inline-flex items-center gap-1.5">
-                                <Calendar size={14} className="text-[#854D0E] shrink-0" strokeWidth={1.75} />
-                                <span>{a.deadlineLabel}</span>
-                              </span>
-                            </td>
-                            <td className="py-2.5 px-3 font-mono tabular-nums text-[#1C1917]">
-                              {a.realizadoAtual} / {a.metaNumerica} {a.unitLabel} ({pct}%)
-                            </td>
-                            <td className="py-2.5 px-3">
-                              <span
-                                className={`inline-flex items-center px-2.5 py-0.5 rounded-full border text-[11px] font-semibold whitespace-nowrap ${getStatusBadgeClasses(
-                                  a.status
-                                )}`}
-                              >
-                                {a.status}
-                              </span>
-                            </td>
-                          </tr>
-                        );
-                      })
+                              {isRecentOrNewAction(a) && (
+                                <span className="inline-flex items-center px-1.5 py-0.5 rounded border border-[#854D0E]/40 bg-[#FBF7EE] text-[10px] font-semibold text-[#854D0E]">
+                                  Nova ação registrada
+                                </span>
+                              )}
+                            </div>
+                          </td>
+                          <td className="py-2.5 px-3 text-[#57534E]">
+                            <span className="inline-flex items-center gap-1.5">
+                              <Calendar
+                                size={14}
+                                className="text-[#854D0E] shrink-0"
+                                strokeWidth={1.75}
+                              />
+                              <span>{a.deadlineLabel}</span>
+                            </span>
+                          </td>
+                          <td className="py-2.5 px-3 font-mono tabular-nums text-[#1C1917]">
+                            {a.realizadoAtual} / {a.metaNumerica} {a.unitLabel} ({pct}%)
+                          </td>
+                          <td className="py-2.5 px-3">
+                            <span
+                              className={`inline-flex items-center px-2.5 py-0.5 rounded-full border text-[11px] font-semibold whitespace-nowrap ${getStatusBadgeClasses(
+                                a.status
+                              )}`}
+                            >
+                              {a.status}
+                            </span>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {/* Deliveries in Period */}
+          <div className="space-y-3">
+            <h4 className="text-sm font-semibold text-[#1C1917]">
+              Entregas Registradas no Período ({summaryStats.registeredDeliveries} entregas em{' '}
+              {filteredActivities.length} registros)
+            </h4>
+            {filteredActivities.length === 0 ? (
+              <p className="text-xs text-[#57534E]">
+                Nenhuma entrega vinculada registrada neste recorte.
+              </p>
+            ) : (
+              <div className="divide-y divide-[#E7E5E4] border border-[#E7E5E4] rounded-lg">
+                {filteredActivities.map((item) => {
+                  const g = goalMap.get(item.goalId);
+                  const act = g?.actions.find((a) => a.id === item.actionId);
+                  return (
+                    <div
+                      key={item.id}
+                      onClick={() => {
+                        if (g && act) setSelectedActionModal({ goal: g, action: act });
+                      }}
+                      className="p-3.5 text-xs space-y-1 hover:bg-[#F8F7F6]/80 transition-colors cursor-pointer"
+                    >
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="inline-flex items-center gap-1 font-mono tabular-nums font-semibold text-[#854D0E]">
+                          <Calendar
+                            size={14}
+                            className="text-[#854D0E] shrink-0"
+                            strokeWidth={1.75}
+                          />
+                          <span>{item.date || 'Sem data'}</span>
+                        </span>
+                        {g ? (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setSelectedGoalModal(g);
+                            }}
+                            title="Ver detalhes completos da Meta"
+                            className="inline-flex items-center px-2 py-0.5 rounded-md border border-[#854D0E]/40 bg-[#FBF7EE] hover:bg-[#F3E9D2] hover:border-[#854D0E] text-[11px] font-semibold text-[#854D0E] transition-colors cursor-pointer"
+                          >
+                            {g.number} ({act?.code})
+                          </button>
+                        ) : (
+                          <span className="font-semibold text-[#4C1D24]">
+                            {item.goalId} ({item.actionId})
+                          </span>
+                        )}
+                        <span className="text-[#57534E]">· {item.unitOrLocation}</span>
+                        <span className="font-mono tabular-nums text-[#1C1917]">
+                          · Qtd: {item.quantity}
+                        </span>
+                        <span
+                          className={`inline-flex items-center px-2.5 py-0.5 rounded-full border text-[11px] font-semibold ${getStatusBadgeClasses(
+                            item.validationStatus
+                          )}`}
+                        >
+                          {item.validationStatus}
+                        </span>
+                      </div>
+                      {item.title && <div className="font-medium text-[#1C1917]">{item.title}</div>}
+                      {item.evidenceLink && (
+                        <div className="text-[11px] text-[#4C1D24] flex items-center gap-1 break-all">
+                          <ExternalLink className="w-3 h-3 shrink-0" strokeWidth={1.75} />
+                          <span>{item.evidenceLink}</span>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* Extraordinary Demands in Period */}
+          <div className="space-y-3">
+            <h4 className="text-sm font-semibold text-[#1C1917]">
+              Demandas Extraordinárias no Período ({filteredExtraordinary.length})
+            </h4>
+            {filteredExtraordinary.length === 0 ? (
+              <p className="text-xs text-[#57534E]">
+                Nenhuma demanda extraordinária registrada neste recorte.
+              </p>
+            ) : (
+              <div className="divide-y divide-[#E7E5E4] border border-[#E7E5E4] rounded-lg">
+                {filteredExtraordinary.map((d) => (
+                  <div
+                    key={d.id}
+                    onClick={() => setSelectedExtraModal(d)}
+                    className="p-3.5 text-xs space-y-1 hover:bg-[#F8F7F6]/80 transition-colors cursor-pointer"
+                  >
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="inline-flex items-center gap-1 font-mono tabular-nums font-semibold text-[#854D0E]">
+                        <Calendar
+                          size={14}
+                          className="text-[#854D0E] shrink-0"
+                          strokeWidth={1.75}
+                        />
+                        <span>{d.date || 'Sem data'}</span>
+                      </span>
+                      <span className="font-semibold text-[#1C1917]">{d.requester}</span>
+                      <span className="text-[#57534E]">({d.origin})</span>
+                    </div>
+                    <p className="text-[#1C1917]">{d.description}</p>
+                    {d.evidenceLink && (
+                      <div className="text-[11px] text-[#4C1D24] flex items-center gap-1 break-all">
+                        <ExternalLink className="w-3 h-3 shrink-0" strokeWidth={1.75} />
+                        <span>{d.evidenceLink}</span>
+                      </div>
                     )}
-                  </tbody>
-                </table>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      </section>
+
+      {/* =================================================================== */}
+      {/* 2º BLOCO: CONSTRUTOR DE RELATÓRIO INDIVIDUAL / CIRCUNSTANCIADO      */}
+      {/* =================================================================== */}
+      <section id="individual-report-section" className="space-y-6 scroll-mt-24 pt-2 border-t border-[#E7E5E4]">
+        {/* Header + Goal/Action + Identifier + Type */}
+        <div className="bg-white rounded-xl border border-[#E7E5E4] p-6 space-y-5">
+          <div className="border-b border-[#E7E5E4] pb-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div>
+              <h2 className="text-lg font-semibold text-[#1C1917] flex items-center gap-2">
+                <FileText className="w-5 h-5 text-[#4C1D24]" strokeWidth={1.75} />
+                <span>Construtor de Relatório Individual / Circunstanciado (SEI)</span>
+              </h2>
+              <p className="text-xs text-[#57534E] mt-1">
+                Elabore relatórios formais vinculados às metas do Planejamento 2027, anexe evidências visuais e exporte em Word (.docx) ou PDF pronto para o SEI.
+              </p>
+            </div>
+            <div className="bg-[#F8F7F6] border border-[#E7E5E4] rounded-lg px-3 py-2 text-[11px]">
+              <span className="text-[#57534E] block">Nome do arquivo de saída:</span>
+              <span className="font-mono font-semibold text-[#4C1D24] break-all">
+                {baseFilenamePreview}.docx / .pdf
+              </span>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {/* Meta */}
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-[#1C1917] block">
+                Meta Estratégica (01 a 10)
+              </label>
+              <select
+                value={indGoalId}
+                onChange={(e) => handleSelectIndGoal(e.target.value)}
+                className="w-full p-2.5 text-xs font-medium text-[#1C1917] bg-white border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E]"
+              >
+                {goals.map((g) => (
+                  <option key={g.id} value={g.id}>
+                    {g.number} — {g.shortTitle}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Ação */}
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-[#1C1917] block">
+                Ação Vinculada
+              </label>
+              <select
+                value={selectedIndAction?.id || ''}
+                onChange={(e) => setIndActionId(e.target.value)}
+                className="w-full p-2.5 text-xs font-medium text-[#1C1917] bg-white border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E]"
+              >
+                {(selectedIndGoal?.actions || []).map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.code} — {a.title}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {/* Identificador / Nº Sequencial */}
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-[#1C1917] block">
+                Identificador / Nº Sequencial (XYZW)
+              </label>
+              <input
+                type="text"
+                value={reportIdCode}
+                onChange={(e) => setReportIdCode(e.target.value)}
+                placeholder="Ex: 0001 ou Placa_UA_Campinas"
+                className="w-full p-2.5 text-xs font-mono text-[#1C1917] bg-white border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E]"
+              />
+            </div>
+
+            {/* Tipo de Cabeçalho */}
+            <div className="space-y-1.5">
+              <label className="text-xs font-semibold text-[#1C1917] block">
+                Tipo de Cabeçalho Oficial
+              </label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {(
+                  [
+                    'RELATÓRIO DE EXECUÇÃO DE AÇÃO',
+                    'RELATÓRIO CIRCUNSTANCIADO',
+                  ] as IndividualReportHeaderType[]
+                ).map((typeOpt) => (
+                  <button
+                    key={typeOpt}
+                    type="button"
+                    onClick={() => setHeaderType(typeOpt)}
+                    className={`py-2 px-3 rounded-lg border text-[11px] font-semibold transition-colors cursor-pointer text-center ${
+                      headerType === typeOpt
+                        ? 'bg-[#4C1D24] text-white border-[#4C1D24]'
+                        : 'bg-white text-[#57534E] border-[#E7E5E4] hover:border-[#854D0E]/50 hover:text-[#1C1917]'
+                    }`}
+                  >
+                    {typeOpt}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* Official Header Preview */}
+          {selectedIndGoal && selectedIndAction && (
+            <div className="bg-[#F8F7F6] border border-[#E7E5E4] rounded-lg p-3.5 text-xs space-y-1">
+              <div className="text-[11px] font-semibold uppercase tracking-wide text-[#854D0E]">
+                Prévia do Cabeçalho Vinculado
+              </div>
+              <div className="font-bold text-[#4C1D24]">{headerType}</div>
+              <div className="font-bold text-[#1C1917]">
+                {selectedIndGoal.number} - {selectedIndGoal.title}
+              </div>
+              <div className="font-semibold text-[#1C1917]">
+                {selectedIndAction.code.toUpperCase()} – {selectedIndAction.title}
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* 2-Column Builder */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          {/* Left Column (5 cols) */}
+          <div className="lg:col-span-5 space-y-5">
+            {/* Raw Topics & AI Drafting */}
+            <div className="bg-white rounded-xl border border-[#E7E5E4] p-5 space-y-3">
+              <label className="text-xs font-semibold text-[#1C1917] block">
+                Tópicos Básicos / Apontamentos do Fato
+              </label>
+              <p className="text-[11px] text-[#57534E]">
+                Liste datas, locais, unidades, entregas gráficas ou ocorrências para que a IA estruture a redação administrativa formal.
+              </p>
+              <textarea
+                value={rawTopics}
+                onChange={(e) => setRawTopics(e.target.value)}
+                rows={6}
+                placeholder="Ex: Em 14/05/2027 foi realizada a entrega e instalação de 2 placas de identificação visual na Unidade de Atendimento de Campinas, conforme padrão visual CRSC, atendendo demanda da Diretoria..."
+                className="w-full p-3 text-xs text-[#1C1917] bg-white border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E] resize-y"
+              />
+
+              {aiError && (
+                <div className="p-2.5 rounded-lg bg-red-50 border border-red-200 text-xs text-[#991B1B] flex items-start gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" strokeWidth={1.75} />
+                  <span>{aiError}</span>
+                </div>
+              )}
+
+              {aiNotice && (
+                <div className="p-2.5 rounded-lg bg-[#F0FDF4] border border-[#BBF7D0] text-xs text-[#166534] flex items-start gap-2">
+                  <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" strokeWidth={1.75} />
+                  <span>{aiNotice}</span>
+                </div>
+              )}
+
+              <div className="space-y-2.5 pt-1">
+                <div className="flex flex-col sm:flex-row sm:items-center gap-2 p-2.5 rounded-lg bg-[#F8F7F6] border border-[#E7E5E4]">
+                  <label
+                    htmlFor="report-provider-select"
+                    className="text-[11px] font-semibold text-[#57534E] flex items-center gap-1.5 whitespace-nowrap"
+                  >
+                    <Cpu className="w-3.5 h-3.5 text-[#854D0E]" strokeWidth={1.75} />
+                    <span>Motor IA:</span>
+                  </label>
+                  <select
+                    id="report-provider-select"
+                    value={manualProvider}
+                    onChange={(e) => setManualProvider(e.target.value as 'auto' | AIProvider)}
+                    className="flex-1 p-1.5 text-xs font-medium text-[#1C1917] bg-white border border-[#E7E5E4] rounded-md focus:outline-none focus:ring-1 focus:ring-[#854D0E]"
+                  >
+                    <option value="auto">
+                      Automático (Fila Relatórios: Gemini &rarr; ChatGPT &rarr; Claude)
+                    </option>
+                    <option value="gemini">Forçar Google Gemini</option>
+                    <option value="chatgpt">Forçar ChatGPT (OpenAI)</option>
+                    <option value="claude">Forçar Claude (Anthropic)</option>
+                  </select>
+                </div>
+
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <button
+                    type="button"
+                    onClick={handleDraftWithAI}
+                    disabled={isDraftingAI || !rawTopics.trim()}
+                    className="flex-1 inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-lg text-xs font-semibold bg-[#4C1D24] hover:bg-[#632630] text-white transition-colors disabled:opacity-50 cursor-pointer"
+                  >
+                    <Cpu className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+                    <span>
+                      {isDraftingAI ? 'Redigindo Minuta...' : 'Redigir Relatório com IA'}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleCopyPromptForWebChat}
+                    disabled={!rawTopics.trim()}
+                    className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-lg text-xs font-medium bg-[#F8F7F6] hover:bg-[#E7E5E4]/70 text-[#1C1917] border border-[#E7E5E4] transition-colors disabled:opacity-50 cursor-pointer whitespace-nowrap"
+                  >
+                    {copiedPrompt ? (
+                      <>
+                        <Check className="w-3.5 h-3.5 text-[#166534]" strokeWidth={1.75} />
+                        <span>Prompt Copiado</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3.5 h-3.5 text-[#4C1D24]" strokeWidth={1.75} />
+                        <span>Copiar Prompt para Chat Web</span>
+                      </>
+                    )}
+                  </button>
+                </div>
               </div>
             </div>
 
-            {/* Deliveries in Period */}
-            <div className="space-y-3">
-              <h4 className="text-sm font-semibold text-[#1C1917]">
-                Entregas Registradas no Período ({filteredActivities.length})
-              </h4>
-              {filteredActivities.length === 0 ? (
-                <p className="text-xs text-[#57534E]">
-                  Nenhuma entrega vinculada registrada neste recorte.
-                </p>
+            {/* Visual Evidence Upload */}
+            <div className="bg-white rounded-xl border border-[#E7E5E4] p-5 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-xs font-semibold text-[#1C1917]">
+                    Evidências Visuais (.png, .jpg)
+                  </h3>
+                  <p className="text-[11px] text-[#57534E] mt-0.5">
+                    Inseridas centralizadas no corpo do documento Word e PDF.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => imageInputRef.current?.click()}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-[#F8F7F6] hover:bg-[#E7E5E4]/60 text-[#1C1917] border border-[#E7E5E4] cursor-pointer shrink-0"
+                >
+                  <ImagePlus className="w-3.5 h-3.5 text-[#4C1D24]" strokeWidth={1.75} />
+                  <span>Anexar Imagens</span>
+                </button>
+                <input
+                  ref={imageInputRef}
+                  type="file"
+                  accept="image/png,image/jpeg,.png,.jpg,.jpeg"
+                  multiple
+                  onChange={(e) => handleImageFilesSelected(e.target.files)}
+                  className="hidden"
+                />
+              </div>
+
+              {imageUploadError && (
+                <p className="text-xs text-[#991B1B]">{imageUploadError}</p>
+              )}
+
+              {images.length === 0 ? (
+                <div className="border border-dashed border-[#D6D3D1] rounded-lg p-4 text-center text-[11px] text-[#57534E]">
+                  Nenhuma imagem anexada. Opcional: anexe fotos, prints de publicação ou comprovantes visuais.
+                </div>
               ) : (
-                <div className="divide-y divide-[#E7E5E4] border border-[#E7E5E4] rounded-lg">
-                  {filteredActivities.map((item) => {
-                    const g = goalMap.get(item.goalId);
-                    const act = g?.actions.find((a) => a.id === item.actionId);
+                <div className="space-y-2">
+                  {images.map((img) => (
+                    <div
+                      key={img.id}
+                      className="flex items-center justify-between gap-3 p-2 rounded-lg border border-[#E7E5E4] bg-[#F8F7F6]"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <img
+                          src={img.dataUrl}
+                          alt={img.name}
+                          className="w-11 h-11 object-cover rounded border border-[#E7E5E4] shrink-0 bg-white"
+                        />
+                        <div className="min-w-0">
+                          <div className="text-xs font-medium text-[#1C1917] truncate">
+                            {img.name}
+                          </div>
+                          <div className="text-[11px] font-mono text-[#57534E]">
+                            {img.width}x{img.height}px
+                          </div>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveImage(img.id)}
+                        className="p-1.5 rounded text-[#57534E] hover:text-[#991B1B] cursor-pointer shrink-0"
+                        title="Remover imagem"
+                      >
+                        <Trash2 className="w-4 h-4" strokeWidth={1.75} />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Signature Block */}
+            <div className="bg-white rounded-xl border border-[#E7E5E4] p-5 space-y-3">
+              <div className="flex items-center gap-2 border-b border-[#E7E5E4] pb-2.5">
+                <UserCheck className="w-4 h-4 text-[#4C1D24]" strokeWidth={1.75} />
+                <h3 className="text-xs font-semibold text-[#1C1917]">
+                  Assinatura Institucional (Salva Localmente)
+                </h3>
+              </div>
+              <div className="space-y-2.5">
+                <div>
+                  <label className="text-[11px] font-medium text-[#57534E] block mb-1">
+                    Nome do Servidor
+                  </label>
+                  <input
+                    type="text"
+                    value={signature.serverName}
+                    onChange={(e) => handleSignatureChange('serverName', e.target.value)}
+                    placeholder="Nome completo do servidor responsável"
+                    className="w-full p-2 text-xs text-[#1C1917] bg-white border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E]"
+                  />
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="text-[11px] font-medium text-[#57534E] block mb-1">
+                      Cargo / Função
+                    </label>
+                    <input
+                      type="text"
+                      value={signature.role}
+                      onChange={(e) => handleSignatureChange('role', e.target.value)}
+                      placeholder="Ex: Executivo Público / Assessor"
+                      className="w-full p-2 text-xs text-[#1C1917] bg-white border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E]"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[11px] font-medium text-[#57534E] block mb-1">
+                      Setor
+                    </label>
+                    <input
+                      type="text"
+                      value={signature.sector}
+                      onChange={(e) => handleSignatureChange('sector', e.target.value)}
+                      placeholder="Equipe de Comunicação CRSC"
+                      className="w-full p-2 text-xs text-[#1C1917] bg-white border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E]"
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Right Column (7 cols): Final Editable Text + Word & PDF Export */}
+          <div className="lg:col-span-7 bg-white rounded-xl border border-[#E7E5E4] p-5 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#E7E5E4] pb-3.5">
+              <div>
+                <h3 className="text-sm font-semibold text-[#1C1917]">
+                  Texto Final do Relatório (Edição Livre)
+                </h3>
+                <p className="text-[11px] text-[#57534E] mt-0.5">
+                  Revise a redação oficial ou cole o texto gerado externamente antes de exportar.
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={handleExportIndividualDocx}
+                  disabled={!bodyText.trim() || isExportingDocx}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold bg-[#4C1D24] hover:bg-[#632630] text-white transition-colors disabled:opacity-50 cursor-pointer"
+                >
+                  <FileDown className="w-3.5 h-3.5" strokeWidth={1.75} />
+                  <span>{isExportingDocx ? 'Gerando...' : 'Exportar Word (.docx)'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleExportIndividualPdf}
+                  disabled={!bodyText.trim() || isExportingPdf}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold bg-[#854D0E] hover:bg-[#713F12] text-white transition-colors disabled:opacity-50 cursor-pointer"
+                >
+                  <FileDown className="w-3.5 h-3.5" strokeWidth={1.75} />
+                  <span>{isExportingPdf ? 'Gerando...' : 'Exportar PDF (.pdf)'}</span>
+                </button>
+              </div>
+            </div>
+
+            <textarea
+              value={bodyText}
+              onChange={(e) => setBodyText(e.target.value)}
+              rows={18}
+              placeholder="O texto formal do relatório aparecerá aqui após clicar em 'Redigir Relatório com IA', ou cole diretamente o conteúdo para formatar e exportar em Word/PDF."
+              className="w-full p-4 text-sm leading-relaxed text-[#1C1917] bg-white border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E] resize-y"
+            />
+
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#57534E] pt-1">
+              <span>
+                Formatação aplicada na exportação: Arial 12pt, texto justificado, imagens centralizadas e assinatura alinhada à esquerda.
+              </span>
+              <span className="font-mono tabular-nums">
+                {bodyText.trim() ? `${bodyText.trim().split(/\s+/).length} palavras` : '0 palavras'}
+              </span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* =================================================================== */}
+      {/* KPI BREAKDOWN MODAL (CONSOLIDATED INDICATORS)                       */}
+      {/* =================================================================== */}
+      {activeKpiModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#1C1917]/50"
+          onClick={() => setActiveKpiModal(null)}
+        >
+          <div
+            className="bg-white rounded-xl border border-[#E7E5E4] w-full max-w-3xl max-h-[85vh] flex flex-col overflow-hidden"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="report-kpi-modal-title"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-6 py-4 border-b border-[#E7E5E4] bg-[#F8F7F6] flex items-center justify-between gap-3">
+              <div>
+                <h3 id="report-kpi-modal-title" className="text-sm font-semibold text-[#1C1917]">
+                  {kpiModalTitle}
+                </h3>
+                <p className="text-[11px] text-[#57534E] mt-0.5">
+                  Período: {periodLabel} · {goalFilterLabel}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveKpiModal(null)}
+                className="p-1.5 rounded-lg text-[#57534E] hover:text-[#1C1917] hover:bg-white cursor-pointer"
+                aria-label="Fechar janela"
+              >
+                <X className="w-4 h-4" strokeWidth={1.75} />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto divide-y divide-[#E7E5E4]">
+              {activeKpiModal === 'total_goals' &&
+                filteredGoals.map((g) => (
+                  <div
+                    key={g.id}
+                    onClick={() => {
+                      setActiveKpiModal(null);
+                      setSelectedGoalModal(g);
+                    }}
+                    className="px-6 py-3.5 hover:bg-[#F8F7F6]/80 cursor-pointer flex items-center justify-between gap-3"
+                  >
+                    <div className="min-w-0">
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-md border border-[#854D0E]/40 bg-[#FBF7EE] text-[11px] font-semibold text-[#854D0E]">
+                        {g.number} · {g.shortTitle}
+                      </span>
+                      <div className="text-xs font-semibold text-[#1C1917] mt-1">{g.title}</div>
+                    </div>
+                    <span className="text-xs font-mono text-[#57534E] shrink-0">
+                      {g.actions.length} ações
+                    </span>
+                  </div>
+                ))}
+
+              {(activeKpiModal === 'in_progress' ||
+                activeKpiModal === 'awaiting' ||
+                activeKpiModal === 'completed' ||
+                activeKpiModal === 'delayed') &&
+                (() => {
+                  const list =
+                    activeKpiModal === 'in_progress'
+                      ? metricsBreakdown.actionsInProgressList
+                      : activeKpiModal === 'awaiting'
+                      ? metricsBreakdown.actionsAwaitingList
+                      : activeKpiModal === 'completed'
+                      ? metricsBreakdown.actionsCompletedList
+                      : metricsBreakdown.actionsDelayedList;
+
+                  if (list.length === 0) {
                     return (
-                      <div key={item.id} className="p-3.5 text-xs space-y-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="inline-flex items-center gap-1 font-mono tabular-nums font-semibold text-[#854D0E]">
-                            <Calendar size={14} className="text-[#854D0E] shrink-0" strokeWidth={1.75} />
-                            <span>{item.date}</span>
+                      <div className="p-10 text-center text-xs text-[#57534E]">
+                        Nenhuma ação encontrada neste indicador para o recorte selecionado.
+                      </div>
+                    );
+                  }
+
+                  return list.map(({ goal: g, action: a }) => (
+                    <div
+                      key={a.id}
+                      onClick={() => {
+                        setActiveKpiModal(null);
+                        setSelectedActionModal({ goal: g, action: a });
+                      }}
+                      className="px-6 py-3.5 hover:bg-[#F8F7F6]/80 cursor-pointer space-y-1"
+                    >
+                      <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setActiveKpiModal(null);
+                            setSelectedGoalModal(g);
+                          }}
+                          className="px-2 py-0.5 rounded-md border border-[#854D0E]/40 bg-[#FBF7EE] hover:bg-[#F3E9D2] font-semibold text-[#854D0E] cursor-pointer"
+                        >
+                          {g.number} · {a.code}
+                        </button>
+                        <span
+                          className={`inline-flex items-center px-2.5 py-0.5 rounded-full border text-[11px] font-semibold ${getStatusBadgeClasses(
+                            a.status
+                          )}`}
+                        >
+                          {a.status}
+                        </span>
+                        <span className="font-mono tabular-nums text-[#57534E]">
+                          {a.realizadoAtual}/{a.metaNumerica} {a.unitLabel}
+                        </span>
+                      </div>
+                      <div className="text-xs font-semibold text-[#1C1917]">{a.title}</div>
+                    </div>
+                  ));
+                })()}
+
+              {activeKpiModal === 'demands_started' &&
+                (metricsBreakdown.demandsStartedCount === 0 ? (
+                  <div className="p-10 text-center text-xs text-[#57534E]">
+                    Nenhuma demanda iniciada (Em andamento ou Aguardando) neste período.
+                  </div>
+                ) : (
+                  <>
+                    {metricsBreakdown.demandsStartedActionsList.map(({ goal: g, action: a }) => (
+                      <div
+                        key={`act_${a.id}`}
+                        onClick={() => {
+                          setActiveKpiModal(null);
+                          setSelectedActionModal({ goal: g, action: a });
+                        }}
+                        className="px-6 py-3.5 hover:bg-[#F8F7F6]/80 cursor-pointer space-y-1"
+                      >
+                        <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                          <span className="text-[10px] font-semibold uppercase text-[#57534E]">
+                            Ação do Plano
                           </span>
-                          <span className="font-semibold text-[#4C1D24]">
-                            {g?.number} ({act?.code})
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setActiveKpiModal(null);
+                              setSelectedGoalModal(g);
+                            }}
+                            className="px-2 py-0.5 rounded-md border border-[#854D0E]/40 bg-[#FBF7EE] hover:bg-[#F3E9D2] font-semibold text-[#854D0E] cursor-pointer"
+                          >
+                            {g.number} · {a.code}
+                          </button>
+                          <span
+                            className={`inline-flex items-center px-2.5 py-0.5 rounded-full border text-[11px] font-semibold ${getStatusBadgeClasses(
+                              a.status
+                            )}`}
+                          >
+                            {a.status}
+                          </span>
+                        </div>
+                        <div className="text-xs font-semibold text-[#1C1917]">{a.title}</div>
+                      </div>
+                    ))}
+
+                    {metricsBreakdown.demandsStartedActivitiesList.map((item) => {
+                      const g = goalMap.get(item.goalId);
+                      const a = g?.actions.find((act) => act.id === item.actionId);
+                      return (
+                        <div
+                          key={`rec_${item.id}`}
+                          onClick={() => {
+                            if (g && a) {
+                              setActiveKpiModal(null);
+                              setSelectedActionModal({ goal: g, action: a });
+                            }
+                          }}
+                          className="px-6 py-3.5 hover:bg-[#F8F7F6]/80 cursor-pointer space-y-1"
+                        >
+                          <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                            <span className="text-[10px] font-semibold uppercase text-[#57534E]">
+                              Entrega em Curso
+                            </span>
+                            <span className="inline-flex items-center gap-1 font-mono text-[#854D0E] font-semibold">
+                              <Calendar size={13} strokeWidth={1.75} />
+                              <span>{item.date || 'Sem data'}</span>
+                            </span>
+                            {g && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setActiveKpiModal(null);
+                                  setSelectedGoalModal(g);
+                                }}
+                                className="px-2 py-0.5 rounded-md border border-[#854D0E]/40 bg-[#FBF7EE] hover:bg-[#F3E9D2] font-semibold text-[#854D0E] cursor-pointer"
+                              >
+                                {g.number} ({a?.code})
+                              </button>
+                            )}
+                            <span
+                              className={`inline-flex items-center px-2.5 py-0.5 rounded-full border text-[11px] font-semibold ${getStatusBadgeClasses(
+                                item.validationStatus
+                              )}`}
+                            >
+                              {item.validationStatus}
+                            </span>
+                          </div>
+                          <div className="text-xs font-medium text-[#1C1917]">
+                            {item.title || item.observations || a?.title}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </>
+                ))}
+
+              {activeKpiModal === 'deliveries' &&
+                (filteredActivities.length === 0 ? (
+                  <div className="p-10 text-center text-xs text-[#57534E]">
+                    Nenhuma entrega registrada neste período.
+                  </div>
+                ) : (
+                  filteredActivities.map((item) => {
+                    const g = goalMap.get(item.goalId);
+                    const a = g?.actions.find((act) => act.id === item.actionId);
+                    return (
+                      <div
+                        key={item.id}
+                        onClick={() => {
+                          if (g && a) {
+                            setActiveKpiModal(null);
+                            setSelectedActionModal({ goal: g, action: a });
+                          }
+                        }}
+                        className="px-6 py-3.5 hover:bg-[#F8F7F6]/80 cursor-pointer space-y-1"
+                      >
+                        <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                          <span className="inline-flex items-center gap-1 font-mono text-[#854D0E] font-semibold">
+                            <Calendar size={13} strokeWidth={1.75} />
+                            <span>{item.date || 'Sem data'}</span>
+                          </span>
+                          {g && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setActiveKpiModal(null);
+                                setSelectedGoalModal(g);
+                              }}
+                              className="px-2 py-0.5 rounded-md border border-[#854D0E]/40 bg-[#FBF7EE] hover:bg-[#F3E9D2] font-semibold text-[#854D0E] cursor-pointer"
+                            >
+                              {g.number} ({a?.code})
+                            </button>
+                          )}
+                          <span className="font-mono font-semibold text-[#1C1917]">
+                            Qtd: {item.quantity}
                           </span>
                           <span className="text-[#57534E]">· {item.unitOrLocation}</span>
-                          <span className="font-mono tabular-nums text-[#1C1917]">
-                            · Qtd: {item.quantity}
-                          </span>
                           <span
                             className={`inline-flex items-center px-2.5 py-0.5 rounded-full border text-[11px] font-semibold ${getStatusBadgeClasses(
                               item.validationStatus
@@ -1048,56 +1698,72 @@ export const PlanningReportsPage: React.FC<PlanningReportsPageProps> = ({
                             {item.validationStatus}
                           </span>
                         </div>
-                        {item.title && <div className="font-medium text-[#1C1917]">{item.title}</div>}
-                        {item.evidenceLink && (
-                          <div className="text-[11px] text-[#4C1D24] flex items-center gap-1 break-all">
-                            <ExternalLink className="w-3 h-3 shrink-0" strokeWidth={1.75} />
-                            <span>{item.evidenceLink}</span>
-                          </div>
+                        {item.title && (
+                          <div className="text-xs font-medium text-[#1C1917]">{item.title}</div>
                         )}
                       </div>
                     );
-                  })}
-                </div>
-              )}
-            </div>
+                  })
+                ))}
 
-            {/* Extraordinary Demands in Period */}
-            <div className="space-y-3">
-              <h4 className="text-sm font-semibold text-[#1C1917]">
-                Demandas Extraordinárias no Período ({filteredExtraordinary.length})
-              </h4>
-              {filteredExtraordinary.length === 0 ? (
-                <p className="text-xs text-[#57534E]">
-                  Nenhuma demanda extraordinária registrada neste recorte.
-                </p>
-              ) : (
-                <div className="divide-y divide-[#E7E5E4] border border-[#E7E5E4] rounded-lg">
-                  {filteredExtraordinary.map((d) => (
-                    <div key={d.id} className="p-3.5 text-xs space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="inline-flex items-center gap-1 font-mono tabular-nums font-semibold text-[#854D0E]">
-                          <Calendar size={14} className="text-[#854D0E] shrink-0" strokeWidth={1.75} />
-                          <span>{d.date}</span>
+              {activeKpiModal === 'extraordinary' &&
+                (filteredExtraordinary.length === 0 ? (
+                  <div className="p-10 text-center text-xs text-[#57534E]">
+                    Nenhuma demanda extraordinária registrada neste período.
+                  </div>
+                ) : (
+                  filteredExtraordinary.map((d) => (
+                    <div
+                      key={d.id}
+                      onClick={() => {
+                        setActiveKpiModal(null);
+                        setSelectedExtraModal(d);
+                      }}
+                      className="px-6 py-3.5 hover:bg-[#F8F7F6]/80 cursor-pointer space-y-1"
+                    >
+                      <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                        <span className="inline-flex items-center gap-1 font-mono text-[#854D0E] font-semibold">
+                          <Calendar size={13} strokeWidth={1.75} />
+                          <span>{d.date || 'Sem data'}</span>
                         </span>
                         <span className="font-semibold text-[#1C1917]">{d.requester}</span>
                         <span className="text-[#57534E]">({d.origin})</span>
                       </div>
-                      <p className="text-[#1C1917]">{d.description}</p>
-                      {d.evidenceLink && (
-                        <div className="text-[11px] text-[#4C1D24] flex items-center gap-1 break-all">
-                          <ExternalLink className="w-3 h-3 shrink-0" strokeWidth={1.75} />
-                          <span>{d.evidenceLink}</span>
-                        </div>
-                      )}
+                      <div className="text-xs text-[#1C1917]">{d.description}</div>
                     </div>
-                  ))}
-                </div>
-              )}
+                  ))
+                ))}
             </div>
           </div>
         </div>
       )}
+
+      {/* Detail Modals */}
+      <GoalDetailModal
+        goal={selectedGoalModal}
+        onClose={() => setSelectedGoalModal(null)}
+        onSelectAction={(goal, action) => {
+          setSelectedGoalModal(null);
+          setSelectedActionModal({ goal, action });
+        }}
+      />
+
+      <ActionExecutionsModal
+        goal={selectedActionModal?.goal || null}
+        action={selectedActionModal?.action || null}
+        activities={registros.activities}
+        onClose={() => setSelectedActionModal(null)}
+        onUpdateActivityRecord={onUpdateActivityRecord}
+        onDeleteActivityRecord={onDeleteActivityRecord}
+        onGenerateReportForDelivery={prefillIndividualSection}
+      />
+
+      <ExtraordinaryDemandModal
+        demand={selectedExtraModal}
+        onClose={() => setSelectedExtraModal(null)}
+        onUpdate={onUpdateExtraordinaryDemand}
+        onDelete={onDeleteExtraordinaryDemand}
+      />
     </div>
   );
 };

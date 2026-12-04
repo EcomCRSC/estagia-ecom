@@ -5,29 +5,34 @@ import {
   Inbox,
   Check,
   Trash2,
-  ArrowRightCircle,
   ExternalLink,
   Cpu,
   AlertCircle,
-  CheckCircle2,
   Calendar,
+  Tag,
+  X,
+  CheckSquare,
+  Square,
 } from 'lucide-react';
 import {
   Goal2027,
+  GoalAction2027,
   KnowledgeBase,
   PlanningRegistros2027,
   ActivityRecord2027,
   QuickDiaryItem2027,
-  ExtraordinaryDemand2027,
   ValidationStatus,
   AIProvider,
 } from '../types';
 import { VALIDATION_STATUS_OPTIONS } from '../constants/defaultPlanning2027';
-import { getTodayBrDate, parseBrDateMonth } from '../services/storageService';
-import { classifyDiaryEntryWithAI, PROVIDER_LABELS } from '../services/geminiService';
+import { getTodayBrDate } from '../services/storageService';
+import { classifyDiaryBatchWithAI, PROVIDER_LABELS } from '../services/geminiService';
 import { getStatusBadgeClasses } from '../utils/statusBadge';
+import { extractMonthFromRecord, parseBatchDiaryInput } from '../utils/dateUtils';
+import { SmartDateInput } from './SmartDateInput';
+import { GoalDetailModal, ActionExecutionsModal } from './DetailModals';
 
-export type RegisterTab = 'diary' | 'linked' | 'extraordinary';
+export type RegisterTab = 'diary' | 'linked';
 
 interface PlanningRegisterPageProps {
   goals: Goal2027[];
@@ -36,11 +41,27 @@ interface PlanningRegisterPageProps {
   serverHasEnvKey: boolean;
   requestedTab?: RegisterTab;
   onAddActivityRecord: (record: ActivityRecord2027) => void;
+  onUpdateActivityRecord: (updated: ActivityRecord2027) => void;
   onDeleteActivityRecord: (id: string) => void;
-  onAddQuickDiary: (item: QuickDiaryItem2027) => void;
+  onAddQuickDiaryBatch: (items: QuickDiaryItem2027[]) => void;
+  onUpdateQuickDiaryItems: (updatedItems: QuickDiaryItem2027[]) => void;
   onDeleteQuickDiary: (id: string) => void;
-  onAddExtraordinaryDemand: (demand: ExtraordinaryDemand2027) => void;
-  onDeleteExtraordinaryDemand: (id: string) => void;
+  onBatchClassifyDiaryItems: (params: {
+    diaryIds: string[];
+    goalId: string;
+    actionId: string;
+    unitOrLocation: string;
+    dateOverride?: string;
+    validationStatus: ValidationStatus;
+    useItemSuggestions: boolean;
+  }) => void;
+  onBatchMoveDiaryToExtraordinary: (diaryIds: string[]) => void;
+  onGoToExtraordinaryInGoals: () => void;
+  onGenerateReportForDelivery: (params: {
+    goalId: string;
+    actionId: string;
+    prefillTopics: string;
+  }) => void;
 }
 
 export const PlanningRegisterPage: React.FC<PlanningRegisterPageProps> = ({
@@ -50,13 +71,17 @@ export const PlanningRegisterPage: React.FC<PlanningRegisterPageProps> = ({
   serverHasEnvKey,
   requestedTab,
   onAddActivityRecord,
+  onUpdateActivityRecord,
   onDeleteActivityRecord,
-  onAddQuickDiary,
+  onAddQuickDiaryBatch,
+  onUpdateQuickDiaryItems,
   onDeleteQuickDiary,
-  onAddExtraordinaryDemand,
-  onDeleteExtraordinaryDemand,
+  onBatchClassifyDiaryItems,
+  onBatchMoveDiaryToExtraordinary,
+  onGoToExtraordinaryInGoals,
+  onGenerateReportForDelivery,
 }) => {
-  // Ordem estrita de prioridade: 1ª Diário Rápido, 2ª Registro Vinculado, 3ª Demandas Extraordinárias
+  // 2 Tabs: 1. Diário Rápido (Lote) | 2. Registro Vinculado a Meta/Ação
   const [activeTab, setActiveTab] = useState<RegisterTab>(requestedTab || 'diary');
   const [feedback, setFeedback] = useState<string | null>(null);
 
@@ -66,19 +91,28 @@ export const PlanningRegisterPage: React.FC<PlanningRegisterPageProps> = ({
     }
   }, [requestedTab]);
 
-  // 1. Diário Rápido (Caixa de Entrada Inteligente)
+  // 1. Diário Rápido (Entrada Livre em Lote + Seleção Múltipla)
   const [diaryDescription, setDiaryDescription] = useState<string>('');
-  const [diaryDate, setDiaryDate] = useState<string>(getTodayBrDate());
+  const [diaryDate, setDiaryDate] = useState<string>(''); // Opcional
+  const [selectedDiaryIds, setSelectedDiaryIds] = useState<string[]>([]);
   const [manualProvider, setManualProvider] = useState<'auto' | AIProvider>('auto');
   const [isIdentifyingMeta, setIsIdentifyingMeta] = useState<boolean>(false);
   const [aiError, setAiError] = useState<string | null>(null);
   const [aiNotice, setAiNotice] = useState<string | null>(null);
-  const [aiSuggestion, setAiSuggestion] = useState<{
-    goalId: string;
-    actionId: string;
-    rationale: string;
-    providerLabel: string;
-  } | null>(null);
+
+  // Batch Classify Modal State
+  const [classifyModalOpen, setClassifyModalOpen] = useState<boolean>(false);
+  const [batchGoalId, setBatchGoalId] = useState<string>(goals[0]?.id || 'meta_01');
+  const [batchActionId, setBatchActionId] = useState<string>(
+    goals[0]?.actions[0]?.id || 'm01_a01'
+  );
+  const [batchUnit, setBatchUnit] = useState<string>('CRSC / Ecom');
+  const [batchDate, setBatchDate] = useState<string>('');
+  const [batchValidationStatus, setBatchValidationStatus] = useState<ValidationStatus>(
+    'Publicado/Concluído'
+  );
+  const [useAiSuggestionsWhenAvailable, setUseAiSuggestionsWhenAvailable] =
+    useState<boolean>(true);
 
   // 2. Registro Vinculado a Meta/Ação
   const [goalId, setGoalId] = useState<string>(goals[0]?.id || 'meta_01');
@@ -92,108 +126,179 @@ export const PlanningRegisterPage: React.FC<PlanningRegisterPageProps> = ({
   );
   const [evidenceLink, setEvidenceLink] = useState<string>('');
   const [observations, setObservations] = useState<string>('');
-  const [convertingDiaryId, setConvertingDiaryId] = useState<string | null>(null);
 
-  // 3. Demandas Extraordinárias
-  const [extraRequester, setExtraRequester] = useState<string>('');
-  const [extraOrigin, setExtraOrigin] = useState<string>('Setor interno CRSC');
-  const [extraDescription, setExtraDescription] = useState<string>('');
-  const [extraDate, setExtraDate] = useState<string>(getTodayBrDate());
-  const [extraEvidenceLink, setExtraEvidenceLink] = useState<string>('');
+  // Detail Modals (Global Goal badge + Action execution records)
+  const [selectedGoalModal, setSelectedGoalModal] = useState<Goal2027 | null>(null);
+  const [selectedActionModal, setSelectedActionModal] = useState<{
+    goal: Goal2027;
+    action: GoalAction2027;
+  } | null>(null);
+
+  // Keep selectedDiaryIds clean if items were removed
+  useEffect(() => {
+    const existing = new Set(registros.quickDiary.map((d) => d.id));
+    setSelectedDiaryIds((prev) => prev.filter((id) => existing.has(id)));
+  }, [registros.quickDiary]);
 
   const showToast = (msg: string) => {
     setFeedback(msg);
-    setTimeout(() => setFeedback(null), 3500);
+    setTimeout(() => setFeedback(null), 4000);
   };
 
-  const handleIdentifyMetaWithAI = async () => {
-    if (!diaryDescription.trim()) {
-      setAiError('Digite uma breve descrição da atividade antes de identificar a meta.');
-      return;
+  const goalMap = new Map<string, Goal2027>(goals.map((g) => [g.id, g]));
+
+  // Submit free-form batch text into Caixa de Entrada ("Demandas Pendentes de Classificação")
+  const handleAddBatchToDiary = (e: React.FormEvent) => {
+    e.preventDefault();
+    const parsedItems = parseBatchDiaryInput(diaryDescription);
+    if (parsedItems.length === 0) return;
+
+    const cleanDate = diaryDate.trim(); // Opcional — fica '' se não preenchida
+    const now = Date.now();
+    const newItems: QuickDiaryItem2027[] = parsedItems.map((desc, idx) => ({
+      id: `diary_${now}_${idx}_${Math.random().toString(36).substring(2, 6)}`,
+      description: desc,
+      date: cleanDate,
+      createdAt: new Date().toISOString(),
+    }));
+
+    onAddQuickDiaryBatch(newItems);
+    setDiaryDescription('');
+    setDiaryDate('');
+    setAiError(null);
+    showToast(
+      newItems.length === 1
+        ? '1 demanda adicionada em Demandas Pendentes de Classificação.'
+        : `${newItems.length} demandas separadas e adicionadas em Demandas Pendentes de Classificação.`
+    );
+  };
+
+  const toggleSelectDiaryItem = (id: string) => {
+    setSelectedDiaryIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
+
+  const allSelected =
+    registros.quickDiary.length > 0 &&
+    selectedDiaryIds.length === registros.quickDiary.length;
+
+  const toggleSelectAllDiary = () => {
+    if (allSelected) {
+      setSelectedDiaryIds([]);
+    } else {
+      setSelectedDiaryIds(registros.quickDiary.map((d) => d.id));
     }
+  };
+
+  // Batch Action 1: Identificar Meta com IA
+  const handleBatchIdentifyWithAI = async () => {
+    if (selectedDiaryIds.length === 0) return;
+    const selectedItems = registros.quickDiary.filter((d) =>
+      selectedDiaryIds.includes(d.id)
+    );
+    if (selectedItems.length === 0) return;
+
     setAiError(null);
     setAiNotice(null);
     setIsIdentifyingMeta(true);
     try {
-      const result = await classifyDiaryEntryWithAI({
-        description: diaryDescription,
+      const results = await classifyDiaryBatchWithAI({
+        items: selectedItems.map((it) => ({ id: it.id, description: it.description })),
         goals,
         knowledgeBase,
         serverHasEnvKey,
         manualProvider,
         onFallbackNotice: (msg) => setAiNotice(msg),
       });
-      setAiSuggestion({
-        goalId: result.goalId,
-        actionId: result.actionId,
-        rationale: result.rationale,
-        providerLabel: PROVIDER_LABELS[result.providerUsed],
+
+      const resultMap = new Map(results.map((r) => [r.id, r]));
+      const updatedQuickDiary = registros.quickDiary.map((item) => {
+        const res = resultMap.get(item.id);
+        if (!res) return item;
+        return {
+          ...item,
+          classifiedGoalId: res.goalId,
+          classifiedActionId: res.actionId,
+          aiRationale: res.rationale,
+          aiProviderLabel: PROVIDER_LABELS[res.providerUsed],
+        };
       });
+
+      onUpdateQuickDiaryItems(updatedQuickDiary);
+      showToast(
+        `${results.length} ${
+          results.length === 1 ? 'demanda analisada' : 'demandas analisadas'
+        } com pré-sugestão de Meta.`
+      );
     } catch (err: any) {
-      setAiError(err?.message || 'Não foi possível consultar a IA para classificar a atividade.');
+      setAiError(
+        err?.message || 'Não foi possível consultar a IA para identificar as metas selecionadas.'
+      );
     } finally {
       setIsIdentifyingMeta(false);
     }
   };
 
-  const handleConfirmAndLinkSuggested = () => {
-    if (!aiSuggestion || !diaryDescription.trim()) return;
-    const cleanDate = diaryDate.trim() || getTodayBrDate();
+  // Batch Action 2: Classificar em Meta (Open Modal)
+  const handleOpenBatchClassifyModal = () => {
+    if (selectedDiaryIds.length === 0) return;
+    const firstSelected = registros.quickDiary.find(
+      (d) => selectedDiaryIds.includes(d.id) && d.classifiedGoalId
+    );
+    const defaultGoalId = firstSelected?.classifiedGoalId || goals[0]?.id || 'meta_01';
+    const gObj = goalMap.get(defaultGoalId) || goals[0];
+    const defaultActionId =
+      firstSelected?.classifiedActionId &&
+      gObj?.actions.some((a) => a.id === firstSelected.classifiedActionId)
+        ? firstSelected.classifiedActionId
+        : gObj?.actions[0]?.id || '';
 
-    const record: ActivityRecord2027 = {
-      id: `act_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
-      goalId: aiSuggestion.goalId,
-      actionId: aiSuggestion.actionId,
-      title: diaryDescription.trim().slice(0, 120),
-      unitOrLocation: 'CRSC / Ecom',
-      date: cleanDate,
-      month: parseBrDateMonth(cleanDate),
-      quantity: 1,
-      validationStatus: 'Publicado/Concluído',
-      evidenceLink: '',
-      observations: diaryDescription.trim(),
-      createdAt: new Date().toISOString(),
-    };
-
-    onAddActivityRecord(record);
-    setDiaryDescription('');
-    setAiSuggestion(null);
-    showToast('Atividade confirmada e contabilizada diretamente na meta sugerida.');
+    setBatchGoalId(defaultGoalId);
+    setBatchActionId(defaultActionId);
+    setBatchUnit('CRSC / Ecom');
+    setBatchDate('');
+    setBatchValidationStatus('Publicado/Concluído');
+    setUseAiSuggestionsWhenAvailable(true);
+    setClassifyModalOpen(true);
   };
 
-  const handleSaveToDiaryInbox = (e?: React.FormEvent) => {
-    if (e) e.preventDefault();
-    if (!diaryDescription.trim()) return;
+  const handleConfirmBatchClassify = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (selectedDiaryIds.length === 0 || !batchGoalId || !batchActionId) return;
 
-    const item: QuickDiaryItem2027 = {
-      id: `diary_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
-      description: diaryDescription.trim(),
-      date: diaryDate.trim() || getTodayBrDate(),
-      classifiedGoalId: aiSuggestion?.goalId,
-      createdAt: new Date().toISOString(),
-    };
+    onBatchClassifyDiaryItems({
+      diaryIds: selectedDiaryIds,
+      goalId: batchGoalId,
+      actionId: batchActionId,
+      unitOrLocation: batchUnit.trim() || 'CRSC / Ecom',
+      dateOverride: batchDate.trim() || undefined,
+      validationStatus: batchValidationStatus,
+      useItemSuggestions: useAiSuggestionsWhenAvailable,
+    });
 
-    onAddQuickDiary(item);
-    setDiaryDescription('');
-    setAiSuggestion(null);
-    setAiError(null);
-    showToast('Anotação salva na Caixa de Entrada do Diário Rápido.');
+    const count = selectedDiaryIds.length;
+    setClassifyModalOpen(false);
+    setSelectedDiaryIds([]);
+    showToast(
+      `${count} ${count === 1 ? 'demanda classificada e contabilizada' : 'demandas classificadas e contabilizadas'}.`
+    );
   };
 
-  const handleClassifyDiaryItem = (item: QuickDiaryItem2027) => {
-    setTitle(item.description);
-    setDate(item.date);
-    if (item.classifiedGoalId) {
-      const g = goals.find((itemGoal) => itemGoal.id === item.classifiedGoalId);
-      if (g) {
-        setGoalId(g.id);
-        setActionId(g.actions[0]?.id || '');
-      }
-    }
-    setConvertingDiaryId(item.id);
-    setActiveTab('linked');
+  // Batch Action 3: Mover diretamente para Demandas Extraordinárias
+  const handleBatchMoveToExtraordinary = () => {
+    if (selectedDiaryIds.length === 0) return;
+    const count = selectedDiaryIds.length;
+    onBatchMoveDiaryToExtraordinary(selectedDiaryIds);
+    setSelectedDiaryIds([]);
+    showToast(
+      `${count} ${
+        count === 1 ? 'demanda movida' : 'demandas movidas'
+      } para Demandas Extraordinárias (em Metas e Ações).`
+    );
   };
 
+  // Linked Registration handlers
   const selectedGoal = goals.find((g) => g.id === goalId) || goals[0];
   const availableActions = selectedGoal?.actions || [];
 
@@ -215,7 +320,7 @@ export const PlanningRegisterPage: React.FC<PlanningRegisterPageProps> = ({
       title: title.trim() || undefined,
       unitOrLocation: unitOrLocation.trim() || 'CRSC',
       date: cleanDate,
-      month: parseBrDateMonth(cleanDate),
+      month: extractMonthFromRecord(cleanDate),
       quantity: Math.max(1, Number(quantity) || 1),
       validationStatus,
       evidenceLink: evidenceLink.trim(),
@@ -224,12 +329,6 @@ export const PlanningRegisterPage: React.FC<PlanningRegisterPageProps> = ({
     };
 
     onAddActivityRecord(record);
-
-    if (convertingDiaryId) {
-      onDeleteQuickDiary(convertingDiaryId);
-      setConvertingDiaryId(null);
-    }
-
     setTitle('');
     setQuantity(1);
     setEvidenceLink('');
@@ -237,36 +336,15 @@ export const PlanningRegisterPage: React.FC<PlanningRegisterPageProps> = ({
     showToast('Entrega registrada e contabilizada na meta selecionada.');
   };
 
-  const handleSubmitExtraordinary = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!extraRequester.trim() || !extraDescription.trim()) return;
-
-    const cleanDate = extraDate.trim() || getTodayBrDate();
-    const demand: ExtraordinaryDemand2027 = {
-      id: `ext_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
-      requester: extraRequester.trim(),
-      origin: extraOrigin.trim() || 'Outro',
-      description: extraDescription.trim(),
-      date: cleanDate,
-      month: parseBrDateMonth(cleanDate),
-      evidenceLink: extraEvidenceLink.trim(),
-      createdAt: new Date().toISOString(),
-    };
-
-    onAddExtraordinaryDemand(demand);
-    setExtraRequester('');
-    setExtraDescription('');
-    setExtraEvidenceLink('');
-    showToast('Demanda extraordinária registrada.');
-  };
-
-  const goalMap = new Map<string, Goal2027>(goals.map((g) => [g.id, g]));
-  const suggestedGoal = aiSuggestion ? goalMap.get(aiSuggestion.goalId) : undefined;
-  const suggestedAction = suggestedGoal?.actions.find((a) => a.id === aiSuggestion?.actionId);
+  const batchSelectedGoalObj = goals.find((g) => g.id === batchGoalId) || goals[0];
+  const batchAvailableActions = batchSelectedGoalObj?.actions || [];
+  const selectedHaveAnyAiSuggestion = registros.quickDiary.some(
+    (d) => selectedDiaryIds.includes(d.id) && Boolean(d.classifiedGoalId)
+  );
 
   return (
     <div className="space-y-6">
-      {/* Selector de Tipo de Registro (Ordem Estrita: 1. Diário Rápido, 2. Vinculado, 3. Extraordinárias) */}
+      {/* Selector de Tipo de Registro (2 Abas: 1. Diário Rápido, 2. Vinculado) */}
       <div className="bg-white rounded-xl border border-[#E7E5E4] p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="flex flex-wrap items-center gap-1 p-1 bg-[#F8F7F6] rounded-lg border border-[#E7E5E4]">
           {(
@@ -280,11 +358,6 @@ export const PlanningRegisterPage: React.FC<PlanningRegisterPageProps> = ({
                 id: 'linked',
                 label: '2. Registro Vinculado a Meta/Ação',
                 icon: ClipboardCheck,
-              },
-              {
-                id: 'extraordinary',
-                label: `3. Demandas Extraordinárias (${registros.extraordinaryDemands.length})`,
-                icon: Inbox,
               },
             ] as const
           ).map((tab) => {
@@ -308,74 +381,116 @@ export const PlanningRegisterPage: React.FC<PlanningRegisterPageProps> = ({
           })}
         </div>
 
-        {feedback && (
-          <div className="inline-flex items-center gap-1.5 text-xs font-medium text-[#854D0E]">
-            <Check className="w-4 h-4 shrink-0" strokeWidth={1.75} />
-            <span>{feedback}</span>
-          </div>
-        )}
+        <div className="flex flex-wrap items-center gap-3">
+          {feedback && (
+            <div className="inline-flex items-center gap-1.5 text-xs font-medium text-[#854D0E]">
+              <Check className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+              <span>{feedback}</span>
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={onGoToExtraordinaryInGoals}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-[#4C1D24] bg-[#FBF7EE] border border-[#854D0E]/40 hover:bg-[#F3E9D2] cursor-pointer"
+          >
+            <Inbox className="w-3.5 h-3.5 text-[#854D0E]" strokeWidth={1.75} />
+            <span>
+              Demandas Extraordinárias ({registros.extraordinaryDemands.length})
+            </span>
+          </button>
+        </div>
       </div>
 
       {/* =====================================================================
-          1ª ABA: DIÁRIO RÁPIDO (CAIXA DE ENTRADA INTELIGENTE)
+          1ª ABA: DIÁRIO RÁPIDO (ENTRADA EM LOTE + DEMANDA PENDENTES DE CLASSIFICAÇÃO)
           ===================================================================== */}
       {activeTab === 'diary' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          <div className="lg:col-span-6 bg-white rounded-xl border border-[#E7E5E4] p-5 space-y-4">
+        <div className="space-y-6">
+          {/* Top Card: Free-form Batch Entry */}
+          <div className="bg-white rounded-xl border border-[#E7E5E4] p-5 space-y-4">
             <div>
               <h3 className="text-sm font-semibold text-[#1C1917]">
-                Diário Rápido — Caixa de Entrada Inteligente
+                Diário Rápido — Entrada Livre em Lote
               </h3>
               <p className="text-xs text-[#57534E] mt-0.5">
-                Anote demandas do dia em segundos e utilize a IA para sugerir automaticamente a Meta e Ação compatíveis.
+                Digite ou cole uma ou várias atividades realizadas de uma só vez (uma por linha, tópicos ou separadas por ponto e vírgula). Cada demanda será separada automaticamente abaixo.
               </p>
             </div>
 
-            <form onSubmit={handleSaveToDiaryInbox} className="space-y-4">
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-[#1C1917] flex items-center gap-1.5">
-                  <Calendar size={14} className="text-[#854D0E] shrink-0" strokeWidth={1.75} />
-                  <span>Data (DD/MM/AAAA)</span>
-                </label>
-                <div className="relative w-full sm:w-44">
-                  <Calendar
-                    size={14}
-                    className="text-[#854D0E] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
-                    strokeWidth={1.75}
-                  />
-                  <input
-                    type="text"
-                    required
-                    value={diaryDate}
-                    onChange={(e) => setDiaryDate(e.target.value)}
-                    placeholder="DD/MM/AAAA"
-                    className="w-full pl-8 pr-2.5 py-2.5 text-xs font-mono text-[#1C1917] bg-white border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E]"
-                  />
-                </div>
-              </div>
-
+            <form onSubmit={handleAddBatchToDiary} className="space-y-4">
               <div className="space-y-1.5">
                 <label className="text-xs font-semibold text-[#1C1917] block">
-                  Descrição da Atividade
+                  Atividades Realizadas
                 </label>
                 <textarea
-                  rows={4}
+                  rows={5}
                   required
                   value={diaryDescription}
-                  onChange={(e) => {
-                    setDiaryDescription(e.target.value);
-                    if (aiSuggestion) setAiSuggestion(null);
-                  }}
-                  placeholder="Ex: Triagem e resposta de 40 e-mails institucionais da CRSC sobre inscrições do Conexão Familiar..."
-                  className="w-full p-3 text-xs text-[#1C1917] bg-[#F8F7F6]/40 border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E]"
+                  onChange={(e) => setDiaryDescription(e.target.value)}
+                  placeholder={`Ex:\n- Triagem e resposta de 40 e-mails institucionais sobre Conexão Familiar\n- Publicação de matéria sobre Oficina PROCAP em Campinas\n- Apoio na revisão do roteiro de cerimonial da Jornada da Cidadania`}
+                  className="w-full p-3 text-xs text-[#1C1917] bg-[#F8F7F6]/40 border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E] leading-relaxed"
                 />
               </div>
 
-              <div className="space-y-2.5">
-                <div className="flex flex-col sm:flex-row sm:items-center gap-2 p-2.5 rounded-lg bg-[#F8F7F6] border border-[#E7E5E4]">
+              <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+                <div className="space-y-1.5 w-full sm:w-56">
+                  <label className="text-xs font-semibold text-[#1C1917] flex items-center gap-1.5">
+                    <Calendar size={14} className="text-[#854D0E] shrink-0" strokeWidth={1.75} />
+                    <span>Data (Opcional)</span>
+                  </label>
+                  <SmartDateInput
+                    value={diaryDate}
+                    onChange={setDiaryDate}
+                    placeholder="DD/MM/AAAA (opcional)"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={!diaryDescription.trim()}
+                  className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg text-xs font-semibold bg-[#4C1D24] hover:bg-[#632630] text-white transition-colors disabled:opacity-50 cursor-pointer"
+                >
+                  <Zap className="w-3.5 h-3.5" strokeWidth={1.75} />
+                  <span>Adicionar às Demandas Pendentes</span>
+                </button>
+              </div>
+            </form>
+          </div>
+
+          {/* Bottom Card: Demandas Pendentes de Classificação (Caixa de Entrada com Seleção Múltipla) */}
+          <div className="bg-white rounded-xl border border-[#E7E5E4] overflow-hidden">
+            <div className="px-5 py-4 border-b border-[#E7E5E4] bg-[#FBF7EE]/60 space-y-3">
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={toggleSelectAllDiary}
+                    disabled={registros.quickDiary.length === 0}
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#4C1D24] hover:text-[#632630] disabled:opacity-40 cursor-pointer"
+                  >
+                    {allSelected ? (
+                      <CheckSquare className="w-4 h-4 text-[#4C1D24]" strokeWidth={1.75} />
+                    ) : (
+                      <Square className="w-4 h-4 text-[#854D0E]" strokeWidth={1.75} />
+                    )}
+                    <span>
+                      Demandas Pendentes de Classificação ({registros.quickDiary.length})
+                    </span>
+                  </button>
+                  {selectedDiaryIds.length > 0 && (
+                    <span className="text-xs font-mono font-semibold text-[#854D0E]">
+                      · {selectedDiaryIds.length}{' '}
+                      {selectedDiaryIds.length === 1 ? 'selecionada' : 'selecionadas'}
+                    </span>
+                  )}
+                </div>
+
+                {/* Motor de IA selector */}
+                <div className="flex items-center gap-2">
                   <label
                     htmlFor="diary-provider-select"
-                    className="text-[11px] font-semibold text-[#57534E] flex items-center gap-1.5 whitespace-nowrap"
+                    className="text-[11px] font-semibold text-[#57534E] flex items-center gap-1 whitespace-nowrap"
                   >
                     <Cpu className="w-3.5 h-3.5 text-[#854D0E]" strokeWidth={1.75} />
                     <span>Motor IA:</span>
@@ -384,7 +499,7 @@ export const PlanningRegisterPage: React.FC<PlanningRegisterPageProps> = ({
                     id="diary-provider-select"
                     value={manualProvider}
                     onChange={(e) => setManualProvider(e.target.value as 'auto' | AIProvider)}
-                    className="flex-1 p-1.5 text-xs font-medium text-[#1C1917] bg-white border border-[#E7E5E4] rounded-md focus:outline-none focus:ring-1 focus:ring-[#854D0E]"
+                    className="p-1.5 text-xs font-medium text-[#1C1917] bg-white border border-[#E7E5E4] rounded-md focus:outline-none focus:ring-1 focus:ring-[#854D0E]"
                   >
                     <option value="auto">
                       Automático (Fila Planejamento: Gemini &rarr; ChatGPT &rarr; Claude)
@@ -394,120 +509,102 @@ export const PlanningRegisterPage: React.FC<PlanningRegisterPageProps> = ({
                     <option value="claude">Forçar Claude (Anthropic)</option>
                   </select>
                 </div>
+              </div>
 
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <button
-                    type="button"
-                    onClick={handleIdentifyMetaWithAI}
-                    disabled={isIdentifyingMeta || !diaryDescription.trim()}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold bg-white hover:bg-[#FBF7EE] text-[#4C1D24] border border-[#854D0E] transition-colors disabled:opacity-50 cursor-pointer"
-                  >
-                    {isIdentifyingMeta ? (
-                      <>
-                        <div className="w-3.5 h-3.5 border-2 border-[#4C1D24]/30 border-t-[#4C1D24] rounded-full animate-spin" />
-                        <span>Identificando Meta...</span>
-                      </>
-                    ) : (
-                      <>
-                        <Cpu className="w-3.5 h-3.5 text-[#854D0E]" strokeWidth={1.75} />
-                        <span>Identificar Meta com IA</span>
-                      </>
-                    )}
-                  </button>
+              {/* Exact 3 Batch Action Buttons */}
+              <div className="flex flex-wrap items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={handleBatchIdentifyWithAI}
+                  disabled={selectedDiaryIds.length === 0 || isIdentifyingMeta}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold bg-white hover:bg-[#FBF7EE] text-[#4C1D24] border border-[#854D0E] transition-colors disabled:opacity-45 cursor-pointer"
+                >
+                  {isIdentifyingMeta ? (
+                    <>
+                      <div className="w-3.5 h-3.5 border-2 border-[#4C1D24]/30 border-t-[#4C1D24] rounded-full animate-spin" />
+                      <span>Analisando Selecionadas...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Cpu className="w-3.5 h-3.5 text-[#854D0E]" strokeWidth={1.75} />
+                      <span>Identificar Meta com IA</span>
+                    </>
+                  )}
+                </button>
 
-                  <button
-                    type="submit"
-                    disabled={!diaryDescription.trim()}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold bg-[#4C1D24] hover:bg-[#632630] text-white transition-colors disabled:opacity-50 cursor-pointer"
-                  >
-                    <span>Deixar na Caixa de Entrada</span>
-                  </button>
+                <button
+                  type="button"
+                  onClick={handleOpenBatchClassifyModal}
+                  disabled={selectedDiaryIds.length === 0 || isIdentifyingMeta}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold bg-[#4C1D24] hover:bg-[#632630] text-white transition-colors disabled:opacity-45 cursor-pointer"
+                >
+                  <Tag className="w-3.5 h-3.5" strokeWidth={1.75} />
+                  <span>Classificar em Meta</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleBatchMoveToExtraordinary}
+                  disabled={selectedDiaryIds.length === 0 || isIdentifyingMeta}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold bg-[#854D0E] hover:bg-[#713F12] text-white transition-colors disabled:opacity-45 cursor-pointer"
+                >
+                  <Inbox className="w-3.5 h-3.5" strokeWidth={1.75} />
+                  <span>Demandas Extraordinárias</span>
+                </button>
+              </div>
+
+              {aiNotice && (
+                <div className="p-2.5 rounded-lg border border-amber-300 bg-amber-50 text-xs text-amber-900">
+                  {aiNotice}
                 </div>
-              </div>
-            </form>
+              )}
 
-            {aiNotice && (
-              <div className="p-3 rounded-lg border border-amber-300 bg-amber-50 text-xs text-amber-900">
-                {aiNotice}
-              </div>
-            )}
-
-            {aiError && (
-              <div className="p-3 rounded-lg border border-red-200 bg-red-50 text-xs text-[#991B1B] flex items-start gap-2">
-                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" strokeWidth={1.75} />
-                <span>{aiError}</span>
-              </div>
-            )}
-
-            {/* Pré-sugestão em 1 Clique */}
-            {aiSuggestion && suggestedGoal && suggestedAction && (
-              <div className="p-4 rounded-xl border border-[#854D0E]/60 bg-[#FBF7EE] space-y-3">
-                <div className="space-y-1">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-[11px] font-semibold uppercase tracking-wide text-[#854D0E]">
-                      Sugestão: {suggestedGoal.number} · {suggestedAction.code} — {suggestedGoal.shortTitle}
-                    </span>
-                    <span className="text-[11px] text-[#57534E]">
-                      via {aiSuggestion.providerLabel}
-                    </span>
-                  </div>
-                  <div className="text-xs font-semibold text-[#1C1917]">
-                    {suggestedAction.title}
-                  </div>
-                  <p className="text-xs text-[#57534E] leading-relaxed">
-                    {aiSuggestion.rationale}
-                  </p>
+              {aiError && (
+                <div className="p-2.5 rounded-lg border border-red-200 bg-red-50 text-xs text-[#991B1B] flex items-start gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" strokeWidth={1.75} />
+                  <span>{aiError}</span>
                 </div>
-
-                <div className="flex flex-wrap items-center gap-2 pt-1">
-                  <button
-                    type="button"
-                    onClick={handleConfirmAndLinkSuggested}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold bg-[#4C1D24] hover:bg-[#632630] text-white transition-colors cursor-pointer"
-                  >
-                    <CheckCircle2 className="w-3.5 h-3.5" strokeWidth={1.75} />
-                    <span>Confirmar e Vincular Agora</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => handleSaveToDiaryInbox()}
-                    className="px-3.5 py-2 rounded-lg text-xs font-semibold bg-white hover:bg-[#F8F7F6] text-[#1C1917] border border-[#E7E5E4] transition-colors cursor-pointer"
-                  >
-                    Deixar na Caixa de Entrada
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-
-          <div className="lg:col-span-6 bg-white rounded-xl border border-[#E7E5E4] overflow-hidden">
-            <div className="px-5 py-4 border-b border-[#E7E5E4] flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-[#1C1917]">
-                Caixa de Entrada Pendente ({registros.quickDiary.length})
-              </h3>
+              )}
             </div>
 
             {registros.quickDiary.length === 0 ? (
               <div className="p-10 text-center text-xs text-[#57534E]">
-                Caixa de entrada vazia. Registre notas rápidas do dia ao lado.
+                Nenhuma demanda pendente de classificação. Cole ou digite suas atividades acima para começar.
               </div>
             ) : (
               <div className="divide-y divide-[#E7E5E4]">
                 {registros.quickDiary.map((item) => {
-                  const suggested = item.classifiedGoalId
+                  const isChecked = selectedDiaryIds.includes(item.id);
+                  const suggestedGoal = item.classifiedGoalId
                     ? goalMap.get(item.classifiedGoalId)
                     : undefined;
+                  const suggestedAction =
+                    suggestedGoal && item.classifiedActionId
+                      ? suggestedGoal.actions.find((a) => a.id === item.classifiedActionId)
+                      : undefined;
+
                   return (
                     <div
                       key={item.id}
-                      className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-[#F8F7F6]/60"
+                      onClick={() => toggleSelectDiaryItem(item.id)}
+                      className={`p-4 flex items-start gap-3 transition-colors cursor-pointer ${
+                        isChecked ? 'bg-[#FBF7EE]/70' : 'hover:bg-[#F8F7F6]/60'
+                      }`}
                     >
-                      <div className="space-y-1 min-w-0 flex-1">
+                      <input
+                        type="checkbox"
+                        checked={isChecked}
+                        onChange={() => toggleSelectDiaryItem(item.id)}
+                        onClick={(e) => e.stopPropagation()}
+                        aria-label={`Selecionar demanda: ${item.description}`}
+                        className="mt-1 w-4 h-4 rounded border-[#D6D3D1] accent-[#4C1D24] cursor-pointer shrink-0"
+                      />
+
+                      <div className="space-y-1.5 min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2 text-[11px]">
                           <span className="inline-flex items-center gap-1 font-mono tabular-nums text-[#854D0E] font-semibold">
                             <Calendar size={14} className="text-[#854D0E] shrink-0" strokeWidth={1.75} />
-                            <span>{item.date}</span>
+                            <span>{item.date || 'Sem data'}</span>
                           </span>
                           <span
                             className={`inline-flex items-center px-2.5 py-0.5 rounded-full border text-[11px] font-semibold ${getStatusBadgeClasses(
@@ -516,35 +613,50 @@ export const PlanningRegisterPage: React.FC<PlanningRegisterPageProps> = ({
                           >
                             Pendente
                           </span>
-                          {suggested && (
-                            <span className="px-2.5 py-0.5 rounded-full border border-amber-300 bg-amber-50 text-amber-800 font-semibold">
-                              Pré-sugerida: {suggested.number}
+                          {suggestedGoal && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setSelectedGoalModal(suggestedGoal);
+                              }}
+                              title="Clique para abrir detalhes desta Meta"
+                              className="inline-flex items-center px-2.5 py-0.5 rounded-full border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-800 font-semibold cursor-pointer transition-colors"
+                            >
+                              Pré-sugerida: {suggestedGoal.number}
+                              {suggestedAction ? ` · ${suggestedAction.code}` : ''}
+                            </button>
+                          )}
+                          {item.aiProviderLabel && (
+                            <span className="text-[10px] text-[#57534E]">
+                              via {item.aiProviderLabel}
                             </span>
                           )}
                         </div>
-                        <p className="text-xs text-[#1C1917] leading-relaxed">{item.description}</p>
+
+                        <p className="text-xs text-[#1C1917] leading-relaxed font-medium">
+                          {item.description}
+                        </p>
+
+                        {item.aiRationale && (
+                          <p className="text-[11px] text-[#57534E] leading-relaxed">
+                            Justificativa IA: {item.aiRationale}
+                          </p>
+                        )}
                       </div>
 
-                      <div className="flex items-center gap-2 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => handleClassifyDiaryItem(item)}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-white hover:bg-[#FBF7EE] text-[#4C1D24] border border-[#854D0E] cursor-pointer whitespace-nowrap"
-                        >
-                          <ArrowRightCircle className="w-3.5 h-3.5" strokeWidth={1.75} />
-                          <span>Classificar em Meta</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => onDeleteQuickDiary(item.id)}
-                          className="p-1.5 rounded-lg text-[#57534E] hover:text-[#991B1B] hover:bg-red-50 cursor-pointer"
-                          title="Excluir anotação"
-                          aria-label="Excluir anotação"
-                        >
-                          <Trash2 className="w-4 h-4" strokeWidth={1.75} />
-                        </button>
-                      </div>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onDeleteQuickDiary(item.id);
+                        }}
+                        className="p-1.5 rounded-lg text-[#57534E] hover:text-[#991B1B] hover:bg-red-50 cursor-pointer shrink-0"
+                        title="Excluir demanda pendente"
+                        aria-label="Excluir demanda pendente"
+                      >
+                        <Trash2 className="w-4 h-4" strokeWidth={1.75} />
+                      </button>
                     </div>
                   );
                 })}
@@ -571,19 +683,6 @@ export const PlanningRegisterPage: React.FC<PlanningRegisterPageProps> = ({
                 O lançamento incrementa automaticamente o contador realizado na ação selecionada.
               </p>
             </div>
-
-            {convertingDiaryId && (
-              <div className="p-2.5 rounded-lg bg-[#FBF7EE] border border-[#854D0E]/40 text-xs text-[#1C1917] flex items-center justify-between gap-2">
-                <span>Classificando anotação do Diário Rápido.</span>
-                <button
-                  type="button"
-                  onClick={() => setConvertingDiaryId(null)}
-                  className="text-[11px] font-semibold text-[#4C1D24] underline cursor-pointer"
-                >
-                  Desvincular
-                </button>
-              </div>
-            )}
 
             <div className="space-y-1.5">
               <label className="text-xs font-semibold text-[#1C1917] block">Meta</label>
@@ -632,23 +731,9 @@ export const PlanningRegisterPage: React.FC<PlanningRegisterPageProps> = ({
               <div className="space-y-1.5">
                 <label className="text-xs font-semibold text-[#1C1917] flex items-center gap-1.5">
                   <Calendar size={14} className="text-[#854D0E] shrink-0" strokeWidth={1.75} />
-                  <span>Data (DD/MM/AAAA)</span>
+                  <span>Data (Opcional)</span>
                 </label>
-                <div className="relative">
-                  <Calendar
-                    size={14}
-                    className="text-[#854D0E] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
-                    strokeWidth={1.75}
-                  />
-                  <input
-                    type="text"
-                    required
-                    value={date}
-                    onChange={(e) => setDate(e.target.value)}
-                    placeholder="DD/MM/AAAA"
-                    className="w-full pl-8 pr-2.5 py-2.5 text-xs font-mono text-[#1C1917] bg-white border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E]"
-                  />
-                </div>
+                <SmartDateInput value={date} onChange={setDate} placeholder="DD/MM/AAAA" />
               </div>
 
               <div className="space-y-1.5">
@@ -747,16 +832,27 @@ export const PlanningRegisterPage: React.FC<PlanningRegisterPageProps> = ({
                   return (
                     <div
                       key={rec.id}
-                      className="p-4 flex items-start justify-between gap-3 hover:bg-[#F8F7F6]/60"
+                      onClick={() => {
+                        if (g && a) setSelectedActionModal({ goal: g, action: a });
+                      }}
+                      className="p-4 flex items-start justify-between gap-3 hover:bg-[#F8F7F6]/80 transition-colors cursor-pointer"
                     >
                       <div className="space-y-1 min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2 text-xs">
-                          <span className="px-2 py-0.5 rounded-md border border-[#854D0E]/40 bg-[#FBF7EE] text-[11px] font-semibold text-[#854D0E]">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              if (g) setSelectedGoalModal(g);
+                            }}
+                            title="Clique para abrir detalhes desta Meta"
+                            className="px-2 py-0.5 rounded-md border border-[#854D0E]/40 bg-[#FBF7EE] hover:bg-[#F3E9D2] hover:border-[#854D0E] text-[11px] font-semibold text-[#854D0E] transition-colors cursor-pointer"
+                          >
                             {g?.number || 'META'} · {a?.code || 'Ação'}
-                          </span>
+                          </button>
                           <span className="inline-flex items-center gap-1 font-mono tabular-nums text-[#57534E]">
                             <Calendar size={14} className="text-[#854D0E] shrink-0" strokeWidth={1.75} />
-                            <span>{rec.date}</span>
+                            <span>{rec.date || 'Sem data'}</span>
                           </span>
                           <span aria-hidden="true">·</span>
                           <span className="font-semibold text-[#1C1917]">
@@ -793,7 +889,10 @@ export const PlanningRegisterPage: React.FC<PlanningRegisterPageProps> = ({
 
                       <button
                         type="button"
-                        onClick={() => onDeleteActivityRecord(rec.id)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onDeleteActivityRecord(rec.id);
+                        }}
                         className="p-1.5 rounded-lg text-[#57534E] hover:text-[#991B1B] hover:bg-red-50 cursor-pointer shrink-0"
                         title="Excluir registro"
                         aria-label="Excluir registro"
@@ -809,159 +908,174 @@ export const PlanningRegisterPage: React.FC<PlanningRegisterPageProps> = ({
         </div>
       )}
 
-      {/* =====================================================================
-          3ª ABA: DEMANDAS EXTRAORDINÁRIAS
-          ===================================================================== */}
-      {activeTab === 'extraordinary' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          <form
-            onSubmit={handleSubmitExtraordinary}
-            className="lg:col-span-5 bg-white rounded-xl border border-[#E7E5E4] p-5 space-y-4"
+      {/* Batch Classify Selected Items Modal */}
+      {classifyModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#1C1917]/50"
+          onClick={() => setClassifyModalOpen(false)}
+        >
+          <div
+            className="bg-white rounded-xl border border-[#E7E5E4] w-full max-w-lg overflow-hidden"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="batch-classify-modal-title"
+            onClick={(e) => e.stopPropagation()}
           >
-            <div>
-              <h3 className="text-sm font-semibold text-[#1C1917]">Demandas Extraordinárias</h3>
-              <p className="text-xs text-[#57534E] mt-0.5">
-                Registro separado para atividades relevantes não previstas nas 10 metas originais de 2027.
-              </p>
+            <div className="px-6 py-4 border-b border-[#E7E5E4] bg-[#F8F7F6] flex items-center justify-between">
+              <div>
+                <h3 id="batch-classify-modal-title" className="text-sm font-semibold text-[#1C1917]">
+                  Classificar {selectedDiaryIds.length}{' '}
+                  {selectedDiaryIds.length === 1 ? 'Demanda em Meta' : 'Demandas em Meta'}
+                </h3>
+                <p className="text-[11px] text-[#57534E] mt-0.5">
+                  Vincule os itens selecionados ao Planejamento Estratégico 2027.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setClassifyModalOpen(false)}
+                className="p-1.5 rounded-lg text-[#57534E] hover:text-[#1C1917] cursor-pointer"
+                aria-label="Fechar modal"
+              >
+                <X className="w-4 h-4" strokeWidth={1.75} />
+              </button>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <form onSubmit={handleConfirmBatchClassify} className="p-6 space-y-4">
+              {selectedHaveAnyAiSuggestion && (
+                <label className="flex items-start gap-2.5 p-3 rounded-lg bg-[#FBF7EE] border border-[#854D0E]/40 text-xs text-[#1C1917] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={useAiSuggestionsWhenAvailable}
+                    onChange={(e) => setUseAiSuggestionsWhenAvailable(e.target.checked)}
+                    className="mt-0.5 w-4 h-4 accent-[#4C1D24]"
+                  />
+                  <span>
+                    Aplicar automaticamente a Meta e Ação pré-sugeridas pela IA nos itens que já possuem sugestão (usando a seleção abaixo para os demais).
+                  </span>
+                </label>
+              )}
+
               <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-[#1C1917] block">Solicitante</label>
-                <input
-                  type="text"
-                  required
-                  value={extraRequester}
-                  onChange={(e) => setExtraRequester(e.target.value)}
-                  placeholder="Nome / Diretoria"
-                  className="w-full p-2.5 text-xs text-[#1C1917] bg-white border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E]"
-                />
+                <label className="text-xs font-semibold text-[#1C1917] block">
+                  Meta 2027 {selectedHaveAnyAiSuggestion && useAiSuggestionsWhenAvailable ? '(Padrão)' : ''}
+                </label>
+                <select
+                  value={batchGoalId}
+                  onChange={(e) => {
+                    const nextGId = e.target.value;
+                    setBatchGoalId(nextGId);
+                    const gObj = goals.find((g) => g.id === nextGId);
+                    setBatchActionId(gObj?.actions[0]?.id || '');
+                  }}
+                  className="w-full p-2.5 text-xs text-[#1C1917] bg-white border border-[#E7E5E4] rounded-lg"
+                >
+                  {goals.map((g) => (
+                    <option key={g.id} value={g.id}>
+                      {g.number} — {g.title}
+                    </option>
+                  ))}
+                </select>
               </div>
 
               <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-[#1C1917] block">Origem</label>
-                <input
-                  type="text"
-                  required
-                  value={extraOrigin}
-                  onChange={(e) => setExtraOrigin(e.target.value)}
-                  placeholder="Ex: Gabinete, Ascom, Imprensa"
-                  className="w-full p-2.5 text-xs text-[#1C1917] bg-white border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E]"
-                />
+                <label className="text-xs font-semibold text-[#1C1917] block">
+                  Ação Específica
+                </label>
+                <select
+                  value={batchActionId}
+                  onChange={(e) => setBatchActionId(e.target.value)}
+                  className="w-full p-2.5 text-xs text-[#1C1917] bg-white border border-[#E7E5E4] rounded-lg"
+                >
+                  {batchAvailableActions.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.code}: {a.title}
+                    </option>
+                  ))}
+                </select>
               </div>
-            </div>
 
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-[#1C1917] flex items-center gap-1.5">
-                <Calendar size={14} className="text-[#854D0E] shrink-0" strokeWidth={1.75} />
-                <span>Data (DD/MM/AAAA)</span>
-              </label>
-              <div className="relative">
-                <Calendar
-                  size={14}
-                  className="text-[#854D0E] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
-                  strokeWidth={1.75}
-                />
-                <input
-                  type="text"
-                  required
-                  value={extraDate}
-                  onChange={(e) => setExtraDate(e.target.value)}
-                  placeholder="DD/MM/AAAA"
-                  className="w-full pl-8 pr-2.5 py-2.5 text-xs font-mono text-[#1C1917] bg-white border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E]"
-                />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-[#1C1917] block">
+                    Data (Opcional — usa data do item ou hoje)
+                  </label>
+                  <SmartDateInput
+                    value={batchDate}
+                    onChange={setBatchDate}
+                    placeholder="DD/MM/AAAA (opcional)"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label className="text-xs font-semibold text-[#1C1917] block">
+                    Unidade / Local
+                  </label>
+                  <input
+                    type="text"
+                    value={batchUnit}
+                    onChange={(e) => setBatchUnit(e.target.value)}
+                    className="w-full p-2.5 text-xs text-[#1C1917] bg-white border border-[#E7E5E4] rounded-lg"
+                  />
+                </div>
               </div>
-            </div>
 
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-[#1C1917] block">
-                Descrição da Demanda
-              </label>
-              <textarea
-                rows={4}
-                required
-                value={extraDescription}
-                onChange={(e) => setExtraDescription(e.target.value)}
-                placeholder="Descreva a solicitação, contexto e produto entregue..."
-                className="w-full p-2.5 text-xs text-[#1C1917] bg-white border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E]"
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-[#1C1917] block">
-                Link de Evidência (Opcional)
-              </label>
-              <input
-                type="text"
-                value={extraEvidenceLink}
-                onChange={(e) => setExtraEvidenceLink(e.target.value)}
-                placeholder="https://... ou SEI"
-                className="w-full p-2.5 text-xs text-[#1C1917] bg-white border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E]"
-              />
-            </div>
-
-            <button
-              type="submit"
-              className="w-full py-2.5 px-4 rounded-lg text-xs font-semibold bg-[#4C1D24] hover:bg-[#632630] text-white transition-colors cursor-pointer"
-            >
-              Registrar Demanda Extraordinária
-            </button>
-          </form>
-
-          <div className="lg:col-span-7 bg-white rounded-xl border border-[#E7E5E4] overflow-hidden">
-            <div className="px-5 py-4 border-b border-[#E7E5E4] flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-[#1C1917]">
-                Demandas Extraordinárias Registradas ({registros.extraordinaryDemands.length})
-              </h3>
-            </div>
-
-            {registros.extraordinaryDemands.length === 0 ? (
-              <div className="p-10 text-center text-xs text-[#57534E]">
-                Nenhuma demanda extraordinária registrada ainda.
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-[#1C1917] block">
+                  Status de Validação
+                </label>
+                <select
+                  value={batchValidationStatus}
+                  onChange={(e) => setBatchValidationStatus(e.target.value as ValidationStatus)}
+                  className="w-full p-2.5 text-xs text-[#1C1917] bg-white border border-[#E7E5E4] rounded-lg"
+                >
+                  {VALIDATION_STATUS_OPTIONS.map((opt) => (
+                    <option key={opt} value={opt}>
+                      {opt}
+                    </option>
+                  ))}
+                </select>
               </div>
-            ) : (
-              <div className="divide-y divide-[#E7E5E4]">
-                {registros.extraordinaryDemands.map((d) => (
-                  <div
-                    key={d.id}
-                    className="p-4 flex items-start justify-between gap-3 hover:bg-[#F8F7F6]/60"
-                  >
-                    <div className="space-y-1 min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2 text-xs">
-                        <span className="inline-flex items-center gap-1 font-mono tabular-nums font-semibold text-[#854D0E]">
-                          <Calendar size={14} className="text-[#854D0E] shrink-0" strokeWidth={1.75} />
-                          <span>{d.date}</span>
-                        </span>
-                        <span aria-hidden="true">·</span>
-                        <span className="font-semibold text-[#1C1917]">{d.requester}</span>
-                        <span aria-hidden="true">·</span>
-                        <span className="text-[#57534E]">{d.origin}</span>
-                      </div>
-                      <p className="text-xs text-[#1C1917] leading-relaxed">{d.description}</p>
-                      {d.evidenceLink && (
-                        <div className="text-[11px] text-[#4C1D24] flex items-center gap-1 break-all">
-                          <ExternalLink className="w-3 h-3 shrink-0" strokeWidth={1.75} />
-                          <span>{d.evidenceLink}</span>
-                        </div>
-                      )}
-                    </div>
 
-                    <button
-                      type="button"
-                      onClick={() => onDeleteExtraordinaryDemand(d.id)}
-                      className="p-1.5 rounded-lg text-[#57534E] hover:text-[#991B1B] hover:bg-red-50 cursor-pointer shrink-0"
-                      title="Excluir demanda"
-                      aria-label="Excluir demanda"
-                    >
-                      <Trash2 className="w-4 h-4" strokeWidth={1.75} />
-                    </button>
-                  </div>
-                ))}
+              <div className="pt-2 border-t border-[#E7E5E4] flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setClassifyModalOpen(false)}
+                  className="px-4 py-2 rounded-lg text-xs font-medium bg-[#F8F7F6] border border-[#E7E5E4] text-[#57534E] cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold bg-[#4C1D24] hover:bg-[#632630] text-white cursor-pointer"
+                >
+                  <Check className="w-3.5 h-3.5" strokeWidth={1.75} />
+                  <span>Confirmar Classificação</span>
+                </button>
               </div>
-            )}
+            </form>
           </div>
         </div>
       )}
+
+      {/* Detail Modals */}
+      <GoalDetailModal
+        goal={selectedGoalModal}
+        onClose={() => setSelectedGoalModal(null)}
+        onSelectAction={(goal, action) => {
+          setSelectedGoalModal(null);
+          setSelectedActionModal({ goal, action });
+        }}
+      />
+
+      <ActionExecutionsModal
+        goal={selectedActionModal?.goal || null}
+        action={selectedActionModal?.action || null}
+        activities={registros.activities}
+        onClose={() => setSelectedActionModal(null)}
+        onUpdateActivityRecord={onUpdateActivityRecord}
+        onDeleteActivityRecord={onDeleteActivityRecord}
+        onGenerateReportForDelivery={onGenerateReportForDelivery}
+      />
     </div>
   );
 };

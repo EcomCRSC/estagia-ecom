@@ -9,6 +9,8 @@ import {
   Send,
   ScrollText,
   Calendar,
+  X,
+  Eye,
 } from 'lucide-react';
 import { DraftHistoryItem, FormatType } from '../types';
 import { FORMAT_METADATA } from '../constants/defaultKnowledgeBase';
@@ -31,6 +33,7 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
   const [filterFormat, setFilterFormat] = useState<'all' | FormatType>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [exportingId, setExportingId] = useState<string | null>(null);
+  const [previewDraft, setPreviewDraft] = useState<DraftHistoryItem | null>(null);
 
   const filteredItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -99,7 +102,7 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
             <span>Histórico de Rascunhos</span>
           </h2>
           <p className="text-xs text-[#57534E] mt-1">
-            Últimos 20 textos gerados ou salvos localmente no navegador.
+            Últimos 20 textos gerados ou salvos localmente. Clique em qualquer card para pré-visualizar na íntegra.
           </p>
         </div>
 
@@ -177,7 +180,16 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
             return (
               <div
                 key={draft.id}
-                className="p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 hover:bg-[#F8F7F6]/60 transition-colors"
+                onClick={() => setPreviewDraft(draft)}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    setPreviewDraft(draft);
+                  }
+                }}
+                className="p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 hover:bg-[#F8F7F6]/80 transition-colors cursor-pointer"
               >
                 <div className="space-y-1.5 min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2 text-xs text-[#57534E]">
@@ -204,8 +216,9 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
                     )}
                   </div>
 
-                  <h3 className="text-sm font-semibold text-[#1C1917] truncate">
-                    {draft.title}
+                  <h3 className="text-sm font-semibold text-[#1C1917] truncate flex items-center gap-2">
+                    <span className="truncate">{draft.title}</span>
+                    <Eye className="w-3.5 h-3.5 text-[#854D0E] shrink-0 opacity-75" strokeWidth={1.75} />
                   </h3>
 
                   {snippet && (
@@ -215,14 +228,17 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
                   )}
                 </div>
 
-                <div className="flex items-center gap-2 shrink-0">
+                <div
+                  className="flex items-center gap-2 shrink-0"
+                  onClick={(e) => e.stopPropagation()}
+                >
                   <button
                     type="button"
                     onClick={() => onReopenDraft(draft)}
                     className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-[#4C1D24] hover:bg-[#632630] text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                   >
                     <FolderOpen className="w-3.5 h-3.5" strokeWidth={1.75} />
-                    <span>Reabrir no Editor</span>
+                    <span>Restaurar no Editor</span>
                   </button>
 
                   <button
@@ -248,6 +264,99 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
               </div>
             );
           })}
+        </div>
+      )}
+
+      {/* Full Draft Preview Modal */}
+      {previewDraft && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#1C1917]/50"
+          onClick={() => setPreviewDraft(null)}
+        >
+          <div
+            className="bg-white rounded-xl border border-[#E7E5E4] w-full max-w-3xl max-h-[88vh] flex flex-col overflow-hidden"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="draft-preview-modal-title"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-6 py-4 border-b border-[#E7E5E4] bg-[#F8F7F6] flex items-start justify-between gap-3">
+              <div className="space-y-1 min-w-0">
+                <div className="flex flex-wrap items-center gap-2 text-xs text-[#57534E]">
+                  <span className="font-semibold text-[#4C1D24]">
+                    {FORMAT_METADATA[previewDraft.formatType].shortLabel}
+                  </span>
+                  <span aria-hidden="true">·</span>
+                  <span className="inline-flex items-center gap-1 font-mono tabular-nums">
+                    <Calendar size={14} className="text-[#854D0E]" strokeWidth={1.75} />
+                    <span>{formatDateTime(previewDraft.updatedAt)}</span>
+                  </span>
+                  {previewDraft.providerUsed && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span>{PROVIDER_LABELS[previewDraft.providerUsed]}</span>
+                    </>
+                  )}
+                </div>
+                <h2
+                  id="draft-preview-modal-title"
+                  className="text-base font-semibold text-[#1C1917]"
+                >
+                  {previewDraft.title}
+                </h2>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setPreviewDraft(null)}
+                className="p-1.5 rounded-lg text-[#57534E] hover:text-[#1C1917] hover:bg-white cursor-pointer shrink-0"
+                aria-label="Fechar pré-visualização"
+              >
+                <X className="w-4 h-4" strokeWidth={1.75} />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-6">
+              <div className="p-5 rounded-xl border border-[#E7E5E4] bg-[#F8F7F6]/40 text-sm text-[#1C1917] leading-relaxed whitespace-pre-wrap font-sans">
+                {previewDraft.content}
+              </div>
+            </div>
+
+            <div className="px-6 py-3.5 border-t border-[#E7E5E4] bg-[#F8F7F6] flex flex-wrap items-center justify-between gap-3">
+              <button
+                type="button"
+                onClick={() => setPreviewDraft(null)}
+                className="px-4 py-2 rounded-lg text-xs font-medium bg-white border border-[#E7E5E4] text-[#57534E] hover:text-[#1C1917] cursor-pointer"
+              >
+                Fechar
+              </button>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleDownloadDocx(previewDraft)}
+                  disabled={exportingId === previewDraft.id}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold bg-white hover:bg-[#FBF7EE] text-[#4C1D24] border border-[#854D0E] transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  <FileDown className="w-3.5 h-3.5" strokeWidth={1.75} />
+                  <span>{exportingId === previewDraft.id ? 'Baixando...' : 'Baixar .docx'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = previewDraft;
+                    setPreviewDraft(null);
+                    onReopenDraft(target);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold bg-[#4C1D24] hover:bg-[#632630] text-white transition-colors cursor-pointer"
+                >
+                  <FolderOpen className="w-3.5 h-3.5" strokeWidth={1.75} />
+                  <span>Restaurar no Editor</span>
+                </button>
+              </div>
+            </div>
+          </div>
         </div>
       )}
     </div>

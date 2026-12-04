@@ -17,6 +17,7 @@ import {
 } from '../constants/defaultPlanning2027';
 import { saveAs } from 'file-saver';
 import { DEFAULT_GAS_URL } from './sheetsSyncService';
+import { normalizeActionStatus, normalizeValidationStatus } from '../utils/statusBadge';
 
 const KB_STORAGE_KEY = 'crsc_policia_penal_knowledge_base_v2';
 const HISTORY_STORAGE_KEY = 'estagia_ecom_draft_history_v1';
@@ -193,13 +194,40 @@ export function removeDraftFromHistory(id: string): DraftHistoryItem[] {
 // PLANEJAMENTO 2027 (METAS_2027 & REGISTROS_2027)
 // ============================================================================
 
+export function normalizeGoals2027(goals: Goal2027[]): Goal2027[] {
+  return goals.map((g) => ({
+    ...g,
+    actions: Array.isArray(g.actions)
+      ? g.actions.map((a) => ({
+          ...a,
+          status: normalizeActionStatus(a.status),
+        }))
+      : [],
+  }));
+}
+
+export function normalizeRegistros2027(raw: any): PlanningRegistros2027 {
+  return {
+    activities: Array.isArray(raw?.activities)
+      ? raw.activities.map((act: any) => ({
+          ...act,
+          validationStatus: normalizeValidationStatus(act?.validationStatus),
+        }))
+      : [],
+    quickDiary: Array.isArray(raw?.quickDiary) ? raw.quickDiary : [],
+    extraordinaryDemands: Array.isArray(raw?.extraordinaryDemands)
+      ? raw.extraordinaryDemands
+      : [],
+  };
+}
+
 export function loadGoals2027(): Goal2027[] {
   try {
     const raw = localStorage.getItem(GOALS_STORAGE_KEY);
     if (!raw) return DEFAULT_GOALS_2027;
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed) || parsed.length === 0) return DEFAULT_GOALS_2027;
-    return parsed as Goal2027[];
+    return normalizeGoals2027(parsed as Goal2027[]);
   } catch (err) {
     console.error('Falha ao carregar Metas 2027:', err);
     return DEFAULT_GOALS_2027;
@@ -219,13 +247,7 @@ export function loadRegistros2027(): PlanningRegistros2027 {
     const raw = localStorage.getItem(REGISTROS_STORAGE_KEY);
     if (!raw) return DEFAULT_PLANNING_REGISTROS_2027;
     const parsed = JSON.parse(raw);
-    return {
-      activities: Array.isArray(parsed?.activities) ? parsed.activities : [],
-      quickDiary: Array.isArray(parsed?.quickDiary) ? parsed.quickDiary : [],
-      extraordinaryDemands: Array.isArray(parsed?.extraordinaryDemands)
-        ? parsed.extraordinaryDemands
-        : [],
-    };
+    return normalizeRegistros2027(parsed);
   } catch (err) {
     console.error('Falha ao carregar Registros 2027:', err);
     return DEFAULT_PLANNING_REGISTROS_2027;
@@ -339,22 +361,12 @@ export function importFullBackupJson(file: File): Promise<{
           : undefined;
 
         const importedGoals = Array.isArray(parsed.goals2027)
-          ? (parsed.goals2027 as Goal2027[])
+          ? normalizeGoals2027(parsed.goals2027 as Goal2027[])
           : undefined;
 
         const importedRegistros =
           parsed.registros2027 && typeof parsed.registros2027 === 'object'
-            ? {
-                activities: Array.isArray(parsed.registros2027.activities)
-                  ? parsed.registros2027.activities
-                  : [],
-                quickDiary: Array.isArray(parsed.registros2027.quickDiary)
-                  ? parsed.registros2027.quickDiary
-                  : [],
-                extraordinaryDemands: Array.isArray(parsed.registros2027.extraordinaryDemands)
-                  ? parsed.registros2027.extraordinaryDemands
-                  : [],
-              }
+            ? normalizeRegistros2027(parsed.registros2027)
             : undefined;
 
         resolve({

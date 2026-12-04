@@ -23,10 +23,12 @@ import {
   AIProvider,
   CloudSyncStatus,
   Goal2027,
+  GoalAction2027,
   PlanningRegistros2027,
   ActivityRecord2027,
   QuickDiaryItem2027,
   ExtraordinaryDemand2027,
+  ValidationStatus,
 } from './types';
 import {
   loadKnowledgeBase,
@@ -37,9 +39,13 @@ import {
   removeDraftFromHistory,
   loadGoals2027,
   saveGoals2027,
+  normalizeGoals2027,
   loadRegistros2027,
   saveRegistros2027,
+  normalizeRegistros2027,
+  getTodayBrDate,
 } from './services/storageService';
+import { extractMonthFromRecord } from './utils/dateUtils';
 import { checkServerStatus, ServerStatus } from './services/geminiService';
 import {
   pullAllFromSheets,
@@ -83,9 +89,16 @@ export default function App() {
   const [activePage, setActivePage] = useState<NavPage>('production');
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState<boolean>(false);
   const [focusedGoalId, setFocusedGoalId] = useState<string | null>(null);
+  const [focusExtraordinarySection, setFocusExtraordinarySection] = useState<boolean>(false);
   const [requestedRegisterTab, setRequestedRegisterTab] = useState<RegisterTab | undefined>(
     undefined
   );
+  const [prefillReportRequest, setPrefillReportRequest] = useState<{
+    goalId: string;
+    actionId: string;
+    prefillTopics: string;
+    timestamp: number;
+  } | null>(null);
 
   const [knowledgeBase, setKnowledgeBase] = useState<KnowledgeBase>(loadKnowledgeBase);
   const [draftHistory, setDraftHistory] = useState<DraftHistoryItem[]>(loadDraftHistory);
@@ -238,6 +251,7 @@ export default function App() {
 
   // Activity & Goal linkage handlers
   const handleAddActivityRecord = (record: ActivityRecord2027) => {
+    const nowIso = new Date().toISOString();
     const nextRegistros: PlanningRegistros2027 = {
       ...registros2027,
       activities: [record, ...registros2027.activities],
@@ -250,25 +264,87 @@ export default function App() {
           if (a.id !== record.actionId) return a;
           const nextRealizado = Math.max(0, (a.realizadoAtual || 0) + record.quantity);
           let nextStatus = a.status;
-          if (record.validationStatus === 'Aguardando Aprovação Imprensa SAP/Ascom PPESP') {
-            if (nextStatus !== 'Concluída') nextStatus = 'Aguardando Aprovação SAP/PPESP';
+          if (record.validationStatus === 'Aguardando') {
+            if (nextStatus !== 'Concluída') nextStatus = 'Aguardando';
           } else if (
             record.validationStatus === 'Publicado/Concluído' &&
             a.metaNumerica > 0 &&
             nextRealizado >= a.metaNumerica
           ) {
             nextStatus = 'Concluída';
-          } else if (nextStatus === 'Não iniciada' || nextStatus === 'Aguardando Aprovação SAP/PPESP') {
+          } else if (nextStatus === 'Não iniciada' || nextStatus === 'Aguardando') {
             nextStatus = 'Em andamento';
           }
           return {
             ...a,
             realizadoAtual: nextRealizado,
             status: nextStatus,
+            lastActivityRegisteredAt: nowIso,
           };
         }),
       };
     });
+
+    setRegistros2027(nextRegistros);
+    saveRegistros2027(nextRegistros);
+    setGoals2027(nextGoals);
+    saveGoals2027(nextGoals);
+    latestDataRef.current = {
+      ...latestDataRef.current,
+      registros2027: nextRegistros,
+      goals2027: nextGoals,
+    };
+    scheduleAutoSync();
+  };
+
+  const handleUpdateActivityRecord = (updated: ActivityRecord2027) => {
+    const nowIso = new Date().toISOString();
+    const oldRecord = registros2027.activities.find((a) => a.id === updated.id);
+    const nextRegistros: PlanningRegistros2027 = {
+      ...registros2027,
+      activities: registros2027.activities.map((a) => (a.id === updated.id ? updated : a)),
+    };
+
+    const nextGoals = goals2027.map((g) => ({
+      ...g,
+      actions: g.actions.map((a) => {
+        let delta = 0;
+        let touched = false;
+
+        if (oldRecord && oldRecord.goalId === g.id && oldRecord.actionId === a.id) {
+          delta -= oldRecord.quantity || 0;
+          touched = true;
+        }
+        if (updated.goalId === g.id && updated.actionId === a.id) {
+          delta += updated.quantity || 0;
+          touched = true;
+        }
+        if (!touched) return a;
+
+        const nextRealizado = Math.max(0, (a.realizadoAtual || 0) + delta);
+        let nextStatus = a.status;
+        if (updated.goalId === g.id && updated.actionId === a.id) {
+          if (updated.validationStatus === 'Aguardando' && nextStatus !== 'Concluída') {
+            nextStatus = 'Aguardando';
+          } else if (
+            updated.validationStatus === 'Publicado/Concluído' &&
+            a.metaNumerica > 0 &&
+            nextRealizado >= a.metaNumerica
+          ) {
+            nextStatus = 'Concluída';
+          }
+        }
+        return {
+          ...a,
+          realizadoAtual: nextRealizado,
+          status: nextStatus,
+          lastActivityRegisteredAt:
+            updated.goalId === g.id && updated.actionId === a.id
+              ? nowIso
+              : a.lastActivityRegisteredAt,
+        };
+      }),
+    }));
 
     setRegistros2027(nextRegistros);
     saveRegistros2027(nextRegistros);
@@ -318,10 +394,30 @@ export default function App() {
     scheduleAutoSync();
   };
 
-  const handleAddQuickDiary = (item: QuickDiaryItem2027) => {
+  const handleAddGoalAction = (goalId: string, action: GoalAction2027) => {
+    const nextGoals = goals2027.map((g) => {
+      if (g.id !== goalId) return g;
+      return {
+        ...g,
+        actions: [...g.actions, action],
+      };
+    });
+    handleUpdateGoals2027(nextGoals);
+  };
+
+  const handleAddQuickDiaryBatch = (items: QuickDiaryItem2027[]) => {
+    if (items.length === 0) return;
     const nextRegistros: PlanningRegistros2027 = {
       ...registros2027,
-      quickDiary: [item, ...registros2027.quickDiary],
+      quickDiary: [...items, ...registros2027.quickDiary],
+    };
+    handleUpdateRegistros2027(nextRegistros);
+  };
+
+  const handleUpdateQuickDiaryItems = (updatedItems: QuickDiaryItem2027[]) => {
+    const nextRegistros: PlanningRegistros2027 = {
+      ...registros2027,
+      quickDiary: updatedItems,
     };
     handleUpdateRegistros2027(nextRegistros);
   };
@@ -334,10 +430,151 @@ export default function App() {
     handleUpdateRegistros2027(nextRegistros);
   };
 
+  const handleBatchClassifyDiaryItems = (params: {
+    diaryIds: string[];
+    goalId: string;
+    actionId: string;
+    unitOrLocation: string;
+    dateOverride?: string;
+    validationStatus: ValidationStatus;
+    useItemSuggestions: boolean;
+  }) => {
+    const idSet = new Set(params.diaryIds);
+    const selectedItems = registros2027.quickDiary.filter((d) => idSet.has(d.id));
+    if (selectedItems.length === 0) return;
+
+    const nowIso = new Date().toISOString();
+    const incrementsByAction = new Map<string, { qty: number; status: ValidationStatus }>();
+    const createdRecords: ActivityRecord2027[] = [];
+
+    for (const item of selectedItems) {
+      let targetGoalId = params.goalId;
+      let targetActionId = params.actionId;
+
+      if (params.useItemSuggestions && item.classifiedGoalId && item.classifiedActionId) {
+        const sugGoal = goals2027.find((g) => g.id === item.classifiedGoalId);
+        const sugAct = sugGoal?.actions.find((a) => a.id === item.classifiedActionId);
+        if (sugGoal && sugAct) {
+          targetGoalId = sugGoal.id;
+          targetActionId = sugAct.id;
+        }
+      }
+
+      const finalDate = params.dateOverride?.trim() || item.date?.trim() || getTodayBrDate();
+      const record: ActivityRecord2027 = {
+        id: `act_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+        goalId: targetGoalId,
+        actionId: targetActionId,
+        title:
+          item.description.length > 90
+            ? `${item.description.slice(0, 87)}...`
+            : item.description,
+        unitOrLocation: params.unitOrLocation || 'CRSC / Ecom',
+        date: finalDate,
+        month: extractMonthFromRecord(finalDate, undefined, item.createdAt),
+        quantity: 1,
+        validationStatus: params.validationStatus,
+        evidenceLink: '',
+        observations: item.description,
+        createdAt: nowIso,
+      };
+      createdRecords.push(record);
+
+      const key = `${targetGoalId}::${targetActionId}`;
+      const current = incrementsByAction.get(key);
+      incrementsByAction.set(key, {
+        qty: (current?.qty || 0) + 1,
+        status: params.validationStatus,
+      });
+    }
+
+    const nextRegistros: PlanningRegistros2027 = {
+      ...registros2027,
+      activities: [...createdRecords, ...registros2027.activities],
+      quickDiary: registros2027.quickDiary.filter((d) => !idSet.has(d.id)),
+    };
+
+    const nextGoals = goals2027.map((g) => ({
+      ...g,
+      actions: g.actions.map((a) => {
+        const inc = incrementsByAction.get(`${g.id}::${a.id}`);
+        if (!inc) return a;
+        const nextRealizado = Math.max(0, (a.realizadoAtual || 0) + inc.qty);
+        let nextStatus = a.status;
+        if (inc.status === 'Aguardando') {
+          if (nextStatus !== 'Concluída') nextStatus = 'Aguardando';
+        } else if (
+          inc.status === 'Publicado/Concluído' &&
+          a.metaNumerica > 0 &&
+          nextRealizado >= a.metaNumerica
+        ) {
+          nextStatus = 'Concluída';
+        } else if (nextStatus === 'Não iniciada' || nextStatus === 'Aguardando') {
+          nextStatus = 'Em andamento';
+        }
+        return {
+          ...a,
+          realizadoAtual: nextRealizado,
+          status: nextStatus,
+          lastActivityRegisteredAt: nowIso,
+        };
+      }),
+    }));
+
+    setRegistros2027(nextRegistros);
+    saveRegistros2027(nextRegistros);
+    setGoals2027(nextGoals);
+    saveGoals2027(nextGoals);
+    latestDataRef.current = {
+      ...latestDataRef.current,
+      registros2027: nextRegistros,
+      goals2027: nextGoals,
+    };
+    scheduleAutoSync();
+  };
+
+  const handleBatchMoveDiaryToExtraordinary = (diaryIds: string[]) => {
+    const idSet = new Set(diaryIds);
+    const selectedItems = registros2027.quickDiary.filter((d) => idSet.has(d.id));
+    if (selectedItems.length === 0) return;
+
+    const nowIso = new Date().toISOString();
+    const newDemands: ExtraordinaryDemand2027[] = selectedItems.map((item) => {
+      const finalDate = item.date?.trim() || getTodayBrDate();
+      return {
+        id: `ext_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+        requester: 'Demanda não prevista (Diário Rápido)',
+        origin: 'Outro',
+        date: finalDate,
+        month: extractMonthFromRecord(finalDate, undefined, item.createdAt),
+        description: item.description,
+        evidenceLink: '',
+        createdAt: nowIso,
+      };
+    });
+
+    const nextRegistros: PlanningRegistros2027 = {
+      ...registros2027,
+      quickDiary: registros2027.quickDiary.filter((d) => !idSet.has(d.id)),
+      extraordinaryDemands: [...newDemands, ...registros2027.extraordinaryDemands],
+    };
+    handleUpdateRegistros2027(nextRegistros);
+  };
+
   const handleAddExtraordinaryDemand = (demand: ExtraordinaryDemand2027) => {
     const nextRegistros: PlanningRegistros2027 = {
       ...registros2027,
       extraordinaryDemands: [demand, ...registros2027.extraordinaryDemands],
+    };
+    handleUpdateRegistros2027(nextRegistros);
+  };
+
+  const handleUpdateExtraordinaryDemand = (updated: ExtraordinaryDemand2027) => {
+    const nextRegistros: PlanningRegistros2027 = {
+      ...registros2027,
+      extraordinaryDemands: registros2027.extraordinaryDemands.map((d) =>
+        d.id === updated.id ? updated : d
+      ),
     };
     handleUpdateRegistros2027(nextRegistros);
   };
@@ -348,6 +585,18 @@ export default function App() {
       extraordinaryDemands: registros2027.extraordinaryDemands.filter((d) => d.id !== id),
     };
     handleUpdateRegistros2027(nextRegistros);
+  };
+
+  const handleGenerateReportForDelivery = (params: {
+    goalId: string;
+    actionId: string;
+    prefillTopics: string;
+  }) => {
+    setPrefillReportRequest({
+      ...params,
+      timestamp: Date.now(),
+    });
+    setActivePage('planning_reports');
   };
 
   // Manual / Force Google Sheets Sync Actions
@@ -388,21 +637,12 @@ export default function App() {
         saveKnowledgeBase(updated);
       }
       if (pulled.goals2027 && pulled.goals2027.length > 0) {
-        setGoals2027(pulled.goals2027);
-        saveGoals2027(pulled.goals2027);
+        const normalizedGoals = normalizeGoals2027(pulled.goals2027);
+        setGoals2027(normalizedGoals);
+        saveGoals2027(normalizedGoals);
       }
       if (pulled.registros2027) {
-        const nextReg: PlanningRegistros2027 = {
-          activities: Array.isArray(pulled.registros2027.activities)
-            ? pulled.registros2027.activities
-            : [],
-          quickDiary: Array.isArray(pulled.registros2027.quickDiary)
-            ? pulled.registros2027.quickDiary
-            : [],
-          extraordinaryDemands: Array.isArray(pulled.registros2027.extraordinaryDemands)
-            ? pulled.registros2027.extraordinaryDemands
-            : [],
-        };
+        const nextReg = normalizeRegistros2027(pulled.registros2027);
         setRegistros2027(nextReg);
         saveRegistros2027(nextReg);
       }
@@ -498,6 +738,7 @@ export default function App() {
           }
           if (page !== 'planning_goals') {
             setFocusedGoalId(null);
+            setFocusExtraordinarySection(false);
           }
           setActivePage(page);
         }}
@@ -608,19 +849,28 @@ export default function App() {
               }
               onOpenGoalInList={(goalId) => {
                 setFocusedGoalId(goalId || null);
+                setFocusExtraordinarySection(false);
                 setActivePage('planning_goals');
               }}
               onOpenExtraordinaryTab={() => {
-                setRequestedRegisterTab('extraordinary');
-                setActivePage('planning_register');
+                setFocusedGoalId(null);
+                setFocusExtraordinarySection(true);
+                setActivePage('planning_goals');
               }}
+              onUpdateActivityRecord={handleUpdateActivityRecord}
+              onDeleteActivityRecord={handleDeleteActivityRecord}
+              onUpdateExtraordinaryDemand={handleUpdateExtraordinaryDemand}
+              onDeleteExtraordinaryDemand={handleDeleteExtraordinaryDemand}
+              onGenerateReportForDelivery={handleGenerateReportForDelivery}
             />
           )}
 
           {activePage === 'planning_goals' && (
             <PlanningGoalsPage
               goals={goals2027}
+              registros={registros2027}
               onUpdateGoals={handleUpdateGoals2027}
+              onAddGoalAction={handleAddGoalAction}
               onQuickRegisterDelivery={(goalId, actionId, title) =>
                 setDeliveryModalState({
                   isOpen: true,
@@ -630,10 +880,17 @@ export default function App() {
                   initialContentType: 'outro',
                 })
               }
+              onUpdateActivityRecord={handleUpdateActivityRecord}
+              onDeleteActivityRecord={handleDeleteActivityRecord}
+              onAddExtraordinaryDemand={handleAddExtraordinaryDemand}
+              onUpdateExtraordinaryDemand={handleUpdateExtraordinaryDemand}
+              onDeleteExtraordinaryDemand={handleDeleteExtraordinaryDemand}
+              onGenerateReportForDelivery={handleGenerateReportForDelivery}
               hasAppsScriptUrl={hasAppsScriptConfigured}
               isSyncingSheets={isSyncingSheets}
               onSyncGoalsToSheets={handleSyncGoalsToSheets}
               focusedGoalId={focusedGoalId}
+              focusExtraordinarySection={focusExtraordinarySection}
             />
           )}
 
@@ -645,11 +902,19 @@ export default function App() {
               serverHasEnvKey={serverStatus.hasEnvKey}
               requestedTab={requestedRegisterTab}
               onAddActivityRecord={handleAddActivityRecord}
+              onUpdateActivityRecord={handleUpdateActivityRecord}
               onDeleteActivityRecord={handleDeleteActivityRecord}
-              onAddQuickDiary={handleAddQuickDiary}
+              onAddQuickDiaryBatch={handleAddQuickDiaryBatch}
+              onUpdateQuickDiaryItems={handleUpdateQuickDiaryItems}
               onDeleteQuickDiary={handleDeleteQuickDiary}
-              onAddExtraordinaryDemand={handleAddExtraordinaryDemand}
-              onDeleteExtraordinaryDemand={handleDeleteExtraordinaryDemand}
+              onBatchClassifyDiaryItems={handleBatchClassifyDiaryItems}
+              onBatchMoveDiaryToExtraordinary={handleBatchMoveDiaryToExtraordinary}
+              onGoToExtraordinaryInGoals={() => {
+                setFocusedGoalId(null);
+                setFocusExtraordinarySection(true);
+                setActivePage('planning_goals');
+              }}
+              onGenerateReportForDelivery={handleGenerateReportForDelivery}
             />
           )}
 
@@ -659,6 +924,11 @@ export default function App() {
               registros={registros2027}
               knowledgeBase={knowledgeBase}
               serverHasEnvKey={serverStatus.hasEnvKey}
+              prefillReportRequest={prefillReportRequest}
+              onUpdateActivityRecord={handleUpdateActivityRecord}
+              onDeleteActivityRecord={handleDeleteActivityRecord}
+              onUpdateExtraordinaryDemand={handleUpdateExtraordinaryDemand}
+              onDeleteExtraordinaryDemand={handleDeleteExtraordinaryDemand}
             />
           )}
 

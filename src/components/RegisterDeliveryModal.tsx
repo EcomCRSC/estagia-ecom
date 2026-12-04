@@ -7,7 +7,9 @@ import {
   FormatType,
 } from '../types';
 import { VALIDATION_STATUS_OPTIONS } from '../constants/defaultPlanning2027';
-import { getTodayBrDate, parseBrDateMonth } from '../services/storageService';
+import { getTodayBrDate } from '../services/storageService';
+import { extractMonthFromRecord } from '../utils/dateUtils';
+import { SmartDateInput } from './SmartDateInput';
 
 interface RegisterDeliveryModalProps {
   isOpen: boolean;
@@ -86,7 +88,7 @@ export const RegisterDeliveryModal: React.FC<RegisterDeliveryModalProps> = ({
       contentType: initialContentType,
       unitOrLocation: unitOrLocation.trim() || 'CRSC',
       date: cleanDate,
-      month: parseBrDateMonth(cleanDate),
+      month: extractMonthFromRecord(cleanDate),
       quantity: Math.max(1, Number(quantity) || 1),
       validationStatus,
       evidenceLink: evidenceLink.trim(),
@@ -184,23 +186,13 @@ export const RegisterDeliveryModal: React.FC<RegisterDeliveryModalProps> = ({
             <div className="space-y-1.5 sm:col-span-1">
               <label className="text-xs font-semibold text-[#1C1917] flex items-center gap-1.5">
                 <Calendar size={14} className="text-[#854D0E] shrink-0" strokeWidth={1.75} />
-                <span>Data (DD/MM/AAAA)</span>
+                <span>Data (Opcional)</span>
               </label>
-              <div className="relative">
-                <Calendar
-                  size={14}
-                  className="text-[#854D0E] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
-                  strokeWidth={1.75}
-                />
-                <input
-                  type="text"
-                  required
-                  value={date}
-                  onChange={(e) => setDate(e.target.value)}
-                  placeholder="DD/MM/AAAA"
-                  className="w-full pl-8 pr-2.5 py-2.5 text-xs font-mono text-[#1C1917] bg-white border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E]"
-                />
-              </div>
+              <SmartDateInput
+                value={date}
+                onChange={setDate}
+                placeholder="DD/MM/AAAA"
+              />
             </div>
 
             <div className="space-y-1.5 sm:col-span-1">

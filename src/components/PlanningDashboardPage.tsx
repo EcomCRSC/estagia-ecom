@@ -13,16 +13,29 @@ import {
   X,
   ArrowUpDown,
 } from 'lucide-react';
-import { Goal2027, GoalAction2027, PlanningRegistros2027, ActionStatus } from '../types';
+import {
+  Goal2027,
+  GoalAction2027,
+  PlanningRegistros2027,
+  ActionStatus,
+  ActivityRecord2027,
+  ExtraordinaryDemand2027,
+} from '../types';
 import { MONTH_NAMES_PT, ACTION_STATUS_OPTIONS } from '../constants/defaultPlanning2027';
 import { getStatusBadgeClasses } from '../utils/statusBadge';
+import { isRecentOrNewAction } from '../utils/dateUtils';
+import {
+  GoalDetailModal,
+  ActionExecutionsModal,
+  ExtraordinaryDemandModal,
+} from './DetailModals';
 
 type KpiModalCategory =
   | 'all_goals'
   | 'in_progress'
   | 'completed'
   | 'delayed'
-  | 'awaiting_approval'
+  | 'awaiting'
   | 'extraordinary'
   | null;
 
@@ -34,13 +47,20 @@ interface PlanningDashboardPageProps {
   onQuickRegisterDelivery: (goalId: string, actionId: string, title?: string) => void;
   onOpenGoalInList: (goalId?: string) => void;
   onOpenExtraordinaryTab: () => void;
+  onUpdateActivityRecord: (updated: ActivityRecord2027) => void;
+  onDeleteActivityRecord: (id: string) => void;
+  onUpdateExtraordinaryDemand: (updated: ExtraordinaryDemand2027) => void;
+  onDeleteExtraordinaryDemand: (id: string) => void;
+  onGenerateReportForDelivery: (params: {
+    goalId: string;
+    actionId: string;
+    prefillTopics: string;
+  }) => void;
 }
-
-// Status pill badge classes imported from ../utils/statusBadge
 
 const STATUS_SORT_WEIGHT: Record<ActionStatus, number> = {
   Atrasada: 0,
-  'Aguardando Aprovação SAP/PPESP': 1,
+  Aguardando: 1,
   'Em andamento': 2,
   'Não iniciada': 3,
   Concluída: 4,
@@ -52,6 +72,11 @@ export const PlanningDashboardPage: React.FC<PlanningDashboardPageProps> = ({
   onQuickRegisterDelivery,
   onOpenGoalInList,
   onOpenExtraordinaryTab,
+  onUpdateActivityRecord,
+  onDeleteActivityRecord,
+  onUpdateExtraordinaryDemand,
+  onDeleteExtraordinaryDemand,
+  onGenerateReportForDelivery,
 }) => {
   // Regra do Mês de Referência: se ano === 2027 usa mês corrente; se !== 2027 (ex: 2026), inicia em Janeiro (1).
   const [selectedMonth, setSelectedMonth] = useState<number>(() => {
@@ -65,8 +90,15 @@ export const PlanningDashboardPage: React.FC<PlanningDashboardPageProps> = ({
   const [searchText, setSearchText] = useState<string>('');
   const [sortMode, setSortMode] = useState<SortMode>('goal_number');
 
-  // Clickable KPI Modal state
+  // Modals state
   const [activeKpiModal, setActiveKpiModal] = useState<KpiModalCategory>(null);
+  const [selectedGoalModal, setSelectedGoalModal] = useState<Goal2027 | null>(null);
+  const [selectedActionModal, setSelectedActionModal] = useState<{
+    goal: Goal2027;
+    action: GoalAction2027;
+  } | null>(null);
+  const [selectedExtraModal, setSelectedExtraModal] =
+    useState<ExtraordinaryDemand2027 | null>(null);
 
   const allActionEntries = useMemo(() => {
     const list: Array<{ goal: Goal2027; action: GoalAction2027 }> = [];
@@ -84,14 +116,11 @@ export const PlanningDashboardPage: React.FC<PlanningDashboardPageProps> = ({
       inProgress: allActionEntries.filter((e) => e.action.status === 'Em andamento').length,
       completed: allActionEntries.filter((e) => e.action.status === 'Concluída').length,
       delayed: allActionEntries.filter((e) => e.action.status === 'Atrasada').length,
-      awaitingApproval: allActionEntries.filter(
-        (e) => e.action.status === 'Aguardando Aprovação SAP/PPESP'
-      ).length,
+      awaiting: allActionEntries.filter((e) => e.action.status === 'Aguardando').length,
       extraordinaryCount: registros.extraordinaryDemands.length,
     };
   }, [goals.length, allActionEntries, registros.extraordinaryDemands.length]);
 
-  // Actions scheduled for selectedMonth + user Filters & Sort
   const filteredMonthActions = useMemo(() => {
     const q = searchText.trim().toLowerCase();
     const base = allActionEntries
@@ -126,7 +155,6 @@ export const PlanningDashboardPage: React.FC<PlanningDashboardPageProps> = ({
         if (diff !== 0) return diff;
         return a.goal.number.localeCompare(b.goal.number);
       }
-      // Default: goal_number
       const goalCmp = a.goal.number.localeCompare(b.goal.number);
       if (goalCmp !== 0) return goalCmp;
       return a.action.code.localeCompare(b.action.code);
@@ -147,8 +175,8 @@ export const PlanningDashboardPage: React.FC<PlanningDashboardPageProps> = ({
         return `Ações Concluídas (${stats.completed})`;
       case 'delayed':
         return `Ações Atrasadas (${stats.delayed})`;
-      case 'awaiting_approval':
-        return `Ações Aguardando Aprovação SAP/PPESP (${stats.awaitingApproval})`;
+      case 'awaiting':
+        return `Ações Aguardando (${stats.awaiting})`;
       case 'extraordinary':
         return `Demandas Extraordinárias Registradas (${stats.extraordinaryCount})`;
       default:
@@ -166,10 +194,8 @@ export const PlanningDashboardPage: React.FC<PlanningDashboardPageProps> = ({
     if (activeKpiModal === 'delayed') {
       return allActionEntries.filter((e) => e.action.status === 'Atrasada');
     }
-    if (activeKpiModal === 'awaiting_approval') {
-      return allActionEntries.filter(
-        (e) => e.action.status === 'Aguardando Aprovação SAP/PPESP'
-      );
+    if (activeKpiModal === 'awaiting') {
+      return allActionEntries.filter((e) => e.action.status === 'Aguardando');
     }
     return [];
   }, [activeKpiModal, allActionEntries]);
@@ -183,7 +209,7 @@ export const PlanningDashboardPage: React.FC<PlanningDashboardPageProps> = ({
             Painel Geral — Planejamento Estratégico 2027
           </h2>
           <p className="text-xs text-[#57534E] mt-0.5">
-            Clique nos indicadores abaixo para inspecionar as metas e ações que compõem cada totalizador.
+            Clique nos indicadores, metas ou ações abaixo para inspecionar detalhes e registros vinculados.
           </p>
         </div>
 
@@ -274,15 +300,15 @@ export const PlanningDashboardPage: React.FC<PlanningDashboardPageProps> = ({
 
         <button
           type="button"
-          onClick={() => setActiveKpiModal('awaiting_approval')}
+          onClick={() => setActiveKpiModal('awaiting')}
           className="bg-white rounded-xl border border-[#E7E5E4] hover:border-[#4C1D24] p-4 space-y-1.5 text-left transition-colors cursor-pointer"
         >
           <div className="flex items-center justify-between text-xs text-[#57534E]">
-            <span>Aguardando Aprovação</span>
+            <span>Aguardando</span>
             <Hourglass className="w-4 h-4 text-[#854D0E]" strokeWidth={1.75} />
           </div>
           <div className="text-2xl font-bold font-mono tabular-nums text-[#1C1917]">
-            {stats.awaitingApproval}
+            {stats.awaiting}
           </div>
           <div className="text-[11px] text-[#854D0E] font-medium">Listar ações</div>
         </button>
@@ -312,7 +338,7 @@ export const PlanningDashboardPage: React.FC<PlanningDashboardPageProps> = ({
                 Ações para este Mês ({monthLabel} / 2027)
               </h3>
               <p className="text-xs text-[#57534E] mt-0.5">
-                Ações com prazo específico em {monthLabel.toLowerCase()} e rotinas mensais ou contínuas ativas no período.
+                Clique no rótulo da meta para ver detalhes estratégicos ou no item para inspecionar entregas vinculadas.
               </p>
             </div>
             <span className="text-xs font-mono tabular-nums font-semibold text-[#854D0E]">
@@ -394,13 +420,30 @@ export const PlanningDashboardPage: React.FC<PlanningDashboardPageProps> = ({
               return (
                 <div
                   key={action.id}
-                  className="px-6 py-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4 hover:bg-[#F8F7F6]/60 transition-colors"
+                  onClick={() => setSelectedActionModal({ goal, action })}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setSelectedActionModal({ goal, action });
+                    }
+                  }}
+                  className="px-6 py-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4 hover:bg-[#F8F7F6]/80 transition-colors cursor-pointer"
                 >
                   <div className="space-y-1.5 min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="inline-flex items-center px-2 py-0.5 rounded-md border border-[#854D0E]/40 bg-[#FBF7EE] text-[11px] font-semibold text-[#854D0E]">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setSelectedGoalModal(goal);
+                        }}
+                        title="Ver detalhes completos da Meta"
+                        className="inline-flex items-center px-2 py-0.5 rounded-md border border-[#854D0E]/40 bg-[#FBF7EE] hover:bg-[#F3E9D2] hover:border-[#854D0E] text-[11px] font-semibold text-[#854D0E] transition-colors cursor-pointer"
+                      >
                         {goal.number} · {goal.shortTitle}
-                      </span>
+                      </button>
 
                       <span className="text-[11px] font-medium text-[#57534E]">
                         {isSpecificDeadline ? 'Prazo específico' : 'Rotina contínua/mensal'}
@@ -413,6 +456,12 @@ export const PlanningDashboardPage: React.FC<PlanningDashboardPageProps> = ({
                       >
                         {action.status}
                       </span>
+
+                      {isRecentOrNewAction(action) && (
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-md border border-[#854D0E]/40 bg-[#FBF7EE] text-[10px] font-semibold text-[#854D0E]">
+                          Nova ação registrada
+                        </span>
+                      )}
                     </div>
 
                     <div className="text-sm font-semibold text-[#1C1917]">
@@ -431,7 +480,10 @@ export const PlanningDashboardPage: React.FC<PlanningDashboardPageProps> = ({
                     </div>
                   </div>
 
-                  <div className="shrink-0">
+                  <div
+                    className="shrink-0"
+                    onClick={(e) => e.stopPropagation()}
+                  >
                     <button
                       type="button"
                       onClick={() => onQuickRegisterDelivery(goal.id, action.id, action.title)}
@@ -448,7 +500,7 @@ export const PlanningDashboardPage: React.FC<PlanningDashboardPageProps> = ({
         )}
       </section>
 
-      {/* Overall Progress of the 10 Goals */}
+      {/* Overall Progress of the 10 Goals (Clickable) */}
       <section className="bg-white rounded-xl border border-[#E7E5E4] p-6 space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#E7E5E4] pb-4">
           <div>
@@ -456,7 +508,7 @@ export const PlanningDashboardPage: React.FC<PlanningDashboardPageProps> = ({
               Progresso Geral das 10 Metas (2027)
             </h3>
             <p className="text-xs text-[#57534E] mt-0.5">
-              Percentual calculado sobre as entregas realizadas em cada objetivo estratégico.
+              Clique em qualquer meta para abrir os detalhes estratégicos, descrição completa e ações vinculadas.
             </p>
           </div>
           <button
@@ -487,9 +539,11 @@ export const PlanningDashboardPage: React.FC<PlanningDashboardPageProps> = ({
             const completedActions = goal.actions.filter((a) => a.status === 'Concluída').length;
 
             return (
-              <div
+              <button
                 key={goal.id}
-                className="p-4 rounded-xl border border-[#E7E5E4] bg-[#F8F7F6]/40 space-y-2.5"
+                type="button"
+                onClick={() => setSelectedGoalModal(goal)}
+                className="p-4 rounded-xl border border-[#E7E5E4] hover:border-[#4C1D24] bg-[#F8F7F6]/40 hover:bg-[#FBF7EE]/60 space-y-2.5 text-left transition-colors cursor-pointer"
               >
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
@@ -520,7 +574,7 @@ export const PlanningDashboardPage: React.FC<PlanningDashboardPageProps> = ({
                     {completedActions}/{goal.actions.length} ações concluídas
                   </span>
                 </div>
-              </div>
+              </button>
             );
           })}
         </div>
@@ -528,12 +582,16 @@ export const PlanningDashboardPage: React.FC<PlanningDashboardPageProps> = ({
 
       {/* Clickable KPI Breakdown Modal */}
       {activeKpiModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#1C1917]/50">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#1C1917]/50"
+          onClick={() => setActiveKpiModal(null)}
+        >
           <div
             className="bg-white rounded-xl border border-[#E7E5E4] w-full max-w-2xl max-h-[85vh] flex flex-col overflow-hidden"
             role="dialog"
             aria-modal="true"
             aria-labelledby="kpi-modal-title"
+            onClick={(e) => e.stopPropagation()}
           >
             <div className="px-6 py-4 border-b border-[#E7E5E4] flex items-center justify-between gap-3 bg-[#F8F7F6]">
               <h3 id="kpi-modal-title" className="text-sm font-semibold text-[#1C1917]">
@@ -554,7 +612,11 @@ export const PlanningDashboardPage: React.FC<PlanningDashboardPageProps> = ({
                 goals.map((goal) => (
                   <div
                     key={goal.id}
-                    className="px-6 py-3.5 flex items-center justify-between gap-4 hover:bg-[#F8F7F6]/60"
+                    onClick={() => {
+                      setActiveKpiModal(null);
+                      setSelectedGoalModal(goal);
+                    }}
+                    className="px-6 py-3.5 flex items-center justify-between gap-4 hover:bg-[#F8F7F6]/80 cursor-pointer"
                   >
                     <div className="min-w-0">
                       <div className="text-[11px] font-semibold text-[#854D0E]">
@@ -566,7 +628,8 @@ export const PlanningDashboardPage: React.FC<PlanningDashboardPageProps> = ({
                     </div>
                     <button
                       type="button"
-                      onClick={() => {
+                      onClick={(e) => {
+                        e.stopPropagation();
                         setActiveKpiModal(null);
                         onOpenGoalInList(goal.id);
                       }}
@@ -581,7 +644,7 @@ export const PlanningDashboardPage: React.FC<PlanningDashboardPageProps> = ({
               {(activeKpiModal === 'in_progress' ||
                 activeKpiModal === 'completed' ||
                 activeKpiModal === 'delayed' ||
-                activeKpiModal === 'awaiting_approval') &&
+                activeKpiModal === 'awaiting') &&
                 (modalActionsList.length === 0 ? (
                   <div className="p-10 text-center text-xs text-[#57534E]">
                     Nenhuma ação se encontra neste status no momento.
@@ -590,13 +653,25 @@ export const PlanningDashboardPage: React.FC<PlanningDashboardPageProps> = ({
                   modalActionsList.map(({ goal, action }) => (
                     <div
                       key={action.id}
-                      className="px-6 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-[#F8F7F6]/60"
+                      onClick={() => {
+                        setActiveKpiModal(null);
+                        setSelectedActionModal({ goal, action });
+                      }}
+                      className="px-6 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-[#F8F7F6]/80 cursor-pointer"
                     >
                       <div className="space-y-1 min-w-0">
                         <div className="flex flex-wrap items-center gap-2 text-[11px]">
-                          <span className="font-semibold text-[#854D0E]">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setActiveKpiModal(null);
+                              setSelectedGoalModal(goal);
+                            }}
+                            className="px-2 py-0.5 rounded border border-[#854D0E]/40 bg-[#FBF7EE] hover:bg-[#F3E9D2] font-semibold text-[#854D0E] cursor-pointer"
+                          >
                             {goal.number} · {action.code}
-                          </span>
+                          </button>
                           <span
                             className={`inline-flex items-center px-2.5 py-0.5 rounded-full border text-[11px] font-semibold ${getStatusBadgeClasses(
                               action.status
@@ -617,7 +692,8 @@ export const PlanningDashboardPage: React.FC<PlanningDashboardPageProps> = ({
 
                       <button
                         type="button"
-                        onClick={() => {
+                        onClick={(e) => {
+                          e.stopPropagation();
                           setActiveKpiModal(null);
                           onOpenGoalInList(goal.id);
                         }}
@@ -639,25 +715,32 @@ export const PlanningDashboardPage: React.FC<PlanningDashboardPageProps> = ({
                   registros.extraordinaryDemands.map((d) => (
                     <div
                       key={d.id}
-                      className="px-6 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-[#F8F7F6]/60"
+                      onClick={() => {
+                        setActiveKpiModal(null);
+                        setSelectedExtraModal(d);
+                      }}
+                      className="px-6 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-[#F8F7F6]/80 cursor-pointer"
                     >
                       <div className="space-y-1 min-w-0">
                         <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-mono text-[#854D0E]">
                           <Calendar size={14} className="text-[#854D0E] shrink-0" strokeWidth={1.75} />
-                          <span>{d.date}</span>
-                          <span>· {d.requester} ({d.origin})</span>
+                          <span>{d.date || 'Sem data'}</span>
+                          <span>
+                            · {d.requester} ({d.origin})
+                          </span>
                         </div>
                         <div className="text-xs text-[#1C1917]">{d.description}</div>
                       </div>
                       <button
                         type="button"
-                        onClick={() => {
+                        onClick={(e) => {
+                          e.stopPropagation();
                           setActiveKpiModal(null);
                           onOpenExtraordinaryTab();
                         }}
                         className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#4C1D24] hover:bg-[#632630] text-white shrink-0 cursor-pointer self-start sm:self-auto"
                       >
-                        <span>Ir para Registro</span>
+                        <span>Ir para Seção</span>
                         <ArrowRight className="w-3.5 h-3.5" strokeWidth={1.75} />
                       </button>
                     </div>
@@ -667,6 +750,36 @@ export const PlanningDashboardPage: React.FC<PlanningDashboardPageProps> = ({
           </div>
         </div>
       )}
+
+      {/* Detail Modals */}
+      <GoalDetailModal
+        goal={selectedGoalModal}
+        onClose={() => setSelectedGoalModal(null)}
+        onSelectAction={(goal, action) => {
+          setSelectedGoalModal(null);
+          setSelectedActionModal({ goal, action });
+        }}
+        onQuickRegisterDelivery={onQuickRegisterDelivery}
+        onGoToGoalInList={onOpenGoalInList}
+      />
+
+      <ActionExecutionsModal
+        goal={selectedActionModal?.goal || null}
+        action={selectedActionModal?.action || null}
+        activities={registros.activities}
+        onClose={() => setSelectedActionModal(null)}
+        onUpdateActivityRecord={onUpdateActivityRecord}
+        onDeleteActivityRecord={onDeleteActivityRecord}
+        onQuickRegisterDelivery={onQuickRegisterDelivery}
+        onGenerateReportForDelivery={onGenerateReportForDelivery}
+      />
+
+      <ExtraordinaryDemandModal
+        demand={selectedExtraModal}
+        onClose={() => setSelectedExtraModal(null)}
+        onUpdate={onUpdateExtraordinaryDemand}
+        onDelete={onDeleteExtraordinaryDemand}
+      />
     </div>
   );
 };
