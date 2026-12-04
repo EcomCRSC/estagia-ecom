@@ -103,6 +103,7 @@ export const PlanningDashboardPage: React.FC<PlanningDashboardPageProps> = ({
   } | null>(null);
   const [selectedExtraModal, setSelectedExtraModal] =
     useState<ExtraordinaryDemand2027 | null>(null);
+  const [isPrintSelectionMode, setIsPrintSelectionMode] = useState<boolean>(false);
   const [selectedMonthActionIds, setSelectedMonthActionIds] = useState<string[]>([]);
 
   const allActionEntries = useMemo(() => {
@@ -237,9 +238,31 @@ export const PlanningDashboardPage: React.FC<PlanningDashboardPageProps> = ({
     }
   };
 
-  const handlePrintSelectedActions = () => {
+  const handleStartPrintSelection = () => {
+    setSelectedMonthActionIds(filteredMonthActions.map((x) => x.action.id));
+    setIsPrintSelectionMode(true);
+  };
+
+  const handleCancelPrintSelection = () => {
+    setIsPrintSelectionMode(false);
+    setSelectedMonthActionIds([]);
+  };
+
+  const handleConfirmPrint = () => {
     if (visibleSelectedActions.length === 0) return;
+    let cleaned = false;
+    const cleanup = () => {
+      if (cleaned) return;
+      cleaned = true;
+      setIsPrintSelectionMode(false);
+      setSelectedMonthActionIds([]);
+      window.removeEventListener('afterprint', cleanup);
+    };
+    window.addEventListener('afterprint', cleanup);
     window.print();
+    window.setTimeout(() => {
+      setIsPrintSelectionMode(false);
+    }, 300);
   };
 
   return (
@@ -381,44 +404,64 @@ export const PlanningDashboardPage: React.FC<PlanningDashboardPageProps> = ({
                 Ações para este Mês ({monthLabel} / 2027)
               </h3>
               <p className="text-xs text-[#57534E] mt-0.5">
-                Clique no rótulo da meta para ver detalhes estratégicos, no item para inspecionar entregas ou marque ações para imprimir.
+                {isPrintSelectionMode
+                  ? 'Marque as ações que deseja incluir na folha de impressão e clique em Confirmar Impressão.'
+                  : 'Clique no rótulo da meta para ver detalhes estratégicos ou no item para inspecionar entregas.'}
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-              <button
-                type="button"
-                onClick={toggleSelectAllMonthActions}
-                disabled={filteredMonthActions.length === 0}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-white border border-[#E7E5E4] hover:border-[#854D0E] text-[#4C1D24] transition-colors disabled:opacity-45 cursor-pointer"
-              >
-                {allVisibleMonthSelected ? (
-                  <CheckSquare className="w-3.5 h-3.5 text-[#4C1D24]" strokeWidth={1.75} />
-                ) : (
-                  <Square className="w-3.5 h-3.5 text-[#854D0E]" strokeWidth={1.75} />
-                )}
-                <span>
-                  {allVisibleMonthSelected ? 'Desmarcar todas' : 'Selecionar todas'}
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={handlePrintSelectedActions}
-                disabled={visibleSelectedActions.length === 0}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-[#4C1D24] hover:bg-[#632630] text-white transition-colors disabled:opacity-45 cursor-pointer"
-              >
-                <Printer className="w-3.5 h-3.5" strokeWidth={1.75} />
-                <span>
-                  Imprimir Selecionadas
-                  {visibleSelectedActions.length > 0
-                    ? ` (${visibleSelectedActions.length})`
-                    : ''}
-                </span>
-              </button>
-
               <span className="text-xs font-mono tabular-nums font-semibold text-[#854D0E]">
                 {filteredMonthActions.length} exibidas
               </span>
+
+              {!isPrintSelectionMode ? (
+                <button
+                  type="button"
+                  onClick={handleStartPrintSelection}
+                  disabled={filteredMonthActions.length === 0}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-white border border-[#E7E5E4] hover:border-[#4C1D24] text-[#4C1D24] transition-colors disabled:opacity-45 cursor-pointer"
+                >
+                  <Printer className="w-3.5 h-3.5" strokeWidth={1.75} />
+                  <span>Imprimir</span>
+                </button>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={toggleSelectAllMonthActions}
+                    disabled={filteredMonthActions.length === 0}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-white border border-[#E7E5E4] hover:border-[#854D0E] text-[#4C1D24] transition-colors disabled:opacity-45 cursor-pointer"
+                  >
+                    {allVisibleMonthSelected ? (
+                      <CheckSquare className="w-3.5 h-3.5 text-[#4C1D24]" strokeWidth={1.75} />
+                    ) : (
+                      <Square className="w-3.5 h-3.5 text-[#854D0E]" strokeWidth={1.75} />
+                    )}
+                    <span>
+                      {allVisibleMonthSelected ? 'Desmarcar todas' : 'Selecionar todas'}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleConfirmPrint}
+                    disabled={visibleSelectedActions.length === 0}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-[#4C1D24] hover:bg-[#632630] text-white transition-colors disabled:opacity-45 cursor-pointer"
+                  >
+                    <Printer className="w-3.5 h-3.5" strokeWidth={1.75} />
+                    <span>Confirmar Impressão ({visibleSelectedActions.length})</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleCancelPrintSelection}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-white border border-[#E7E5E4] hover:bg-[#F8F7F6] text-[#57534E] transition-colors cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" strokeWidth={1.75} />
+                    <span>Cancelar</span>
+                  </button>
+                </>
+              )}
             </div>
           </div>
 
@@ -493,17 +536,28 @@ export const PlanningDashboardPage: React.FC<PlanningDashboardPageProps> = ({
                 action.metaNumerica > 0
                   ? Math.min(100, Math.round((action.realizadoAtual / action.metaNumerica) * 100))
                   : 0;
-              const isChecked = selectedMonthActionIds.includes(action.id);
+              const isChecked =
+                isPrintSelectionMode && selectedMonthActionIds.includes(action.id);
               return (
                 <div
                   key={action.id}
-                  onClick={() => setSelectedActionModal({ goal, action })}
+                  onClick={() => {
+                    if (isPrintSelectionMode) {
+                      toggleSelectMonthAction(action.id);
+                    } else {
+                      setSelectedActionModal({ goal, action });
+                    }
+                  }}
                   role="button"
                   tabIndex={0}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' || e.key === ' ') {
                       e.preventDefault();
-                      setSelectedActionModal({ goal, action });
+                      if (isPrintSelectionMode) {
+                        toggleSelectMonthAction(action.id);
+                      } else {
+                        setSelectedActionModal({ goal, action });
+                      }
                     }
                   }}
                   className={`px-6 py-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4 transition-colors cursor-pointer ${
@@ -511,14 +565,16 @@ export const PlanningDashboardPage: React.FC<PlanningDashboardPageProps> = ({
                   }`}
                 >
                   <div className="flex items-start gap-3 min-w-0 flex-1">
-                    <input
-                      type="checkbox"
-                      checked={isChecked}
-                      onChange={() => toggleSelectMonthAction(action.id)}
-                      onClick={(e) => e.stopPropagation()}
-                      aria-label={`Selecionar ação para impressão: ${action.title}`}
-                      className="mt-1 w-4 h-4 rounded border-[#D6D3D1] accent-[#4C1D24] cursor-pointer shrink-0"
-                    />
+                    {isPrintSelectionMode && (
+                      <input
+                        type="checkbox"
+                        checked={isChecked}
+                        onChange={() => toggleSelectMonthAction(action.id)}
+                        onClick={(e) => e.stopPropagation()}
+                        aria-label={`Selecionar ação para impressão: ${action.title}`}
+                        className="mt-1 w-4 h-4 rounded border-[#D6D3D1] accent-[#4C1D24] cursor-pointer shrink-0"
+                      />
+                    )}
 
                     <div className="space-y-1.5 min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
