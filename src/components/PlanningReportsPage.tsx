@@ -898,7 +898,7 @@ export const PlanningReportsPage: React.FC<PlanningReportsPageProps> = ({
                                 {a.code}: {a.title}
                               </span>
                               {isRecentOrNewAction(a) && (
-                                <span className="inline-flex items-center px-1.5 py-0.5 rounded border border-[#854D0E]/40 bg-[#FBF7EE] text-[10px] font-semibold text-[#854D0E]">
+                                <span className="inline-flex items-center px-2 py-0.5 rounded-full border border-[#4C1D24]/30 bg-[#4C1D24]/10 text-[10px] font-bold text-[#4C1D24] whitespace-nowrap">
                                   Nova ação registrada
                                 </span>
                               )}
