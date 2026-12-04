@@ -13,6 +13,7 @@ import {
   X,
   CheckSquare,
   Square,
+  Pencil,
 } from 'lucide-react';
 import {
   Goal2027,
@@ -99,6 +100,9 @@ export const PlanningRegisterPage: React.FC<PlanningRegisterPageProps> = ({
   const [isIdentifyingMeta, setIsIdentifyingMeta] = useState<boolean>(false);
   const [aiError, setAiError] = useState<string | null>(null);
   const [aiNotice, setAiNotice] = useState<string | null>(null);
+  const [editingDiaryId, setEditingDiaryId] = useState<string | null>(null);
+  const [editDiaryDescription, setEditDiaryDescription] = useState<string>('');
+  const [editDiaryDate, setEditDiaryDate] = useState<string>('');
 
   // Batch Classify Modal State
   const [classifyModalOpen, setClassifyModalOpen] = useState<boolean>(false);
@@ -171,6 +175,31 @@ export const PlanningRegisterPage: React.FC<PlanningRegisterPageProps> = ({
         ? '1 demanda adicionada em Demandas Pendentes de Classificação.'
         : `${newItems.length} demandas separadas e adicionadas em Demandas Pendentes de Classificação.`
     );
+  };
+
+  const handleStartEditDiary = (item: QuickDiaryItem2027) => {
+    setEditingDiaryId(item.id);
+    setEditDiaryDescription(item.description);
+    setEditDiaryDate(item.date || '');
+  };
+
+  const handleSaveEditDiary = (id: string) => {
+    const cleanDesc = editDiaryDescription.trim();
+    if (!cleanDesc) return;
+    const updated = registros.quickDiary.map((item) =>
+      item.id === id
+        ? { ...item, description: cleanDesc, date: editDiaryDate.trim() }
+        : item
+    );
+    onUpdateQuickDiaryItems(updated);
+    setEditingDiaryId(null);
+    showToast('Demanda pendente atualizada.');
+  };
+
+  const handleCancelEditDiary = () => {
+    setEditingDiaryId(null);
+    setEditDiaryDescription('');
+    setEditDiaryDate('');
   };
 
   const toggleSelectDiaryItem = (id: string) => {
@@ -583,12 +612,20 @@ export const PlanningRegisterPage: React.FC<PlanningRegisterPageProps> = ({
                       ? suggestedGoal.actions.find((a) => a.id === item.classifiedActionId)
                       : undefined;
 
+                  const isEditingThis = editingDiaryId === item.id;
+
                   return (
                     <div
                       key={item.id}
-                      onClick={() => toggleSelectDiaryItem(item.id)}
-                      className={`p-4 flex items-start gap-3 transition-colors cursor-pointer ${
-                        isChecked ? 'bg-[#FBF7EE]/70' : 'hover:bg-[#F8F7F6]/60'
+                      onClick={() => {
+                        if (!isEditingThis) toggleSelectDiaryItem(item.id);
+                      }}
+                      className={`p-4 flex items-start gap-3 transition-colors ${
+                        isEditingThis
+                          ? 'bg-[#FBF7EE]/80'
+                          : isChecked
+                          ? 'bg-[#FBF7EE]/70 cursor-pointer'
+                          : 'hover:bg-[#F8F7F6]/60 cursor-pointer'
                       }`}
                     >
                       <input
@@ -600,63 +637,141 @@ export const PlanningRegisterPage: React.FC<PlanningRegisterPageProps> = ({
                         className="mt-1 w-4 h-4 rounded border-[#D6D3D1] accent-[#4C1D24] cursor-pointer shrink-0"
                       />
 
-                      <div className="space-y-1.5 min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-2 text-[11px]">
-                          <span className="inline-flex items-center gap-1 font-mono tabular-nums text-[#854D0E] font-semibold">
-                            <Calendar size={14} className="text-[#854D0E] shrink-0" strokeWidth={1.75} />
-                            <span>{item.date || 'Sem data'}</span>
-                          </span>
-                          <span
-                            className={`inline-flex items-center px-2.5 py-0.5 rounded-full border text-[11px] font-semibold ${getStatusBadgeClasses(
-                              'Pendente'
-                            )}`}
-                          >
-                            Pendente
-                          </span>
-                          {suggestedGoal && (
+                      {isEditingThis ? (
+                        <div
+                          className="flex-1 min-w-0 space-y-2.5"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <div className="flex flex-col sm:flex-row gap-2">
+                            <div className="w-full sm:w-44 shrink-0">
+                              <SmartDateInput
+                                value={editDiaryDate}
+                                onChange={setEditDiaryDate}
+                                placeholder="DD/MM/AAAA (opcional)"
+                                inputClassName="py-1.5"
+                              />
+                            </div>
+                            <input
+                              type="text"
+                              autoFocus
+                              value={editDiaryDescription}
+                              onChange={(e) => setEditDiaryDescription(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  e.preventDefault();
+                                  handleSaveEditDiary(item.id);
+                                } else if (e.key === 'Escape') {
+                                  e.preventDefault();
+                                  handleCancelEditDiary();
+                                }
+                              }}
+                              placeholder="Descrição da demanda..."
+                              className="flex-1 px-3 py-1.5 text-xs text-[#1C1917] bg-white border border-[#854D0E] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#4C1D24]"
+                            />
+                          </div>
+                          <div className="flex items-center justify-end gap-2">
+                            <button
+                              type="button"
+                              onClick={handleCancelEditDiary}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-medium bg-white border border-[#E7E5E4] text-[#57534E] hover:text-[#1C1917] cursor-pointer"
+                            >
+                              <X className="w-3 h-3" strokeWidth={1.75} />
+                              <span>Cancelar</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleSaveEditDiary(item.id)}
+                              disabled={!editDiaryDescription.trim()}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold bg-[#4C1D24] hover:bg-[#632630] text-white disabled:opacity-50 cursor-pointer"
+                            >
+                              <Check className="w-3 h-3" strokeWidth={1.75} />
+                              <span>Confirmar</span>
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <>
+                          <div className="space-y-1.5 min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                              <span className="inline-flex items-center gap-1 font-mono tabular-nums text-[#854D0E] font-semibold">
+                                <Calendar size={14} className="text-[#854D0E] shrink-0" strokeWidth={1.75} />
+                                <span>{item.date || 'Sem data'}</span>
+                              </span>
+                              <span
+                                className={`inline-flex items-center px-2.5 py-0.5 rounded-full border text-[11px] font-semibold ${getStatusBadgeClasses(
+                                  'Pendente'
+                                )}`}
+                              >
+                                Pendente
+                              </span>
+                              {suggestedGoal && (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setSelectedGoalModal(suggestedGoal);
+                                  }}
+                                  title="Clique para abrir detalhes desta Meta"
+                                  className="inline-flex items-center px-2.5 py-0.5 rounded-full border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-800 font-semibold cursor-pointer transition-colors"
+                                >
+                                  Pré-sugerida: {suggestedGoal.number}
+                                  {suggestedAction ? ` · ${suggestedAction.code}` : ''}
+                                </button>
+                              )}
+                              {item.aiProviderLabel && (
+                                <span className="text-[10px] text-[#57534E]">
+                                  via {item.aiProviderLabel}
+                                </span>
+                              )}
+                            </div>
+
+                            <p
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleStartEditDiary(item);
+                              }}
+                              title="Clique para editar esta demanda"
+                              className="text-xs text-[#1C1917] leading-relaxed font-medium hover:text-[#4C1D24] transition-colors cursor-text"
+                            >
+                              {item.description}
+                            </p>
+
+                            {item.aiRationale && (
+                              <p className="text-[11px] text-[#57534E] leading-relaxed">
+                                Justificativa IA: {item.aiRationale}
+                              </p>
+                            )}
+                          </div>
+
+                          <div className="flex items-center gap-1 shrink-0">
                             <button
                               type="button"
                               onClick={(e) => {
                                 e.stopPropagation();
-                                setSelectedGoalModal(suggestedGoal);
+                                handleStartEditDiary(item);
                               }}
-                              title="Clique para abrir detalhes desta Meta"
-                              className="inline-flex items-center px-2.5 py-0.5 rounded-full border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-800 font-semibold cursor-pointer transition-colors"
+                              className="p-1.5 rounded-lg text-[#57534E] hover:text-[#4C1D24] hover:bg-[#FBF7EE] cursor-pointer"
+                              title="Editar demanda"
+                              aria-label="Editar demanda"
                             >
-                              Pré-sugerida: {suggestedGoal.number}
-                              {suggestedAction ? ` · ${suggestedAction.code}` : ''}
+                              <Pencil className="w-3.5 h-3.5" strokeWidth={1.75} />
                             </button>
-                          )}
-                          {item.aiProviderLabel && (
-                            <span className="text-[10px] text-[#57534E]">
-                              via {item.aiProviderLabel}
-                            </span>
-                          )}
-                        </div>
 
-                        <p className="text-xs text-[#1C1917] leading-relaxed font-medium">
-                          {item.description}
-                        </p>
-
-                        {item.aiRationale && (
-                          <p className="text-[11px] text-[#57534E] leading-relaxed">
-                            Justificativa IA: {item.aiRationale}
-                          </p>
-                        )}
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onDeleteQuickDiary(item.id);
-                        }}
-                        className="p-1.5 rounded-lg text-[#57534E] hover:text-[#991B1B] hover:bg-red-50 cursor-pointer shrink-0"
-                        title="Excluir demanda pendente"
-                        aria-label="Excluir demanda pendente"
-                      >
-                        <Trash2 className="w-4 h-4" strokeWidth={1.75} />
-                      </button>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onDeleteQuickDiary(item.id);
+                              }}
+                              className="p-1.5 rounded-lg text-[#57534E] hover:text-[#991B1B] hover:bg-red-50 cursor-pointer"
+                              title="Excluir demanda pendente"
+                              aria-label="Excluir demanda pendente"
+                            >
+                              <Trash2 className="w-4 h-4" strokeWidth={1.75} />
+                            </button>
+                          </div>
+                        </>
+                      )}
                     </div>
                   );
                 })}

@@ -23,6 +23,7 @@ import {
   FallbackOrderPreset,
   Goal2027,
   PlanningRegistros2027,
+  SupportRecord,
 } from '../types';
 import { DEFAULT_KNOWLEDGE_BASE } from '../constants/defaultKnowledgeBase';
 import { DEFAULT_GOALS_2027 } from '../constants/defaultPlanning2027';
@@ -39,12 +40,14 @@ interface SettingsPageProps {
   draftHistory: DraftHistoryItem[];
   goals2027: Goal2027[];
   registros2027: PlanningRegistros2027;
+  apontamentos?: SupportRecord[];
   serverHasEnvKey: boolean;
   isSyncingSheets: boolean;
   onUpdateKnowledgeBase: (kb: KnowledgeBase) => void;
   onUpdateHistory: (items: DraftHistoryItem[]) => void;
   onUpdateGoals2027: (goals: Goal2027[]) => void;
   onUpdateRegistros2027: (reg: PlanningRegistros2027) => void;
+  onUpdateApontamentos?: (items: SupportRecord[]) => void;
   onPushAllToSheets: () => Promise<void>;
   onPullAllFromSheets: () => Promise<void>;
 }
@@ -54,12 +57,14 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   draftHistory,
   goals2027,
   registros2027,
+  apontamentos,
   serverHasEnvKey,
   isSyncingSheets,
   onUpdateKnowledgeBase,
   onUpdateHistory,
   onUpdateGoals2027,
   onUpdateRegistros2027,
+  onUpdateApontamentos,
   onPushAllToSheets,
   onPullAllFromSheets,
 }) => {
@@ -118,7 +123,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   };
 
   const handleExportBackup = () => {
-    exportFullBackupJson(knowledgeBase, draftHistory, goals2027, registros2027);
+    exportFullBackupJson(knowledgeBase, draftHistory, goals2027, registros2027, apontamentos);
     notifyStatus('success', 'Backup completo (.json) exportado com sucesso.');
   };
 
@@ -137,6 +142,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       }
       if (imported.registros2027) {
         onUpdateRegistros2027(imported.registros2027);
+      }
+      if (imported.apontamentos && onUpdateApontamentos) {
+        onUpdateApontamentos(imported.apontamentos);
       }
       notifyStatus(
         'success',

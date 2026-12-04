@@ -345,7 +345,7 @@ export const ActionExecutionsModal: React.FC<ActionExecutionsModalProps> = ({
     ];
     if (rec.title) parts.push(`Título / Síntese: ${rec.title}`);
     if (rec.observations) parts.push(`Observações: ${rec.observations}`);
-    if (rec.evidenceLink) parts.push(`Link / Evidência SEI: ${rec.evidenceLink}`);
+    if (rec.evidenceLink) parts.push(`Link / Evidência: ${rec.evidenceLink}`);
     return parts.join('\n');
   };
 

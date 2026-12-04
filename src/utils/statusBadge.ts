@@ -53,7 +53,9 @@ export function getStatusBadgeClasses(status: string): string {
     normalized === 'em andamento' ||
     normalized === 'iniciado' ||
     normalized === 'em execução' ||
-    normalized === 'em execucao'
+    normalized === 'em execucao' ||
+    normalized === 'em análise' ||
+    normalized === 'em analise'
   ) {
     return 'bg-sky-50 text-sky-800 border-sky-200';
   }
@@ -91,7 +93,9 @@ export function getStatusDotClass(status: string): string {
     normalized === 'em andamento' ||
     normalized === 'iniciado' ||
     normalized === 'em execução' ||
-    normalized === 'em execucao'
+    normalized === 'em execucao' ||
+    normalized === 'em análise' ||
+    normalized === 'em analise'
   ) {
     return 'bg-sky-600';
   }

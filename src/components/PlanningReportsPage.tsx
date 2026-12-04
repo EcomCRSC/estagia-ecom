@@ -21,7 +21,6 @@ import {
   PackageCheck,
   Inbox,
   X,
-  ArrowDown,
 } from 'lucide-react';
 import {
   Goal2027,
@@ -58,6 +57,8 @@ import {
   ActionExecutionsModal,
   ExtraordinaryDemandModal,
 } from './DetailModals';
+
+type ReportsTab = 'consolidated' | 'individual';
 
 type ConsolidatedKpiModal =
   | 'total_goals'
@@ -138,8 +139,17 @@ export const PlanningReportsPage: React.FC<PlanningReportsPageProps> = ({
   onUpdateExtraordinaryDemand,
   onDeleteExtraordinaryDemand,
 }) => {
+  const [activeTab, setActiveTab] = useState<ReportsTab>(
+    prefillReportRequest ? 'individual' : 'consolidated'
+  );
+
+  // Sempre garantir que a página Relatórios abra no topo (sem rolagem automática para baixo)
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, []);
+
   // =========================================================================
-  // A) RELATÓRIO GERENCIAL CONSOLIDADO (1º NO TOPO DA PÁGINA)
+  // A) RELATÓRIO GERENCIAL CONSOLIDADO (1ª ABA - PADRÃO)
   // =========================================================================
   const [periodType, setPeriodType] = useState<ReportPeriodType>('mensal');
   const [selectedMonth, setSelectedMonth] = useState<number>(() =>
@@ -339,10 +349,8 @@ export const PlanningReportsPage: React.FC<PlanningReportsPageProps> = ({
     setRawTopics(params.prefillTopics);
     setAiError(null);
     setAiNotice('Tópicos carregados a partir do registro selecionado. Revise e acione a IA.');
-    window.setTimeout(() => {
-      const el = document.getElementById('individual-report-section');
-      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }, 60);
+    setActiveTab('individual');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   useEffect(() => {
@@ -503,11 +511,6 @@ export const PlanningReportsPage: React.FC<PlanningReportsPageProps> = ({
 
   const goalMap = new Map<string, Goal2027>(goals.map((g) => [g.id, g]));
 
-  const scrollToSection = (sectionId: string) => {
-    const el = document.getElementById(sectionId);
-    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  };
-
   const kpiModalTitle = useMemo(() => {
     switch (activeKpiModal) {
       case 'total_goals':
@@ -532,38 +535,47 @@ export const PlanningReportsPage: React.FC<PlanningReportsPageProps> = ({
   }, [activeKpiModal, summaryStats, filteredActivities.length]);
 
   return (
-    <div className="space-y-8">
-      {/* Quick Section Anchor Bar */}
-      <div className="bg-white rounded-xl border border-[#E7E5E4] p-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-        <div className="px-2 text-xs text-[#57534E]">
-          Ordem da página: <strong className="text-[#1C1917]">1º Consolidado Gerencial</strong> ·{' '}
-          <strong className="text-[#1C1917]">2º Construtor Individual (SEI)</strong>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => scrollToSection('consolidated-report-section')}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#4C1D24] text-white hover:bg-[#632630] cursor-pointer"
-          >
-            <FileBarChart2 className="w-3.5 h-3.5" strokeWidth={1.75} />
-            <span>Relatório Gerencial Consolidado</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => scrollToSection('individual-report-section')}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#F8F7F6] text-[#1C1917] border border-[#E7E5E4] hover:border-[#854D0E] cursor-pointer"
-          >
-            <FileText className="w-3.5 h-3.5 text-[#4C1D24]" strokeWidth={1.75} />
-            <span>Ir para Relatório Individual</span>
-            <ArrowDown className="w-3 h-3 text-[#854D0E]" strokeWidth={1.75} />
-          </button>
-        </div>
+    <div className="space-y-6">
+      {/* Two Distinct Internal Tabs (1st: Consolidated default, 2nd: Individual) */}
+      <div className="bg-white rounded-xl border border-[#E7E5E4] p-2 grid grid-cols-1 sm:grid-cols-2 gap-2">
+        <button
+          type="button"
+          onClick={() => {
+            setActiveTab('consolidated');
+            window.scrollTo(0, 0);
+          }}
+          className={`flex items-center justify-center gap-2 py-2.5 px-4 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+            activeTab === 'consolidated'
+              ? 'bg-[#4C1D24] text-white'
+              : 'text-[#57534E] hover:bg-[#F8F7F6] hover:text-[#1C1917]'
+          }`}
+        >
+          <FileBarChart2 className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+          <span>Relatório Gerencial Consolidado</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setActiveTab('individual');
+            window.scrollTo(0, 0);
+          }}
+          className={`flex items-center justify-center gap-2 py-2.5 px-4 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+            activeTab === 'individual'
+              ? 'bg-[#4C1D24] text-white'
+              : 'text-[#57534E] hover:bg-[#F8F7F6] hover:text-[#1C1917]'
+          }`}
+        >
+          <FileText className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+          <span>Relatório Individual / Circunstanciado</span>
+        </button>
       </div>
 
       {/* =================================================================== */}
-      {/* 1º BLOCO: RELATÓRIO GERENCIAL CONSOLIDADO                          */}
+      {/* 1ª ABA: RELATÓRIO GERENCIAL CONSOLIDADO (PADRÃO AO ABRIR)           */}
       {/* =================================================================== */}
-      <section id="consolidated-report-section" className="space-y-6 scroll-mt-24">
+      {activeTab === 'consolidated' && (
+      <section id="consolidated-report-section" className="space-y-6">
         {/* Filter & Export Bar */}
         <div className="bg-white rounded-xl border border-[#E7E5E4] p-5 space-y-4">
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-[#E7E5E4] pb-4">
@@ -1041,21 +1053,23 @@ export const PlanningReportsPage: React.FC<PlanningReportsPageProps> = ({
           </div>
         </div>
       </section>
+      )}
 
       {/* =================================================================== */}
-      {/* 2º BLOCO: CONSTRUTOR DE RELATÓRIO INDIVIDUAL / CIRCUNSTANCIADO      */}
+      {/* 2ª ABA: CONSTRUTOR DE RELATÓRIO INDIVIDUAL / CIRCUNSTANCIADO        */}
       {/* =================================================================== */}
-      <section id="individual-report-section" className="space-y-6 scroll-mt-24 pt-2 border-t border-[#E7E5E4]">
+      {activeTab === 'individual' && (
+      <section id="individual-report-section" className="space-y-6">
         {/* Header + Goal/Action + Identifier + Type */}
         <div className="bg-white rounded-xl border border-[#E7E5E4] p-6 space-y-5">
           <div className="border-b border-[#E7E5E4] pb-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
             <div>
               <h2 className="text-lg font-semibold text-[#1C1917] flex items-center gap-2">
                 <FileText className="w-5 h-5 text-[#4C1D24]" strokeWidth={1.75} />
-                <span>Construtor de Relatório Individual / Circunstanciado (SEI)</span>
+                <span>Construtor de Relatório Individual / Circunstanciado</span>
               </h2>
               <p className="text-xs text-[#57534E] mt-1">
-                Elabore relatórios formais vinculados às metas do Planejamento 2027, anexe evidências visuais e exporte em Word (.docx) ou PDF pronto para o SEI.
+                Elabore relatórios formais vinculados às metas do Planejamento 2027 para prestação de contas interna, anexe evidências visuais e exporte em Word (.docx) ou PDF.
               </p>
             </div>
             <div className="bg-[#F8F7F6] border border-[#E7E5E4] rounded-lg px-3 py-2 text-[11px]">
@@ -1436,6 +1450,7 @@ export const PlanningReportsPage: React.FC<PlanningReportsPageProps> = ({
           </div>
         </div>
       </section>
+      )}
 
       {/* =================================================================== */}
       {/* KPI BREAKDOWN MODAL (CONSOLIDATED INDICATORS)                       */}

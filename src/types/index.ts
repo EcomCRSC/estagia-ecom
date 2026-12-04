@@ -8,6 +8,7 @@ export type NavPage =
   | 'planning_goals'
   | 'planning_register'
   | 'planning_reports'
+  | 'support'
   | 'settings';
 
 export type CerimonialSubtype =
@@ -230,3 +231,23 @@ export interface ReportSignatureConfig {
   role: string;
   sector: string;
 }
+
+export type SupportRecordType =
+  | 'Erro / Falha Técnica'
+  | 'Sugestão de Melhoria'
+  | 'Ajuste de Texto / Regra';
+
+export type SupportRecordStatus = 'Pendente' | 'Em Análise' | 'Concluído';
+
+export interface SupportRecord {
+  id: string;
+  type: SupportRecordType;
+  page: string;
+  section: string;
+  description: string;
+  author?: string;
+  status: SupportRecordStatus;
+  createdAt: string;
+  updatedAt?: string;
+}
+

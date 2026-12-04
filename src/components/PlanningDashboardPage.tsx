@@ -12,6 +12,9 @@ import {
   Search,
   X,
   ArrowUpDown,
+  Printer,
+  CheckSquare,
+  Square,
 } from 'lucide-react';
 import {
   Goal2027,
@@ -24,6 +27,7 @@ import {
 import { MONTH_NAMES_PT, ACTION_STATUS_OPTIONS } from '../constants/defaultPlanning2027';
 import { getStatusBadgeClasses } from '../utils/statusBadge';
 import { isRecentOrNewAction } from '../utils/dateUtils';
+import { getTodayBrDate } from '../services/storageService';
 import {
   GoalDetailModal,
   ActionExecutionsModal,
@@ -99,6 +103,7 @@ export const PlanningDashboardPage: React.FC<PlanningDashboardPageProps> = ({
   } | null>(null);
   const [selectedExtraModal, setSelectedExtraModal] =
     useState<ExtraordinaryDemand2027 | null>(null);
+  const [selectedMonthActionIds, setSelectedMonthActionIds] = useState<string[]>([]);
 
   const allActionEntries = useMemo(() => {
     const list: Array<{ goal: Goal2027; action: GoalAction2027 }> = [];
@@ -200,8 +205,46 @@ export const PlanningDashboardPage: React.FC<PlanningDashboardPageProps> = ({
     return [];
   }, [activeKpiModal, allActionEntries]);
 
+  const visibleSelectedActions = useMemo(
+    () =>
+      filteredMonthActions.filter(({ action }) =>
+        selectedMonthActionIds.includes(action.id)
+      ),
+    [filteredMonthActions, selectedMonthActionIds]
+  );
+
+  const allVisibleMonthSelected =
+    filteredMonthActions.length > 0 &&
+    filteredMonthActions.every(({ action }) =>
+      selectedMonthActionIds.includes(action.id)
+    );
+
+  const toggleSelectMonthAction = (actionId: string) => {
+    setSelectedMonthActionIds((prev) =>
+      prev.includes(actionId)
+        ? prev.filter((id) => id !== actionId)
+        : [...prev, actionId]
+    );
+  };
+
+  const toggleSelectAllMonthActions = () => {
+    if (allVisibleMonthSelected) {
+      const visibleSet = new Set(filteredMonthActions.map((x) => x.action.id));
+      setSelectedMonthActionIds((prev) => prev.filter((id) => !visibleSet.has(id)));
+    } else {
+      const visibleIds = filteredMonthActions.map((x) => x.action.id);
+      setSelectedMonthActionIds((prev) => Array.from(new Set([...prev, ...visibleIds])));
+    }
+  };
+
+  const handlePrintSelectedActions = () => {
+    if (visibleSelectedActions.length === 0) return;
+    window.print();
+  };
+
   return (
-    <div className="space-y-6">
+    <>
+    <div className="space-y-6 print:hidden">
       {/* Top Bar: Reference Month Selector */}
       <div className="bg-white rounded-xl border border-[#E7E5E4] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -332,18 +375,51 @@ export const PlanningDashboardPage: React.FC<PlanningDashboardPageProps> = ({
       {/* Main Highlight Card: Ações para este Mês (with Filters & Sorting) */}
       <section className="bg-white rounded-xl border border-[#854D0E]/50 overflow-hidden">
         <div className="px-6 py-4 border-b border-[#E7E5E4] bg-[#FBF7EE] space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
             <div>
               <h3 className="text-base font-semibold text-[#4C1D24]">
                 Ações para este Mês ({monthLabel} / 2027)
               </h3>
               <p className="text-xs text-[#57534E] mt-0.5">
-                Clique no rótulo da meta para ver detalhes estratégicos ou no item para inspecionar entregas vinculadas.
+                Clique no rótulo da meta para ver detalhes estratégicos, no item para inspecionar entregas ou marque ações para imprimir.
               </p>
             </div>
-            <span className="text-xs font-mono tabular-nums font-semibold text-[#854D0E]">
-              {filteredMonthActions.length} exibidas
-            </span>
+            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+              <button
+                type="button"
+                onClick={toggleSelectAllMonthActions}
+                disabled={filteredMonthActions.length === 0}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-white border border-[#E7E5E4] hover:border-[#854D0E] text-[#4C1D24] transition-colors disabled:opacity-45 cursor-pointer"
+              >
+                {allVisibleMonthSelected ? (
+                  <CheckSquare className="w-3.5 h-3.5 text-[#4C1D24]" strokeWidth={1.75} />
+                ) : (
+                  <Square className="w-3.5 h-3.5 text-[#854D0E]" strokeWidth={1.75} />
+                )}
+                <span>
+                  {allVisibleMonthSelected ? 'Desmarcar todas' : 'Selecionar todas'}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handlePrintSelectedActions}
+                disabled={visibleSelectedActions.length === 0}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-[#4C1D24] hover:bg-[#632630] text-white transition-colors disabled:opacity-45 cursor-pointer"
+              >
+                <Printer className="w-3.5 h-3.5" strokeWidth={1.75} />
+                <span>
+                  Imprimir Selecionadas
+                  {visibleSelectedActions.length > 0
+                    ? ` (${visibleSelectedActions.length})`
+                    : ''}
+                </span>
+              </button>
+
+              <span className="text-xs font-mono tabular-nums font-semibold text-[#854D0E]">
+                {filteredMonthActions.length} exibidas
+              </span>
+            </div>
           </div>
 
           {/* Filter & Sorting Controls */}
@@ -417,6 +493,7 @@ export const PlanningDashboardPage: React.FC<PlanningDashboardPageProps> = ({
                 action.metaNumerica > 0
                   ? Math.min(100, Math.round((action.realizadoAtual / action.metaNumerica) * 100))
                   : 0;
+              const isChecked = selectedMonthActionIds.includes(action.id);
               return (
                 <div
                   key={action.id}
@@ -429,9 +506,21 @@ export const PlanningDashboardPage: React.FC<PlanningDashboardPageProps> = ({
                       setSelectedActionModal({ goal, action });
                     }
                   }}
-                  className="px-6 py-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4 hover:bg-[#F8F7F6]/80 transition-colors cursor-pointer"
+                  className={`px-6 py-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4 transition-colors cursor-pointer ${
+                    isChecked ? 'bg-[#FBF7EE]/65 hover:bg-[#FBF7EE]' : 'hover:bg-[#F8F7F6]/80'
+                  }`}
                 >
-                  <div className="space-y-1.5 min-w-0 flex-1">
+                  <div className="flex items-start gap-3 min-w-0 flex-1">
+                    <input
+                      type="checkbox"
+                      checked={isChecked}
+                      onChange={() => toggleSelectMonthAction(action.id)}
+                      onClick={(e) => e.stopPropagation()}
+                      aria-label={`Selecionar ação para impressão: ${action.title}`}
+                      className="mt-1 w-4 h-4 rounded border-[#D6D3D1] accent-[#4C1D24] cursor-pointer shrink-0"
+                    />
+
+                    <div className="space-y-1.5 min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <button
                         type="button"
@@ -478,6 +567,7 @@ export const PlanningDashboardPage: React.FC<PlanningDashboardPageProps> = ({
                         Realizado: {action.realizadoAtual} / {action.metaNumerica} {action.unitLabel} ({pct}%)
                       </span>
                     </div>
+                  </div>
                   </div>
 
                   <div
@@ -781,5 +871,66 @@ export const PlanningDashboardPage: React.FC<PlanningDashboardPageProps> = ({
         onDelete={onDeleteExtraordinaryDemand}
       />
     </div>
+
+    {/* Clean Print-Only View for Selected Month Actions */}
+    <section className="hidden print:block bg-white text-[#1C1917] space-y-5">
+      <div className="border-b-2 border-[#4C1D24] pb-3 space-y-1">
+        <div className="text-[11px] font-semibold uppercase tracking-wider text-[#854D0E]">
+          Coordenadoria de Reintegração Social e Cidadania (CRSC) · Equipe de Comunicação (Ecom)
+        </div>
+        <h1 className="text-lg font-bold text-[#4C1D24]">
+          Planejamento Estratégico 2027 — Ações Selecionadas para o Mês
+        </h1>
+        <div className="text-xs text-[#57534E] flex items-center justify-between pt-1">
+          <span>
+            Mês de Referência: <strong className="text-[#1C1917]">{monthLabel} / 2027</strong>
+          </span>
+          <span>
+            Emitido em {getTodayBrDate()} · {visibleSelectedActions.length}{' '}
+            {visibleSelectedActions.length === 1 ? 'ação selecionada' : 'ações selecionadas'}
+          </span>
+        </div>
+      </div>
+
+      <table className="w-full text-left border-collapse text-xs">
+        <thead>
+          <tr className="bg-[#F8F7F6] border-y border-[#D6D3D1] text-[#1C1917]">
+            <th className="py-2 px-2.5 font-semibold w-36">Meta Vinculada</th>
+            <th className="py-2 px-2.5 font-semibold">Ação</th>
+            <th className="py-2 px-2.5 font-semibold w-36">Prazo / Periodicidade</th>
+            <th className="py-2 px-2.5 font-semibold w-32">Realizado / Meta</th>
+            <th className="py-2 px-2.5 font-semibold w-28">Status</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-[#E7E5E4]">
+          {visibleSelectedActions.map(({ goal, action }) => {
+            const pct =
+              action.metaNumerica > 0
+                ? Math.min(100, Math.round((action.realizadoAtual / action.metaNumerica) * 100))
+                : 0;
+            return (
+              <tr key={action.id} className="break-inside-avoid">
+                <td className="py-2.5 px-2.5 align-top font-semibold text-[#4C1D24]">
+                  {goal.number} · {goal.shortTitle}
+                </td>
+                <td className="py-2.5 px-2.5 align-top text-[#1C1917]">
+                  <span className="font-semibold">{action.code}:</span> {action.title}
+                </td>
+                <td className="py-2.5 px-2.5 align-top text-[#57534E]">
+                  {action.deadlineLabel}
+                </td>
+                <td className="py-2.5 px-2.5 align-top font-mono tabular-nums text-[#1C1917]">
+                  {action.realizadoAtual}/{action.metaNumerica} {action.unitLabel} ({pct}%)
+                </td>
+                <td className="py-2.5 px-2.5 align-top font-semibold text-[#1C1917]">
+                  {action.status}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </section>
+    </>
   );
 };

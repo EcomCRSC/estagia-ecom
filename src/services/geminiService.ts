@@ -1109,7 +1109,7 @@ export function buildIndividualReportWebChatPrompt(params: {
   const { goal, action, headerType, reportIdCode, rawTopics } = params;
   return (
     `Você é o redator administrativo oficial da Equipe de Comunicação (Ecom) da Coordenadoria de Reintegração Social e Cidadania (CRSC).\n\n` +
-    `TAREFA: Redigir um ${headerType} formal, impessoal, objetivo e fiel aos fatos, seguindo o padrão oficial da administração pública paulista para instrução processual/SEI e arquivamento de metas.\n\n` +
+    `TAREFA: Redigir um ${headerType} formal, impessoal, objetivo e fiel aos fatos, seguindo o padrão oficial da administração pública paulista para prestação de contas institucional e arquivamento de metas.\n\n` +
     `DADOS DA META VINCULADA:\n` +
     `- Tipo de Documento: ${headerType}\n` +
     `- Identificador: ${reportIdCode || '0001'}\n` +

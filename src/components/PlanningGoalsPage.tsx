@@ -409,7 +409,13 @@ export const PlanningGoalsPage: React.FC<PlanningGoalsPageProps> = ({
                             const linkedCount = registros.activities.filter(
                               (r) => r.goalId === goal.id && r.actionId === action.id
                             ).length;
-                            const isRecent = isRecentOrNewAction(action);
+                            const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
+                            const hasRecentActivity = registros.activities.some((r) => {
+                              if (r.goalId !== goal.id || r.actionId !== action.id) return false;
+                              const ts = new Date(r.createdAt).getTime();
+                              return !Number.isNaN(ts) && Date.now() - ts <= sevenDaysMs;
+                            });
+                            const isRecent = isRecentOrNewAction(action) || hasRecentActivity;
 
                             return (
                               <tr
@@ -422,11 +428,6 @@ export const PlanningGoalsPage: React.FC<PlanningGoalsPageProps> = ({
                                     <span className="font-semibold text-[#4C1D24]">
                                       {action.code}
                                     </span>
-                                    {isRecent && (
-                                      <span className="inline-flex items-center px-2 py-0.5 rounded-md border border-[#854D0E]/40 bg-[#FBF7EE] text-[10px] font-semibold text-[#854D0E]">
-                                        Nova ação registrada
-                                      </span>
-                                    )}
                                     {linkedCount > 0 && (
                                       <span className="text-[10px] font-mono text-[#57534E]">
                                         ({linkedCount}{' '}
@@ -434,8 +435,13 @@ export const PlanningGoalsPage: React.FC<PlanningGoalsPageProps> = ({
                                       </span>
                                     )}
                                   </div>
-                                  <div className="text-[#1C1917] mt-0.5 font-medium">
-                                    {action.title}
+                                  <div className="text-[#1C1917] mt-0.5 font-medium flex flex-wrap items-center gap-2">
+                                    <span>{action.title}</span>
+                                    {isRecent && (
+                                      <span className="inline-flex items-center px-2.5 py-0.5 rounded-full border border-[#854D0E]/50 bg-[#FBF7EE] text-[10px] font-semibold text-[#4C1D24] whitespace-nowrap">
+                                        Nova ação registrada
+                                      </span>
+                                    )}
                                   </div>
                                 </td>
                                 <td className="py-3 px-3" onClick={(e) => e.stopPropagation()}>

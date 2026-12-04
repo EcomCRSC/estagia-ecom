@@ -1,14 +1,15 @@
-import { KnowledgeBase, Goal2027, PlanningRegistros2027 } from '../types';
+import { KnowledgeBase, Goal2027, PlanningRegistros2027, SupportRecord } from '../types';
 
 export const DEFAULT_GAS_URL =
   'https://script.google.com/macros/s/AKfycbzkWsivnJ9r9oIEft3PPH70bAigw95o6P4knDthXRwb-KCQyq1dqubs_Ly8IwaCcXAU/exec';
 
-export type SheetTabName = 'Configuracoes' | 'Metas_2027' | 'Registros_2027';
+export type SheetTabName = 'Configuracoes' | 'Metas_2027' | 'Registros_2027' | 'Apontamentos';
 
 export interface SheetsSyncPayload {
   knowledgeBase?: KnowledgeBase;
   goals2027?: Goal2027[];
   registros2027?: PlanningRegistros2027;
+  apontamentos?: SupportRecord[];
   syncedAt?: string;
 }
 
@@ -73,6 +74,9 @@ export async function pullAllFromSheets(appsScriptUrl: string): Promise<SheetsSy
   const rawRegistros = tryParseJsonIfString(
     parsed?.registros ?? parsed?.Registros_2027 ?? parsed?.registros2027
   );
+  const rawApontamentos = tryParseJsonIfString(
+    parsed?.apontamentos ?? parsed?.Apontamentos
+  );
 
   const knowledgeBase =
     rawConfig &&
@@ -95,16 +99,21 @@ export async function pullAllFromSheets(appsScriptUrl: string): Promise<SheetsSy
       ? (rawRegistros as PlanningRegistros2027)
       : undefined;
 
+  const apontamentos = Array.isArray(rawApontamentos)
+    ? (rawApontamentos as SupportRecord[])
+    : undefined;
+
   return {
     knowledgeBase,
     goals2027,
     registros2027,
+    apontamentos,
     syncedAt: parsed?.syncedAt || new Date().toISOString(),
   };
 }
 
 /**
- * Sends a partial update mapped to { config?, metas?, registros? } via POST (text/plain;charset=utf-8).
+ * Sends a partial update mapped to { config?, metas?, registros?, apontamentos? } via POST (text/plain;charset=utf-8).
  */
 export async function pushTabToSheets(
   appsScriptUrl: string,
@@ -116,6 +125,7 @@ export async function pushTabToSheets(
   if (tab === 'Configuracoes') bodyPayload.config = data;
   if (tab === 'Metas_2027') bodyPayload.metas = data;
   if (tab === 'Registros_2027') bodyPayload.registros = data;
+  if (tab === 'Apontamentos') bodyPayload.apontamentos = data;
 
   const res = await fetch(url, {
     method: 'POST',
@@ -153,6 +163,7 @@ export async function pushAllToSheets(
     knowledgeBase: KnowledgeBase;
     goals2027: Goal2027[];
     registros2027: PlanningRegistros2027;
+    apontamentos?: SupportRecord[];
   }
 ): Promise<void> {
   const url = validateAppsScriptUrl(appsScriptUrl);
@@ -166,6 +177,7 @@ export async function pushAllToSheets(
       config: payload.knowledgeBase,
       metas: payload.goals2027,
       registros: payload.registros2027,
+      apontamentos: payload.apontamentos ?? [],
     }),
   });
 
@@ -218,6 +230,7 @@ function doGet(e) {
     config: readTabJson(ss, 'Configuracoes') || {},
     metas: readTabJson(ss, 'Metas_2027') || [],
     registros: readTabJson(ss, 'Registros_2027') || {},
+    apontamentos: readTabJson(ss, 'Apontamentos') || [],
     syncedAt: new Date().toISOString()
   };
   return ContentService
@@ -231,6 +244,7 @@ function doPost(e) {
   if (body.config !== undefined) writeTabJson(ss, 'Configuracoes', body.config);
   if (body.metas !== undefined) writeTabJson(ss, 'Metas_2027', body.metas);
   if (body.registros !== undefined) writeTabJson(ss, 'Registros_2027', body.registros);
+  if (body.apontamentos !== undefined) writeTabJson(ss, 'Apontamentos', body.apontamentos);
   return ContentService
     .createTextOutput(JSON.stringify({ ok: true, syncedAt: new Date().toISOString() }))
     .setMimeType(ContentService.MimeType.JSON);

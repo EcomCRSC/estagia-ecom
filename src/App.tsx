@@ -13,6 +13,7 @@ import { PlanningDashboardPage } from './components/PlanningDashboardPage';
 import { PlanningGoalsPage } from './components/PlanningGoalsPage';
 import { PlanningRegisterPage, RegisterTab } from './components/PlanningRegisterPage';
 import { PlanningReportsPage } from './components/PlanningReportsPage';
+import { SupportFeedbackPage } from './components/SupportFeedbackPage';
 import { SettingsPage } from './components/SettingsPage';
 import { RegisterDeliveryModal } from './components/RegisterDeliveryModal';
 import {
@@ -29,6 +30,8 @@ import {
   QuickDiaryItem2027,
   ExtraordinaryDemand2027,
   ValidationStatus,
+  SupportRecord,
+  SupportRecordStatus,
 } from './types';
 import {
   loadKnowledgeBase,
@@ -43,6 +46,9 @@ import {
   loadRegistros2027,
   saveRegistros2027,
   normalizeRegistros2027,
+  loadApontamentos,
+  saveApontamentos,
+  normalizeApontamentos,
   getTodayBrDate,
 } from './services/storageService';
 import { extractMonthFromRecord } from './utils/dateUtils';
@@ -105,6 +111,7 @@ export default function App() {
   const [goals2027, setGoals2027] = useState<Goal2027[]>(loadGoals2027);
   const [registros2027, setRegistros2027] =
     useState<PlanningRegistros2027>(loadRegistros2027);
+  const [apontamentos, setApontamentos] = useState<SupportRecord[]>(loadApontamentos);
   const [isSyncingSheets, setIsSyncingSheets] = useState<boolean>(false);
   const [cloudSyncStatus, setCloudSyncStatus] = useState<CloudSyncStatus>(() => {
     const initialKb = loadKnowledgeBase();
@@ -114,8 +121,13 @@ export default function App() {
   });
   const [cloudSyncError, setCloudSyncError] = useState<string | null>(null);
 
-  const latestDataRef = useRef({ knowledgeBase, goals2027, registros2027 });
-  latestDataRef.current = { knowledgeBase, goals2027, registros2027 };
+  const latestDataRef = useRef({
+    knowledgeBase,
+    goals2027,
+    registros2027,
+    apontamentos,
+  });
+  latestDataRef.current = { knowledgeBase, goals2027, registros2027, apontamentos };
   const autoSyncTimerRef = useRef<number | null>(null);
   const syncSeqRef = useRef<number>(0);
 
@@ -174,6 +186,7 @@ export default function App() {
         knowledgeBase: snapshot.knowledgeBase,
         goals2027: snapshot.goals2027,
         registros2027: snapshot.registros2027,
+        apontamentos: snapshot.apontamentos,
       });
       const syncedAt = new Date().toISOString();
       setKnowledgeBase((prev) => {
@@ -247,6 +260,29 @@ export default function App() {
     saveRegistros2027(updatedRegistros);
     latestDataRef.current = { ...latestDataRef.current, registros2027: updatedRegistros };
     scheduleAutoSync();
+  };
+
+  const handleUpdateApontamentos = (updatedApontamentos: SupportRecord[]) => {
+    setApontamentos(updatedApontamentos);
+    saveApontamentos(updatedApontamentos);
+    latestDataRef.current = { ...latestDataRef.current, apontamentos: updatedApontamentos };
+    scheduleAutoSync();
+  };
+
+  const handleAddSupportRecord = (record: SupportRecord) => {
+    handleUpdateApontamentos([record, ...apontamentos]);
+  };
+
+  const handleUpdateSupportStatus = (id: string, status: SupportRecordStatus) => {
+    const nowIso = new Date().toISOString();
+    const updated = apontamentos.map((item) =>
+      item.id === id ? { ...item, status, updatedAt: nowIso } : item
+    );
+    handleUpdateApontamentos(updated);
+  };
+
+  const handleDeleteSupportRecord = (id: string) => {
+    handleUpdateApontamentos(apontamentos.filter((item) => item.id !== id));
   };
 
   // Activity & Goal linkage handlers
@@ -646,6 +682,11 @@ export default function App() {
         setRegistros2027(nextReg);
         saveRegistros2027(nextReg);
       }
+      if (pulled.apontamentos) {
+        const nextApont = normalizeApontamentos(pulled.apontamentos);
+        setApontamentos(nextApont);
+        saveApontamentos(nextApont);
+      }
       setCloudSyncStatus('synced');
     } catch (err: any) {
       setCloudSyncStatus('error');
@@ -740,10 +781,15 @@ export default function App() {
             setFocusedGoalId(null);
             setFocusExtraordinarySection(false);
           }
+          if (page !== 'planning_reports') {
+            setPrefillReportRequest(null);
+          }
           setActivePage(page);
+          window.scrollTo(0, 0);
         }}
         historyCount={draftHistory.length}
         pendingDiaryCount={registros2027.quickDiary.length}
+        pendingSupportCount={apontamentos.filter((a) => a.status !== 'Concluído').length}
         hasAppsScriptConfigured={hasAppsScriptConfigured}
         hasAnyAiConfigured={hasAnyAiConfigured}
         cloudSyncStatus={cloudSyncStatus}
@@ -757,9 +803,9 @@ export default function App() {
       />
 
       {/* Right Shell */}
-      <div className="flex-1 flex flex-col min-w-0 lg:pl-64">
+      <div className="flex-1 flex flex-col min-w-0 lg:pl-64 print:pl-0">
         {/* Clean Top Institutional Bar */}
-        <header className="bg-white border-b border-[#E7E5E4] sticky top-0 z-30">
+        <header className="bg-white border-b border-[#E7E5E4] sticky top-0 z-30 print:hidden">
           <div className="px-4 sm:px-8 py-4 flex items-center justify-between gap-4">
             <div className="flex items-center gap-3 min-w-0">
               <button
@@ -932,6 +978,17 @@ export default function App() {
             />
           )}
 
+          {/* RODAPÉ: APRIMORAMENTO E SUPORTE */}
+          {activePage === 'support' && (
+            <SupportFeedbackPage
+              apontamentos={apontamentos}
+              hasAppsScriptUrl={hasAppsScriptConfigured}
+              onAddRecord={handleAddSupportRecord}
+              onUpdateStatus={handleUpdateSupportStatus}
+              onDeleteRecord={handleDeleteSupportRecord}
+            />
+          )}
+
           {/* RODAPÉ: CONFIGURAÇÕES E SINCRONIZAÇÃO */}
           {activePage === 'settings' && (
             <SettingsPage
@@ -939,12 +996,14 @@ export default function App() {
               draftHistory={draftHistory}
               goals2027={goals2027}
               registros2027={registros2027}
+              apontamentos={apontamentos}
               serverHasEnvKey={serverStatus.hasEnvKey}
               isSyncingSheets={isSyncingSheets}
               onUpdateKnowledgeBase={handleUpdateKnowledgeBase}
               onUpdateHistory={setDraftHistory}
               onUpdateGoals2027={handleUpdateGoals2027}
               onUpdateRegistros2027={handleUpdateRegistros2027}
+              onUpdateApontamentos={handleUpdateApontamentos}
               onPushAllToSheets={handlePushAllToSheets}
               onPullAllFromSheets={handlePullAllFromSheets}
             />

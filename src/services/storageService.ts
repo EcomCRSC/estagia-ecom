@@ -6,6 +6,9 @@ import {
   Goal2027,
   PlanningRegistros2027,
   ReportSignatureConfig,
+  SupportRecord,
+  SupportRecordType,
+  SupportRecordStatus,
 } from '../types';
 import {
   DEFAULT_KNOWLEDGE_BASE,
@@ -24,6 +27,7 @@ const HISTORY_STORAGE_KEY = 'estagia_ecom_draft_history_v1';
 const GOALS_STORAGE_KEY = 'estagia_ecom_metas_2027_v1';
 const REGISTROS_STORAGE_KEY = 'estagia_ecom_registros_2027_v1';
 const REPORT_SIGNATURE_STORAGE_KEY = 'estagia_ecom_report_signature_v1';
+const APONTAMENTOS_STORAGE_KEY = 'estagia_ecom_apontamentos_v1';
 const MAX_HISTORY_ITEMS = 20;
 
 function sanitizeReferenceFiles(files: any[] | undefined) {
@@ -312,6 +316,49 @@ export function saveReportSignature(sig: ReportSignatureConfig): void {
   }
 }
 
+export function normalizeApontamentos(raw: unknown): SupportRecord[] {
+  if (!Array.isArray(raw)) return [];
+  const validTypes: SupportRecordType[] = [
+    'Erro / Falha Técnica',
+    'Sugestão de Melhoria',
+    'Ajuste de Texto / Regra',
+  ];
+  const validStatuses: SupportRecordStatus[] = ['Pendente', 'Em Análise', 'Concluído'];
+  return raw
+    .filter((item) => item && typeof item === 'object')
+    .map((item: any) => ({
+      id: String(item.id || `sup_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`),
+      type: validTypes.includes(item.type) ? item.type : 'Sugestão de Melhoria',
+      page: String(item.page || 'Geral'),
+      section: String(item.section || 'Geral da Página'),
+      description: String(item.description || ''),
+      author: item.author ? String(item.author) : '',
+      status: validStatuses.includes(item.status) ? item.status : 'Pendente',
+      createdAt: String(item.createdAt || new Date().toISOString()),
+      updatedAt: item.updatedAt ? String(item.updatedAt) : undefined,
+    }))
+    .filter((item) => item.description.trim().length > 0);
+}
+
+export function loadApontamentos(): SupportRecord[] {
+  try {
+    const raw = localStorage.getItem(APONTAMENTOS_STORAGE_KEY);
+    if (!raw) return [];
+    return normalizeApontamentos(JSON.parse(raw));
+  } catch (err) {
+    console.error('Falha ao carregar apontamentos de suporte:', err);
+    return [];
+  }
+}
+
+export function saveApontamentos(items: SupportRecord[]): void {
+  try {
+    localStorage.setItem(APONTAMENTOS_STORAGE_KEY, JSON.stringify(items));
+  } catch (err) {
+    console.error('Falha ao salvar apontamentos de suporte:', err);
+  }
+}
+
 // ============================================================================
 // BACKUP COMPLETO (.JSON)
 // ============================================================================
@@ -320,7 +367,8 @@ export function exportFullBackupJson(
   kb: KnowledgeBase,
   history: DraftHistoryItem[],
   goals2027?: Goal2027[],
-  registros2027?: PlanningRegistros2027
+  registros2027?: PlanningRegistros2027,
+  apontamentos?: SupportRecord[]
 ): void {
   const date = new Date().toISOString().slice(0, 10);
   const payload = {
@@ -330,6 +378,7 @@ export function exportFullBackupJson(
     draftHistory: history,
     goals2027: goals2027 || loadGoals2027(),
     registros2027: registros2027 || loadRegistros2027(),
+    apontamentos: apontamentos || loadApontamentos(),
   };
   const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
   saveAs(blob, `backup_estagia_ecom_${date}.json`);
@@ -340,6 +389,7 @@ export function importFullBackupJson(file: File): Promise<{
   draftHistory?: DraftHistoryItem[];
   goals2027?: Goal2027[];
   registros2027?: PlanningRegistros2027;
+  apontamentos?: SupportRecord[];
 }> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -369,11 +419,16 @@ export function importFullBackupJson(file: File): Promise<{
             ? normalizeRegistros2027(parsed.registros2027)
             : undefined;
 
+        const importedApontamentos = Array.isArray(parsed.apontamentos)
+          ? normalizeApontamentos(parsed.apontamentos)
+          : undefined;
+
         resolve({
           knowledgeBase: mergedKb,
           draftHistory: importedHistory,
           goals2027: importedGoals,
           registros2027: importedRegistros,
+          apontamentos: importedApontamentos,
         });
       } catch (err) {
         reject(err);

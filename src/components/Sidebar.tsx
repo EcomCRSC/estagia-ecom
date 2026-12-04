@@ -14,6 +14,7 @@ import {
   Cloud,
   CloudOff,
   RefreshCw,
+  MessageSquarePlus,
 } from 'lucide-react';
 import { NavPage, CloudSyncStatus } from '../types';
 
@@ -22,6 +23,7 @@ interface SidebarProps {
   onSelectPage: (page: NavPage) => void;
   historyCount: number;
   pendingDiaryCount: number;
+  pendingSupportCount?: number;
   hasAppsScriptConfigured: boolean;
   hasAnyAiConfigured: boolean;
   cloudSyncStatus: CloudSyncStatus;
@@ -37,6 +39,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onSelectPage,
   historyCount,
   pendingDiaryCount,
+  pendingSupportCount = 0,
   hasAppsScriptConfigured,
   hasAnyAiConfigured,
   cloudSyncStatus,
@@ -116,6 +119,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     );
   };
 
+  const isSupportActive = activePage === 'support';
   const isSettingsActive = activePage === 'settings';
 
   const formattedSyncTime = (() => {
@@ -141,7 +145,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       )}
 
       <aside
-        className={`fixed inset-y-0 left-0 z-50 w-64 bg-[#4C1D24] text-white flex flex-col border-r border-[#3B151B] transition-transform duration-200 lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-50 w-64 bg-[#4C1D24] text-white flex flex-col border-r border-[#3B151B] transition-transform duration-200 lg:translate-x-0 print:hidden ${
           mobileOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
@@ -257,6 +261,31 @@ export const Sidebar: React.FC<SidebarProps> = ({
               </button>
             )}
           </div>
+
+          <button
+            type="button"
+            onClick={() => handleNavClick('support')}
+            className={`w-full flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+              isSupportActive
+                ? 'bg-[#632630] text-white ring-1 ring-[#854D0E]/80'
+                : 'text-[#E7E5E4]/85 hover:bg-[#632630]/60 hover:text-white'
+            }`}
+          >
+            <span className="flex items-center gap-2.5 min-w-0">
+              <MessageSquarePlus
+                className={`w-4 h-4 shrink-0 ${
+                  isSupportActive ? 'text-[#FDE68A]' : 'text-[#E7E5E4]/75'
+                }`}
+                strokeWidth={1.75}
+              />
+              <span className="truncate">Aprimoramento e Suporte</span>
+            </span>
+            {pendingSupportCount > 0 && (
+              <span className="text-[11px] font-mono tabular-nums text-[#FDE68A] shrink-0">
+                {pendingSupportCount}
+              </span>
+            )}
+          </button>
 
           <button
             type="button"

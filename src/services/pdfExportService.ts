@@ -41,7 +41,7 @@ export function buildIndividualReportBaseFilename(
 }
 
 /**
- * Exports an Individual / Circumstantiated Action Report as a clean, SEI-ready PDF using jsPDF.
+ * Exports an Individual / Circumstantiated Action Report as a clean institutional PDF using jsPDF.
  */
 export async function exportIndividualReportPdf(
   params: IndividualReportExportParams
