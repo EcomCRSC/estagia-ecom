@@ -59,14 +59,14 @@ function formatRequestDateTime(dataRecebimento?: string): string {
 function getPendingTypeBadgeClasses(type: PendingRequestType): string {
   switch (type) {
     case 'Inauguração':
-      return 'bg-[#4C1D24]/10 text-[#4C1D24] border-[#4C1D24]/30';
+      return 'bg-emerald-700 text-white';
     case 'Evento':
-      return 'bg-[#FBF7EE] text-[#854D0E] border-[#854D0E]/35';
+      return 'bg-amber-700 text-white';
     case 'Arte':
-      return 'bg-purple-50 text-purple-900 border-purple-200';
+      return 'bg-purple-800 text-white';
     case 'Sugestão de pauta':
     default:
-      return 'bg-sky-50 text-sky-900 border-sky-200';
+      return 'bg-sky-700 text-white';
   }
 }
 
@@ -219,27 +219,28 @@ export const PendingRequestsPage: React.FC<PendingRequestsPageProps> = ({
         </div>
       )}
 
-      {/* Compact List or Empty State */}
+      {/* Continuous Inbox-Style List (Zebra Sutil) or Empty State */}
       {filteredPendingRequests.length === 0 ? (
-        <div className="bg-white rounded-xl border border-[#E7E5E4] p-10 text-center space-y-2.5">
-          <div className="w-11 h-11 mx-auto rounded-lg bg-[#F8F7F6] border border-[#E7E5E4] flex items-center justify-center text-[#854D0E]">
+        <div className="bg-white rounded-xl border border-stone-200 p-10 text-center space-y-2.5">
+          <div className="w-11 h-11 mx-auto rounded-lg bg-[#F8F7F6] border border-stone-200 flex items-center justify-center text-[#854D0E]">
             <Inbox className="w-5 h-5" strokeWidth={1.75} />
           </div>
-          <p className="text-sm font-semibold text-[#1C1917]">
+          <p className="text-sm font-semibold text-stone-800">
             {pendingRequests.length === 0
               ? 'Nenhuma solicitação pendente na fila'
               : 'Nenhuma solicitação encontrada para este filtro'}
           </p>
-          <p className="text-xs text-[#57534E] max-w-md mx-auto leading-relaxed">
+          <p className="text-xs text-stone-600 max-w-md mx-auto leading-relaxed">
             {pendingRequests.length === 0
               ? 'Novos pedidos registrados na aba Solicitacoes_Pendentes da planilha sincronizada aparecerão automaticamente aqui para produção textual ou criação de arte.'
               : 'Selecione outro tipo de solicitação acima para visualizar os demais pedidos da fila.'}
           </p>
         </div>
       ) : (
-        <div className="space-y-3">
-          {filteredPendingRequests.map((item) => {
+        <div className="bg-white border border-stone-200 rounded-xl overflow-hidden divide-y divide-stone-200">
+          {filteredPendingRequests.map((item, idx) => {
             const isExpanded = Boolean(expandedRequestIds[item.id]);
+            const isEvenRow = idx % 2 === 1;
             const isArte = item.type === 'Arte';
             const canAlsoSendToDesign = item.type === 'Evento' || item.type === 'Inauguração';
             const chosenFormats = getFormatsForRequest(item);
@@ -247,11 +248,8 @@ export const PendingRequestsPage: React.FC<PendingRequestsPageProps> = ({
             const isCopied = copiedRequestId === item.id;
 
             return (
-              <article
-                key={item.id}
-                className="bg-white rounded-xl border border-[#E7E5E4] overflow-hidden hover:border-[#854D0E]/50 transition-colors"
-              >
-                {/* Compact Clickable Header Row (Accordion Trigger) */}
+              <div key={item.id}>
+                {/* Compact Inbox Row (Zebra Sutil + Aligned Columns) */}
                 <button
                   type="button"
                   onClick={() =>
@@ -261,209 +259,220 @@ export const PendingRequestsPage: React.FC<PendingRequestsPageProps> = ({
                     }))
                   }
                   aria-expanded={isExpanded}
-                  className="w-full px-5 py-3.5 text-left flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 hover:bg-[#F8F7F6]/60 transition-colors cursor-pointer"
+                  className={`w-full px-5 py-3.5 text-left flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-4 transition-colors cursor-pointer ${
+                    isEvenRow ? 'bg-[#FAF9F6]' : 'bg-white'
+                  } hover:bg-stone-100/80`}
                 >
-                  <div className="flex flex-wrap items-center gap-2.5 min-w-0 flex-1">
-                    <span
-                      className={`inline-flex items-center px-2.5 py-0.5 rounded-md border text-xs font-semibold shrink-0 ${getPendingTypeBadgeClasses(
-                        item.type
-                      )}`}
-                    >
-                      {item.type}
-                    </span>
-
-                    <h3 className="text-sm font-semibold text-[#1C1917] leading-snug truncate">
+                  {/* Esquerda (flex-1): Título da Solicitação em destaque */}
+                  <div className="min-w-0 flex-1 flex items-center gap-2">
+                    <h3 className="text-sm font-semibold text-stone-900 leading-snug truncate">
                       {item.subject}
                     </h3>
 
                     {item.requester && (
-                      <span className="text-xs text-[#57534E] truncate hidden md:inline">
+                      <span className="text-xs text-stone-500 truncate hidden lg:inline shrink-0 max-w-[200px]">
                         · {item.requester}
                       </span>
                     )}
                   </div>
 
-                  <div className="flex items-center gap-3 shrink-0">
-                    <span className="inline-flex items-center gap-1.5 text-xs text-[#57534E] font-mono tabular-nums">
-                      <Calendar
-                        className="w-3.5 h-3.5 text-[#854D0E] shrink-0"
-                        strokeWidth={1.75}
-                      />
-                      <span>{formatRequestDateTime(item.dataRecebimento)}</span>
-                    </span>
+                  {/* Direita (alinhados verticalmente): Etiqueta do Tipo + Data/Horário + Chevron */}
+                  <div className="flex flex-wrap sm:flex-nowrap items-center justify-between sm:justify-end gap-3 sm:gap-4 shrink-0">
+                    <div className="sm:w-40 flex items-center sm:justify-end shrink-0">
+                      <span
+                        className={`inline-flex items-center justify-center text-xs font-semibold px-3 py-1 rounded-full whitespace-nowrap ${getPendingTypeBadgeClasses(
+                          item.type
+                        )}`}
+                      >
+                        {item.type}
+                      </span>
+                    </div>
 
-                    <span className="text-[#57534E]">
-                      {isExpanded ? (
-                        <ChevronUp className="w-4 h-4" strokeWidth={1.75} />
-                      ) : (
-                        <ChevronDown className="w-4 h-4" strokeWidth={1.75} />
-                      )}
-                    </span>
+                    <div className="flex items-center justify-end gap-3 shrink-0">
+                      <span className="inline-flex items-center sm:justify-end gap-1.5 text-xs text-stone-600 font-mono tabular-nums whitespace-nowrap sm:w-44">
+                        <Calendar
+                          className="w-3.5 h-3.5 text-stone-500 shrink-0"
+                          strokeWidth={1.75}
+                        />
+                        <span>{formatRequestDateTime(item.dataRecebimento)}</span>
+                      </span>
+
+                      <span className="text-stone-500 shrink-0">
+                        {isExpanded ? (
+                          <ChevronUp className="w-4 h-4" strokeWidth={1.75} />
+                        ) : (
+                          <ChevronDown className="w-4 h-4" strokeWidth={1.75} />
+                        )}
+                      </span>
+                    </div>
                   </div>
                 </button>
 
-                {/* Expanded Clean Selectable Content Box */}
+                {/* Accordion Details Panel: Full Form Text + Format Selectors + Action Buttons */}
                 {isExpanded && (
-                  <div className="px-5 pb-4 pt-1 border-t border-[#E7E5E4] bg-[#F8F7F6]/40 space-y-2.5">
-                    <div className="flex items-center justify-between gap-2 pt-2">
-                      <span className="text-[11px] font-semibold uppercase tracking-wider text-[#57534E]">
-                        Conteúdo Completo do Formulário
-                      </span>
-                      {item.content.trim().length > 0 && (
-                        <button
-                          type="button"
-                          onClick={() => handleCopyRequestContent(item)}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-[#E7E5E4] bg-white hover:bg-[#F8F7F6] text-[11px] font-medium text-[#1C1917] transition-colors cursor-pointer"
-                        >
-                          {isCopied ? (
-                            <>
-                              <Check className="w-3 h-3 text-[#854D0E]" strokeWidth={1.75} />
-                              <span>Copiado</span>
-                            </>
-                          ) : (
-                            <>
-                              <Copy className="w-3 h-3" strokeWidth={1.75} />
-                              <span>Copiar texto</span>
-                            </>
-                          )}
-                        </button>
-                      )}
+                  <div className="bg-stone-50/90 p-5 border-t border-stone-200 space-y-4">
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-semibold text-stone-700">
+                          Conteúdo completo do formulário
+                        </span>
+                        {item.content.trim().length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => handleCopyRequestContent(item)}
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-stone-200 bg-white hover:bg-stone-100 text-[11px] font-medium text-stone-800 transition-colors cursor-pointer whitespace-nowrap"
+                          >
+                            {isCopied ? (
+                              <>
+                                <Check className="w-3 h-3 text-[#854D0E]" strokeWidth={1.75} />
+                                <span>Copiado</span>
+                              </>
+                            ) : (
+                              <>
+                                <Copy className="w-3 h-3 text-stone-600" strokeWidth={1.75} />
+                                <span>Copiar texto</span>
+                              </>
+                            )}
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="p-3.5 rounded-lg bg-white border border-stone-200 text-xs text-stone-800 whitespace-pre-wrap break-words leading-relaxed select-text max-h-80 overflow-y-auto">
+                        {item.content.trim() || '(Sem conteúdo textual informado no formulário)'}
+                      </div>
                     </div>
 
-                    <div className="p-3.5 rounded-lg bg-white border border-[#E7E5E4] text-xs text-[#1C1917] whitespace-pre-wrap break-words leading-relaxed select-text max-h-80 overflow-y-auto">
-                      {item.content.trim() || '(Sem conteúdo textual informado no formulário)'}
+                    {/* Format Selector (or Design Indicator) + Action Buttons */}
+                    <div className="pt-3 border-t border-stone-200 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                      {isArte ? (
+                        <div className="flex items-center gap-2 text-xs text-stone-600">
+                          <Palette className="w-3.5 h-3.5 text-purple-800 shrink-0" strokeWidth={1.75} />
+                          <span>
+                            Demanda gráfica direcionada ao{' '}
+                            <strong className="text-stone-900 font-semibold">
+                              Estúdio Criativo (Design)
+                            </strong>
+                          </span>
+                        </div>
+                      ) : (
+                        <div className="flex flex-wrap items-center gap-3">
+                          <span className="text-xs font-semibold text-stone-700">
+                            Formatos:
+                          </span>
+                          <div className="flex flex-wrap items-center gap-2">
+                            {FORMAT_OPTIONS.map((fmt) => {
+                              const checked = chosenFormats.includes(fmt.id);
+                              return (
+                                <label
+                                  key={fmt.id}
+                                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-xs font-medium transition-colors cursor-pointer select-none whitespace-nowrap ${
+                                    checked
+                                      ? 'bg-[#4C1D24]/10 border-[#4C1D24]/45 text-[#4C1D24] font-semibold'
+                                      : 'bg-white border-stone-200 text-stone-600 hover:border-[#854D0E]/50 hover:text-stone-800'
+                                  }`}
+                                >
+                                  <input
+                                    type="checkbox"
+                                    checked={checked}
+                                    onChange={() => handleToggleRequestFormat(item, fmt.id)}
+                                    className="w-3.5 h-3.5 rounded border-stone-300 accent-[#4C1D24] cursor-pointer"
+                                  />
+                                  <span>{fmt.label}</span>
+                                </label>
+                              );
+                            })}
+                          </div>
+                          {chosenFormats.length === 0 && (
+                            <span className="text-[11px] font-medium text-[#991B1B]">
+                              Selecione ao menos 1 formato
+                            </span>
+                          )}
+                        </div>
+                      )}
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => handleStartProduction(item)}
+                          disabled={!isArte && chosenFormats.length === 0}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-[#4C1D24] hover:bg-[#632630] text-white transition-colors disabled:opacity-45 cursor-pointer whitespace-nowrap"
+                        >
+                          {isArte ? (
+                            <Palette className="w-3.5 h-3.5" strokeWidth={1.75} />
+                          ) : (
+                            <Play className="w-3.5 h-3.5" strokeWidth={1.75} />
+                          )}
+                          <span>Iniciar Produção</span>
+                        </button>
+
+                        {canAlsoSendToDesign && (
+                          <button
+                            type="button"
+                            onClick={() => onSendToDesign(item)}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-white hover:bg-[#FBF7EE] text-[#4C1D24] border border-[#854D0E]/50 transition-colors cursor-pointer whitespace-nowrap"
+                            title="Abrir no Estúdio Criativo (Design) com o briefing preenchido"
+                          >
+                            <Palette className="w-3.5 h-3.5 text-[#854D0E]" strokeWidth={1.75} />
+                            <span>Enviar para Design</span>
+                          </button>
+                        )}
+
+                        <button
+                          type="button"
+                          onClick={() => onArchivePendingRequest(item.id)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-200 transition-colors cursor-pointer whitespace-nowrap"
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5" strokeWidth={1.75} />
+                          <span>Concluído</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => exportPendingRequestPdf(item)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-white hover:bg-stone-100 text-stone-800 border border-stone-200 hover:border-[#854D0E] transition-colors cursor-pointer whitespace-nowrap"
+                        >
+                          <FileDown className="w-3.5 h-3.5 text-[#854D0E]" strokeWidth={1.75} />
+                          <span>Exportar PDF</span>
+                        </button>
+
+                        {isConfirmingDelete ? (
+                          <div className="flex flex-wrap items-center gap-1.5 pl-1">
+                            <span className="text-[11px] font-semibold text-[#991B1B]">
+                              Excluir?
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onDeletePendingRequest(item.id);
+                                setConfirmDeleteId(null);
+                              }}
+                              className="px-2.5 py-1 rounded-md text-[11px] font-semibold bg-[#991B1B] hover:bg-red-900 text-white transition-colors cursor-pointer"
+                            >
+                              Confirmar
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteId(null)}
+                              className="px-2.5 py-1 rounded-md text-[11px] font-medium text-stone-600 hover:text-stone-800 border border-stone-200 bg-white transition-colors cursor-pointer"
+                            >
+                              Cancelar
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteId(item.id)}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-white hover:bg-red-50 text-stone-600 hover:text-[#991B1B] border border-stone-200 hover:border-red-200 transition-colors cursor-pointer whitespace-nowrap"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" strokeWidth={1.75} />
+                            <span>Excluir</span>
+                          </button>
+                        )}
+                      </div>
                     </div>
                   </div>
                 )}
-
-                {/* Compact Toolbar: Format Selector (for text demands) or Design indicator + Action Buttons */}
-                <div className="px-5 py-3 border-t border-[#E7E5E4] bg-[#F8F7F6]/70 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-                  {isArte ? (
-                    <div className="flex items-center gap-2 text-xs text-[#57534E]">
-                      <Palette className="w-3.5 h-3.5 text-purple-800 shrink-0" strokeWidth={1.75} />
-                      <span>
-                        Demanda gráfica direcionada ao{' '}
-                        <strong className="text-[#1C1917]">Estúdio Criativo (Design)</strong>
-                      </span>
-                    </div>
-                  ) : (
-                    <div className="flex flex-wrap items-center gap-3">
-                      <span className="text-[11px] font-semibold text-[#57534E]">
-                        Formatos:
-                      </span>
-                      <div className="flex flex-wrap items-center gap-2">
-                        {FORMAT_OPTIONS.map((fmt) => {
-                          const checked = chosenFormats.includes(fmt.id);
-                          return (
-                            <label
-                              key={fmt.id}
-                              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-xs font-medium transition-colors cursor-pointer select-none ${
-                                checked
-                                  ? 'bg-white border-[#4C1D24]/45 text-[#4C1D24] font-semibold'
-                                  : 'bg-white/60 border-[#E7E5E4] text-[#57534E] hover:border-[#854D0E]/50'
-                              }`}
-                            >
-                              <input
-                                type="checkbox"
-                                checked={checked}
-                                onChange={() => handleToggleRequestFormat(item, fmt.id)}
-                                className="w-3.5 h-3.5 rounded border-[#D6D3D1] accent-[#4C1D24] cursor-pointer"
-                              />
-                              <span>{fmt.label}</span>
-                            </label>
-                          );
-                        })}
-                      </div>
-                      {chosenFormats.length === 0 && (
-                        <span className="text-[11px] font-medium text-[#991B1B]">
-                          Selecione ao menos 1 formato
-                        </span>
-                      )}
-                    </div>
-                  )}
-
-                  {/* Flow Buttons: Iniciar Produção | (Enviar para Design) | Concluído | Exportar PDF | Excluir */}
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => handleStartProduction(item)}
-                      disabled={!isArte && chosenFormats.length === 0}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-[#4C1D24] hover:bg-[#632630] text-white transition-colors disabled:opacity-45 cursor-pointer"
-                    >
-                      {isArte ? (
-                        <Palette className="w-3.5 h-3.5" strokeWidth={1.75} />
-                      ) : (
-                        <Play className="w-3.5 h-3.5" strokeWidth={1.75} />
-                      )}
-                      <span>Iniciar Produção</span>
-                    </button>
-
-                    {canAlsoSendToDesign && (
-                      <button
-                        type="button"
-                        onClick={() => onSendToDesign(item)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-white hover:bg-[#FBF7EE] text-[#4C1D24] border border-[#854D0E]/50 transition-colors cursor-pointer"
-                        title="Abrir no Estúdio Criativo (Design) com o briefing preenchido"
-                      >
-                        <Palette className="w-3.5 h-3.5 text-[#854D0E]" strokeWidth={1.75} />
-                        <span>Enviar para Design</span>
-                      </button>
-                    )}
-
-                    <button
-                      type="button"
-                      onClick={() => onArchivePendingRequest(item.id)}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-200 transition-colors cursor-pointer"
-                    >
-                      <CheckCircle2 className="w-3.5 h-3.5" strokeWidth={1.75} />
-                      <span>Concluído</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => exportPendingRequestPdf(item)}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-white hover:bg-[#F8F7F6] text-[#1C1917] border border-[#E7E5E4] hover:border-[#854D0E] transition-colors cursor-pointer"
-                    >
-                      <FileDown className="w-3.5 h-3.5 text-[#854D0E]" strokeWidth={1.75} />
-                      <span>Exportar PDF</span>
-                    </button>
-
-                    {isConfirmingDelete ? (
-                      <div className="flex flex-wrap items-center gap-1.5 pl-1">
-                        <span className="text-[11px] font-semibold text-[#991B1B]">
-                          Excluir?
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            onDeletePendingRequest(item.id);
-                            setConfirmDeleteId(null);
-                          }}
-                          className="px-2.5 py-1 rounded-md text-[11px] font-semibold bg-[#991B1B] hover:bg-red-900 text-white transition-colors cursor-pointer"
-                        >
-                          Confirmar
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setConfirmDeleteId(null)}
-                          className="px-2.5 py-1 rounded-md text-[11px] font-medium text-[#57534E] hover:text-[#1C1917] border border-[#E7E5E4] bg-white transition-colors cursor-pointer"
-                        >
-                          Cancelar
-                        </button>
-                      </div>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => setConfirmDeleteId(item.id)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-[#57534E] hover:text-[#991B1B] hover:bg-red-50 border border-[#E7E5E4] hover:border-red-200 transition-colors cursor-pointer"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" strokeWidth={1.75} />
-                        <span>Excluir</span>
-                      </button>
-                    )}
-                  </div>
-                </div>
-              </article>
+              </div>
             );
           })}
         </div>
@@ -524,7 +533,7 @@ export const PendingRequestsPage: React.FC<PendingRequestsPageProps> = ({
                         className="flex flex-wrap items-center gap-2 min-w-0 flex-1 text-left cursor-pointer"
                       >
                         <span
-                          className={`inline-flex items-center px-2 py-0.5 rounded border text-[11px] font-semibold shrink-0 ${getPendingTypeBadgeClasses(
+                          className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold shrink-0 whitespace-nowrap ${getPendingTypeBadgeClasses(
                             arch.type
                           )}`}
                         >

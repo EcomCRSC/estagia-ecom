@@ -50,8 +50,19 @@ interface KnowledgeBasePageProps {
   onSyncConfigToSheets?: () => void;
 }
 
+type MainKnowledgeTab = 'manual_geral' | 'manuais_especificos' | 'bases_compartilhadas';
 type Block2Tab = FormatType | 'artes';
 type Block3Tab = 'autoridades_crsc' | 'autoridades_externas' | 'legislacao';
+
+const MAIN_TABS: Array<{
+  id: MainKnowledgeTab;
+  label: string;
+  icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
+}> = [
+  { id: 'manual_geral', label: '1. Manual Geral', icon: BookOpen },
+  { id: 'manuais_especificos', label: '2. Manuais Específicos', icon: LayoutTemplate },
+  { id: 'bases_compartilhadas', label: '3. Bases Compartilhadas', icon: Users },
+];
 
 const BLOCK2_TABS: Array<{
   id: Block2Tab;
@@ -72,7 +83,7 @@ const BLOCK3_TABS: Array<{
   { id: 'autoridades_crsc', label: 'Autoridades da CRSC', icon: Building2 },
   {
     id: 'autoridades_externas',
-    label: 'Autoridades Externas (PPESP, SAP e Órgãos)',
+    label: 'Autoridades Externas (PPESP/SAP)',
     icon: ShieldCheck,
   },
   { id: 'legislacao', label: 'Legislação e Normas', icon: Scale },
@@ -86,6 +97,7 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
   isCloudLoaded = true,
   onSyncConfigToSheets,
 }) => {
+  const [activeMainTab, setActiveMainTab] = useState<MainKnowledgeTab>('manual_geral');
   const [activeBlock2Tab, setActiveBlock2Tab] = useState<Block2Tab>('noticia');
   const [activeBlock3Tab, setActiveBlock3Tab] = useState<Block3Tab>('autoridades_crsc');
 
@@ -675,66 +687,95 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
         </div>
       )}
 
-      {/* =====================================================================
-          BLOCO 1: MANUAL GERAL DE REDAÇÃO INSTITUCIONAL (REGRAS GLOBAIS)
-          ===================================================================== */}
-      <section className="bg-white rounded-xl border border-[#E7E5E4] border-l-4 border-l-[#4C1D24] overflow-hidden">
-        <div className="px-6 py-4 bg-[#FBF7EE]/60 border-b border-[#E7E5E4] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-          <div className="flex items-start gap-3">
-            <BookOpen className="w-4 h-4 text-[#4C1D24] shrink-0 mt-1" strokeWidth={1.75} />
-            <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-[11px] font-semibold text-[#854D0E]">
-                  Bloco 1 · Camada Base
-                </span>
-                <span className="text-[#57534E] text-xs" aria-hidden="true">
-                  /
-                </span>
-                <span className="text-[11px] font-mono text-[#57534E]">
-                  chave: manual_geral
-                </span>
-              </div>
-              <h3 className="text-base font-semibold text-[#1C1917] mt-0.5">
-                Manual Geral de Redação Institucional
-              </h3>
-              <p className="text-xs text-[#57534E] mt-1 leading-relaxed">
-                Diretrizes aplicadas automaticamente a todos os módulos (tom de voz institucional, impessoalidade, regras de LGPD, Lei de Execução Penal e estrutura administrativa da CRSC).
-              </p>
-            </div>
-          </div>
-        </div>
-
-        <div className="p-6">
-          <textarea
-            id="manual-geral-textarea"
-            rows={10}
-            value={manualGeralValue}
-            onChange={(e) => handleManualGeralChange(e.target.value)}
-            placeholder="Registre aqui as diretrizes globais da CRSC e da Ecom (tom de voz, impessoalidade, sigilo LEP/LGPD, vocabulário institucional e regras válidas para todos os formatos)..."
-            className="w-full p-4 text-xs font-mono text-[#1C1917] bg-[#F8F7F6]/60 border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E] leading-relaxed resize-y"
-          />
-        </div>
-      </section>
+      {/* 3 Top-Level Main Tabs */}
+      <nav
+        aria-label="Blocos principais da Base de Conhecimento"
+        className="bg-white rounded-xl border border-[#E7E5E4] p-1.5 grid grid-cols-1 sm:grid-cols-3 gap-1.5"
+      >
+        {MAIN_TABS.map((tab) => {
+          const Icon = tab.icon;
+          const isActive = activeMainTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveMainTab(tab.id)}
+              className={`inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                isActive
+                  ? 'bg-[#4C1D24] text-white'
+                  : 'text-[#57534E] hover:bg-[#F8F7F6] hover:text-[#1C1917]'
+              }`}
+            >
+              <Icon className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+              <span>{tab.label}</span>
+            </button>
+          );
+        })}
+      </nav>
 
       {/* =====================================================================
-          BLOCO 2: MANUAIS ESPECÍFICOS E FORMATAÇÃO PADRÃO (ABAS POR FORMATO)
+          ABA 1: MANUAL GERAL DE REDAÇÃO INSTITUCIONAL (REGRAS GLOBAIS)
           ===================================================================== */}
-      <section className="bg-white rounded-xl border border-[#E7E5E4] overflow-hidden">
-        <div className="px-6 py-4 border-b border-[#E7E5E4] flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-[#F8F7F6]/50">
-          <div className="flex items-start gap-3">
-            <LayoutTemplate className="w-4 h-4 text-[#4C1D24] shrink-0 mt-1" strokeWidth={1.75} />
-            <div>
-              <div className="text-[11px] font-semibold text-[#854D0E]">
-                Bloco 2 · Camada de Especialidade por Formato
+      {activeMainTab === 'manual_geral' && (
+        <section className="bg-white rounded-xl border border-[#E7E5E4] overflow-hidden">
+          <div className="px-6 py-4 bg-[#FBF7EE]/60 border-b border-[#E7E5E4] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div className="flex items-start gap-3">
+              <BookOpen className="w-4 h-4 text-[#4C1D24] shrink-0 mt-1" strokeWidth={1.75} />
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[11px] font-semibold text-[#854D0E]">
+                    Camada 1 · Base Global
+                  </span>
+                  <span className="text-[#57534E] text-xs" aria-hidden="true">
+                    /
+                  </span>
+                  <span className="text-[11px] font-mono text-[#57534E]">
+                    chave: manual_geral
+                  </span>
+                </div>
+                <h3 className="text-base font-semibold text-[#1C1917] mt-0.5">
+                  Manual Geral de Redação Institucional
+                </h3>
+                <p className="text-xs text-[#57534E] mt-1 leading-relaxed">
+                  Diretrizes aplicadas automaticamente a todos os módulos (tom de voz institucional, impessoalidade, regras de LGPD, Lei de Execução Penal e estrutura administrativa da CRSC).
+                </p>
               </div>
-              <h3 className="text-base font-semibold text-[#1C1917] mt-0.5">
-                Manuais Específicos e Formatação Padrão
-              </h3>
-              <p className="text-xs text-[#57534E] mt-0.5">
-                A IA consulta apenas os manuais, padrões visuais e exemplos do(s) formato(s) selecionado(s) na entrega.
-              </p>
             </div>
           </div>
+
+          <div className="p-6">
+            <textarea
+              id="manual-geral-textarea"
+              rows={14}
+              value={manualGeralValue}
+              onChange={(e) => handleManualGeralChange(e.target.value)}
+              placeholder="Registre aqui as diretrizes globais da CRSC e da Ecom (tom de voz, impessoalidade, sigilo LEP/LGPD, vocabulário institucional e regras válidas para todos os formatos)..."
+              className="w-full p-4 text-xs font-mono text-[#1C1917] bg-[#F8F7F6]/60 border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E] leading-relaxed resize-y"
+            />
+          </div>
+        </section>
+      )}
+
+      {/* =====================================================================
+          ABA 2: MANUAIS ESPECÍFICOS E FORMATAÇÃO PADRÃO (SUB-ABAS POR FORMATO)
+          ===================================================================== */}
+      {activeMainTab === 'manuais_especificos' && (
+        <section className="bg-white rounded-xl border border-[#E7E5E4] overflow-hidden">
+          <div className="px-6 py-4 border-b border-[#E7E5E4] flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-[#F8F7F6]/50">
+            <div className="flex items-start gap-3">
+              <LayoutTemplate className="w-4 h-4 text-[#4C1D24] shrink-0 mt-1" strokeWidth={1.75} />
+              <div>
+                <div className="text-[11px] font-semibold text-[#854D0E]">
+                  Camada 2 · Especialidade por Formato
+                </div>
+                <h3 className="text-base font-semibold text-[#1C1917] mt-0.5">
+                  Manuais Específicos e Formatação Padrão
+                </h3>
+                <p className="text-xs text-[#57534E] mt-0.5">
+                  A IA consulta apenas os manuais, padrões visuais e exemplos do(s) formato(s) selecionado(s) na entrega.
+                </p>
+              </div>
+            </div>
 
           {/* Segmented Tabs for Notícias, Releases, Cerimonial, Artes / Design */}
           <div className="flex flex-wrap items-center gap-1 p-1 bg-[#F8F7F6] rounded-lg border border-[#E7E5E4] self-start lg:self-center">
@@ -974,27 +1015,29 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
             </div>
           )}
         </div>
-      </section>
+        </section>
+      )}
 
       {/* =====================================================================
-          BLOCO 3: BASES COMPARTILHADAS (CONSULTA TRANSVERSAL)
+          ABA 3: BASES COMPARTILHADAS (CONSULTA TRANSVERSAL)
           ===================================================================== */}
-      <section className="bg-white rounded-xl border border-[#E7E5E4] overflow-hidden">
-        <div className="px-6 py-4 border-b border-[#E7E5E4] flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-[#F8F7F6]/50">
-          <div className="flex items-start gap-3">
-            <Users className="w-4 h-4 text-[#4C1D24] shrink-0 mt-1" strokeWidth={1.75} />
-            <div>
-              <div className="text-[11px] font-semibold text-[#854D0E]">
-                Bloco 3 · Consulta Transversal Oficial
+      {activeMainTab === 'bases_compartilhadas' && (
+        <section className="bg-white rounded-xl border border-[#E7E5E4] overflow-hidden">
+          <div className="px-6 py-4 border-b border-[#E7E5E4] flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-[#F8F7F6]/50">
+            <div className="flex items-start gap-3">
+              <Users className="w-4 h-4 text-[#4C1D24] shrink-0 mt-1" strokeWidth={1.75} />
+              <div>
+                <div className="text-[11px] font-semibold text-[#854D0E]">
+                  Camada 3 · Consulta Transversal Oficial
+                </div>
+                <h3 className="text-base font-semibold text-[#1C1917] mt-0.5">
+                  Bases Compartilhadas
+                </h3>
+                <p className="text-xs text-[#57534E] mt-0.5">
+                  Fonte oficial de consulta pela IA (nunca inventa nomes, cargos ou normas ausentes) e integrada ao seletor do Cerimonial.
+                </p>
               </div>
-              <h3 className="text-base font-semibold text-[#1C1917] mt-0.5">
-                Bases Compartilhadas
-              </h3>
-              <p className="text-xs text-[#57534E] mt-0.5">
-                Fonte oficial de consulta pela IA (nunca inventa nomes, cargos ou normas ausentes) e integrada ao seletor do Cerimonial.
-              </p>
             </div>
-          </div>
 
           <div className="flex flex-wrap items-center gap-1 p-1 bg-[#F8F7F6] rounded-lg border border-[#E7E5E4] self-start lg:self-center">
             {BLOCK3_TABS.map((tab) => {
@@ -1195,6 +1238,7 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
           )}
         </div>
       </section>
+      )}
     </div>
   );
 };
