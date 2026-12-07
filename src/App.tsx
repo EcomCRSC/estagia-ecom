@@ -993,7 +993,7 @@ export default function App() {
                 const fullFormText = [
                   `SOLICITAÇÃO: ${item.subject}`,
                   `TIPO: ${item.type}`,
-                  `RECEBIDO EM: ${item.receivedAt}`,
+                  `RECEBIDO EM: ${item.dataRecebimento?.trim() || 'Data não informada'}`,
                   item.requester ? `SOLICITANTE: ${item.requester}` : '',
                   '',
                   item.content.trim(),
@@ -1018,7 +1018,7 @@ export default function App() {
                 const fullBriefingText = [
                   `SOLICITAÇÃO: ${item.subject}`,
                   `TIPO: ${item.type}`,
-                  `RECEBIDO EM: ${item.receivedAt}`,
+                  `RECEBIDO EM: ${item.dataRecebimento?.trim() || 'Data não informada'}`,
                   item.requester ? `SOLICITANTE: ${item.requester}` : '',
                   '',
                   item.content.trim(),

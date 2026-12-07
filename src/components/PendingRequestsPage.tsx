@@ -51,23 +51,9 @@ interface PendingRequestsPageProps {
   onDeleteArchivedRequest: (id: string) => void;
 }
 
-function formatRequestDateTime(raw: string): string {
-  if (!raw) return 'Data não informada';
-  const trimmed = raw.trim();
-  if (/^\d{2}\/\d{2}\/\d{4}/.test(trimmed)) {
-    return trimmed;
-  }
-  const parsed = Date.parse(trimmed);
-  if (!Number.isNaN(parsed)) {
-    return new Date(parsed).toLocaleString('pt-BR', {
-      day: '2-digit',
-      month: '2-digit',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-  }
-  return trimmed;
+function formatRequestDateTime(dataRecebimento?: string): string {
+  const trimmed = typeof dataRecebimento === 'string' ? dataRecebimento.trim() : '';
+  return trimmed || 'Data não informada';
 }
 
 function getPendingTypeBadgeClasses(type: PendingRequestType): string {
@@ -303,7 +289,7 @@ export const PendingRequestsPage: React.FC<PendingRequestsPageProps> = ({
                         className="w-3.5 h-3.5 text-[#854D0E] shrink-0"
                         strokeWidth={1.75}
                       />
-                      <span>{formatRequestDateTime(item.receivedAt)}</span>
+                      <span>{formatRequestDateTime(item.dataRecebimento)}</span>
                     </span>
 
                     <span className="text-[#57534E]">
@@ -548,7 +534,7 @@ export const PendingRequestsPage: React.FC<PendingRequestsPageProps> = ({
                           {arch.subject}
                         </span>
                         <span className="text-[11px] text-[#57534E] font-mono tabular-nums shrink-0">
-                          {formatRequestDateTime(arch.receivedAt)}
+                          {formatRequestDateTime(arch.dataRecebimento)}
                         </span>
                         {isArchExpanded ? (
                           <ChevronUp className="w-3.5 h-3.5 text-[#57534E]" strokeWidth={1.75} />

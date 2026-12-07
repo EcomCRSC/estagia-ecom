@@ -133,7 +133,8 @@ export interface PendingRequestItem {
   id: string;
   type: PendingRequestType;
   subject: string;
-  receivedAt: string;
+  dataRecebimento: string;
+  receivedAt?: string;
   content: string;
   requester?: string;
   createdAt?: string;

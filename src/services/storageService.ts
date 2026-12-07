@@ -474,9 +474,9 @@ export function parsePendingRequestTimestamp(value?: string): number {
   const trimmed = value.trim();
   if (!trimmed) return 0;
 
-  // Try BR format: DD/MM/YYYY[ HH:mm[:ss]] or DD/MM/YYYY - HH:mm
+  // Try BR format: DD/MM/AAAA às HH:mm[:ss], DD/MM/AAAA HH:mm[:ss], or DD/MM/AAAA - HH:mm
   const brMatch = trimmed.match(
-    /^(\d{2})\/(\d{2})\/(\d{4})(?:[\s,\-–]+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/
+    /^(\d{2})\/(\d{2})\/(\d{4})(?:(?:[\s,\-–]+|[\s,]+(?:às|as)\s+)(\d{1,2}):(\d{2})(?::(\d{2}))?)?/i
   );
   if (brMatch) {
     const day = parseInt(brMatch[1], 10);
@@ -510,15 +510,10 @@ export function normalizeSolicitacoes(raw: unknown): PendingRequestItem[] {
           ''
       ).trim();
       const rawType = item.type ?? item.tipo ?? item.categoria ?? '';
-      const receivedAt = String(
-        item.receivedAt ??
-          item.dataHora ??
-          item.received_at ??
-          item.data ??
-          item.date ??
-          item.createdAt ??
-          new Date().toISOString()
-      ).trim();
+      const dataRecebimento =
+        item.dataRecebimento !== undefined && item.dataRecebimento !== null
+          ? String(item.dataRecebimento).trim()
+          : '';
       const requester = String(
         item.requester ?? item.solicitante ?? item.from ?? item.remetente ?? ''
       ).trim();
@@ -527,18 +522,18 @@ export function normalizeSolicitacoes(raw: unknown): PendingRequestItem[] {
         id: String(item.id || `sol_${idx}_${subject.slice(0, 12)}`),
         type: normalizePendingRequestType(rawType || subject),
         subject: subject || 'Solicitação sem assunto',
-        receivedAt,
+        dataRecebimento,
         content,
         requester: requester || undefined,
-        createdAt: item.createdAt ? String(item.createdAt) : receivedAt,
+        createdAt: item.createdAt ? String(item.createdAt) : undefined,
         archivedAt: item.archivedAt ? String(item.archivedAt) : undefined,
       };
     })
     .filter((item) => item.content.length > 0 || item.subject !== 'Solicitação sem assunto');
 
   return items.sort((a, b) => {
-    const timeB = parsePendingRequestTimestamp(b.archivedAt || b.receivedAt || b.createdAt);
-    const timeA = parsePendingRequestTimestamp(a.archivedAt || a.receivedAt || a.createdAt);
+    const timeB = parsePendingRequestTimestamp(b.archivedAt || b.dataRecebimento || b.createdAt);
+    const timeA = parsePendingRequestTimestamp(a.archivedAt || a.dataRecebimento || a.createdAt);
     return timeB - timeA;
   });
 }

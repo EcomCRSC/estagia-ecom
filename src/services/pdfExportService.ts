@@ -249,21 +249,9 @@ export function buildPendingRequestPdfFilename(subject: string): string {
   return `${sanitized || 'Solicitacao_CRSC'}.pdf`;
 }
 
-function formatDateTimeForPdf(raw: string): string {
-  if (!raw) return 'Não informado';
-  const trimmed = raw.trim();
-  if (/^\d{2}\/\d{2}\/\d{4}/.test(trimmed)) return trimmed;
-  const parsed = Date.parse(trimmed);
-  if (!Number.isNaN(parsed)) {
-    return new Date(parsed).toLocaleString('pt-BR', {
-      day: '2-digit',
-      month: '2-digit',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-  }
-  return trimmed;
+function formatDateTimeForPdf(dataRecebimento?: string): string {
+  const trimmed = typeof dataRecebimento === 'string' ? dataRecebimento.trim() : '';
+  return trimmed || 'Data não informada';
 }
 
 /**
@@ -330,7 +318,7 @@ export function exportPendingRequestPdf(item: PendingRequestItem): void {
   doc.setTextColor(87, 83, 78);
   const metaParts = [
     `Tipo: ${item.type}`,
-    `Recebido em: ${formatDateTimeForPdf(item.receivedAt)}`,
+    `Recebido em: ${formatDateTimeForPdf(item.dataRecebimento)}`,
   ];
   if (item.requester?.trim()) {
     metaParts.push(`Solicitante: ${item.requester.trim()}`);
