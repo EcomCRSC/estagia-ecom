@@ -22,7 +22,8 @@ interface HistoryPageProps {
   history: DraftHistoryItem[];
   onReopenDraft: (draft: DraftHistoryItem) => void;
   onDeleteDraft: (id: string) => void;
-  onGoToProduction: () => void;
+  onGoToProduction?: () => void;
+  embedded?: boolean;
 }
 
 export const HistoryPage: React.FC<HistoryPageProps> = ({
@@ -30,6 +31,7 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
   onReopenDraft,
   onDeleteDraft,
   onGoToProduction,
+  embedded = false,
 }) => {
   const [filterFormat, setFilterFormat] = useState<'all' | FormatType>('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -164,13 +166,15 @@ export const HistoryPage: React.FC<HistoryPageProps> = ({
           <p className="text-xs text-[#57534E] max-w-md mx-auto mb-5 leading-relaxed">
             Os textos gerados via API são armazenados automaticamente aqui, ou você pode salvar qualquer texto colado manualmente clicando em Salvar no Histórico.
           </p>
-          <button
-            type="button"
-            onClick={onGoToProduction}
-            className="px-4 py-2 rounded-lg text-xs font-semibold bg-[#4C1D24] hover:bg-[#632630] text-white transition-colors cursor-pointer"
-          >
-            Ir para Redação e Produção
-          </button>
+          {!embedded && onGoToProduction && (
+            <button
+              type="button"
+              onClick={onGoToProduction}
+              className="px-4 py-2 rounded-lg text-xs font-semibold bg-[#4C1D24] hover:bg-[#632630] text-white transition-colors cursor-pointer"
+            >
+              Ir para Redação e Produção
+            </button>
+          )}
         </div>
       ) : (
         <div className="bg-white rounded-xl border border-[#E7E5E4] divide-y divide-[#E7E5E4]">

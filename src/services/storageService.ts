@@ -159,6 +159,18 @@ export function mergeKnowledgeBaseWithDefaults(rawKb: any): KnowledgeBase {
       referenceFiles: sanitizeReferenceFiles(rawKb?.cerimonial?.referenceFiles),
     },
     cerimonialSubtypesConfig: mergedSubtypes,
+    arte_manual:
+      typeof rawKb?.arte_manual === 'string'
+        ? rawKb.arte_manual
+        : DEFAULT_KNOWLEDGE_BASE.arte_manual || '',
+    arte_decretos:
+      typeof rawKb?.arte_decretos === 'string'
+        ? rawKb.arte_decretos
+        : DEFAULT_KNOWLEDGE_BASE.arte_decretos || '',
+    arte_exemplos:
+      typeof rawKb?.arte_exemplos === 'string'
+        ? rawKb.arte_exemplos
+        : DEFAULT_KNOWLEDGE_BASE.arte_exemplos || '',
   };
 }
 
@@ -439,6 +451,20 @@ export function normalizePendingRequestType(rawType: unknown): PendingRequestTyp
     .trim()
     .toLowerCase();
   if (val.includes('inaugur')) return 'Inauguração';
+  if (
+    val === 'arte' ||
+    /\barte(s)?\b/.test(val) ||
+    val.includes('design') ||
+    val.includes('cartaz') ||
+    val.includes('folheto') ||
+    val.includes('flyer') ||
+    val.includes('banner') ||
+    val.includes('identidade visual') ||
+    val.includes('criacao grafica') ||
+    val.includes('peca grafica')
+  ) {
+    return 'Arte';
+  }
   if (val.includes('event') || val.includes('solenid') || val.includes('cerimon')) return 'Evento';
   return 'Sugestão de pauta';
 }

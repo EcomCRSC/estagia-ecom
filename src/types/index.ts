@@ -1,9 +1,10 @@
 export type FormatType = 'noticia' | 'release' | 'cerimonial';
 
 export type NavPage =
+  | 'pending_requests'
   | 'production'
+  | 'design_studio'
   | 'knowledge'
-  | 'history'
   | 'planning_dashboard'
   | 'planning_goals'
   | 'planning_register'
@@ -84,6 +85,10 @@ export interface KnowledgeBase {
   release: KnowledgeBaseSection;
   cerimonial: KnowledgeBaseSection;
   cerimonialSubtypesConfig: Record<CerimonialSubtype, CerimonialSubtypeConfig>;
+  // Base de Conhecimento: Artes / Design
+  arte_manual?: string;
+  arte_decretos?: string;
+  arte_exemplos?: string;
   // Google Gemini Exclusive Configuration (synced as config.gemini_key)
   gemini_key?: string;
   defaultEditorialModel: GeminiModelSelection;
@@ -122,7 +127,7 @@ export interface DraftHistoryItem {
   modelUsed?: string;
 }
 
-export type PendingRequestType = 'Sugestão de pauta' | 'Evento' | 'Inauguração';
+export type PendingRequestType = 'Sugestão de pauta' | 'Evento' | 'Inauguração' | 'Arte';
 
 export interface PendingRequestItem {
   id: string;
@@ -133,6 +138,59 @@ export interface PendingRequestItem {
   requester?: string;
   createdAt?: string;
   archivedAt?: string;
+}
+
+export interface DesignStudioCopyLayers {
+  cartola: string;
+  headline: string;
+  subtituloLema: string;
+  blocoServico: string;
+  palestrantesAutoridades: string;
+  alertaQrCodeLink: string;
+  legendaInstagram: string;
+}
+
+export interface DesignStudioTechnicalSpec {
+  midiasIdentificadas: string[];
+  categoriaPredominante: 'impresso' | 'digital' | 'misto';
+  impresso: {
+    aplicavel: boolean;
+    softwareRecomendado: string;
+    perfilCor: string;
+    resolucao: string;
+    sangria: string;
+    formatoExportacao: string;
+    observacoes: string;
+  };
+  digital: {
+    aplicavel: boolean;
+    softwareRecomendado: string;
+    perfilCor: string;
+    dimensoesPx: string[];
+    margemSeguranca: string;
+    observacoes: string;
+  };
+}
+
+export interface DesignStudioVisualConcept {
+  direcaoArte: string;
+  promptsFirefly: [string, string];
+  searchKeywords: string;
+}
+
+export interface DesignStudioLogoChecklist {
+  marcasObrigatorias: string[];
+  parceirosDetectados: string[];
+  possuiParceiros: boolean;
+  alertaParceiros: string;
+  lembreteHierarquia: string;
+}
+
+export interface DesignStudioOutput {
+  copyLayers: DesignStudioCopyLayers;
+  fichaTecnica: DesignStudioTechnicalSpec;
+  conceitoVisual: DesignStudioVisualConcept;
+  reguaLogos: DesignStudioLogoChecklist;
 }
 
 // ============================================================================

@@ -14,6 +14,7 @@ import {
   Building2,
   ChevronDown,
   ChevronUp,
+  Palette,
 } from 'lucide-react';
 import {
   KnowledgeBase,
@@ -36,7 +37,7 @@ interface KnowledgeBasePageProps {
   onSyncConfigToSheets?: () => void;
 }
 
-type KBTab = FormatType | 'geral';
+type KBTab = FormatType | 'artes' | 'geral';
 
 export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
   knowledgeBase,
@@ -224,6 +225,7 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
               { id: 'noticia', label: 'Notícia', icon: Newspaper },
               { id: 'release', label: 'Release', icon: Send },
               { id: 'cerimonial', label: 'Cerimonial', icon: ScrollText },
+              { id: 'artes', label: 'Artes / Design', icon: Palette },
               { id: 'geral', label: 'Manual Geral e Autoridades', icon: Users },
             ] as const
           ).map((tab) => {
@@ -375,7 +377,87 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
       {/* =====================================================================
           NOTÍCIA, RELEASE E CERIMONIAL: 3 CAMPOS AMPLOS SALVOS AUTOMATICAMENTE
           ===================================================================== */}
-      {activeTab !== 'geral' ? (
+      {activeTab === 'artes' ? (
+        /* =====================================================================
+           ABA ARTES / DESIGN: 3 CAMPOS ESPECÍFICOS (arte_manual, arte_decretos, arte_exemplos)
+           ===================================================================== */
+        <div className="space-y-5">
+          <div className="bg-white rounded-xl border border-[#E7E5E4] p-5 space-y-2.5">
+            <div>
+              <label
+                htmlFor="arte-manual-textarea"
+                className="text-sm font-semibold text-[#1C1917] block"
+              >
+                1. Manual de Identidade Visual e Diretrizes Gráficas
+              </label>
+              <p className="text-xs text-[#57534E] mt-0.5">
+                Paleta de cores institucional (HEX/CMYK), tipografias oficiais do Governo/SAP/Polícia Penal, restrições visuais (proibição de estereótipos prisionais, foco humanizado) e estilo de texto em peças gráficas (salvo em <span className="font-mono text-[#1C1917]">arte_manual</span>).
+              </p>
+            </div>
+            <textarea
+              id="arte-manual-textarea"
+              rows={9}
+              value={knowledgeBase.arte_manual || ''}
+              onChange={(e) => {
+                onUpdateKnowledgeBase({ ...knowledgeBase, arte_manual: e.target.value });
+                triggerSaved();
+              }}
+              className="w-full p-3.5 text-xs font-mono text-[#1C1917] bg-[#F8F7F6]/60 border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E] leading-relaxed"
+              placeholder="Cole aqui o manual de identidade visual, códigos de cores, tipografia e restrições gráficas..."
+            />
+          </div>
+
+          <div className="bg-white rounded-xl border border-[#E7E5E4] p-5 space-y-2.5">
+            <div>
+              <label
+                htmlFor="arte-decretos-textarea"
+                className="text-sm font-semibold text-[#1C1917] block"
+              >
+                2. Regras de Aplicação de Marcas e Régua de Logos
+              </label>
+              <p className="text-xs text-[#57534E] mt-0.5">
+                Ordem obrigatória de precedência das marcas (Governo SP, SAP, Polícia Penal, CRSC), regras para órgãos parceiros/prefeituras/ministérios e margens mínimas de proteção (salvo em <span className="font-mono text-[#1C1917]">arte_decretos</span>).
+              </p>
+            </div>
+            <textarea
+              id="arte-decretos-textarea"
+              rows={7}
+              value={knowledgeBase.arte_decretos || ''}
+              onChange={(e) => {
+                onUpdateKnowledgeBase({ ...knowledgeBase, arte_decretos: e.target.value });
+                triggerSaved();
+              }}
+              className="w-full p-3.5 text-xs font-mono text-[#1C1917] bg-[#F8F7F6]/60 border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E] leading-relaxed"
+              placeholder="Descreva a ordem da régua de logos, hierarquia de brasões e margens de proteção..."
+            />
+          </div>
+
+          <div className="bg-white rounded-xl border border-[#E7E5E4] p-5 space-y-2.5">
+            <div>
+              <label
+                htmlFor="arte-exemplos-textarea"
+                className="text-sm font-semibold text-[#1C1917] block"
+              >
+                3. Exemplos de Briefings e Legendas Aprovadas
+              </label>
+              <p className="text-xs text-[#57534E] mt-0.5">
+                Modelos de headlines curtas, lemas institucionais e legendas padrão para Instagram da SAP/CRSC (salvo em <span className="font-mono text-[#1C1917]">arte_exemplos</span>).
+              </p>
+            </div>
+            <textarea
+              id="arte-exemplos-textarea"
+              rows={9}
+              value={knowledgeBase.arte_exemplos || ''}
+              onChange={(e) => {
+                onUpdateKnowledgeBase({ ...knowledgeBase, arte_exemplos: e.target.value });
+                triggerSaved();
+              }}
+              className="w-full p-3.5 text-xs font-mono text-[#1C1917] bg-[#F8F7F6]/60 border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E] leading-relaxed"
+              placeholder="Cole aqui exemplos de cartolas, headlines curtas e legendas aprovadas para redes sociais..."
+            />
+          </div>
+        </div>
+      ) : activeTab !== 'geral' ? (
         <div className="space-y-5">
           {/* 1. Manual de Estilo e Regras do Sistema */}
           <div className="bg-white rounded-xl border border-[#E7E5E4] p-5 space-y-2.5">

@@ -488,6 +488,31 @@ Endereço: Rua Líbero Badaró, nº 600 – Centro Histórico – São Paulo/SP
   },
 
   cerimonialSubtypesConfig: DEFAULT_CERIMONIAL_SUBTYPES_CONFIG,
+  arte_manual: `MANUAL DE IDENTIDADE VISUAL E DIRETRIZES GRÁFICAS (CRSC / SAP / POLÍCIA PENAL SP):
+- Paleta institucional de apoio: Bordô Profundo (#4C1D24), Ouro/Bronze Institucional (#854D0E), Preto/Grafite (#1C1917), Cinza-Quente (#F8F7F6) e Branco (#FFFFFF). Sempre verificar se a campanha exige a paleta oficial vigente do Governo do Estado de São Paulo.
+- Tipografia oficial sugerida para peças gráficas: famílias limpas e de alta legibilidade sem serifa (ex: Montserrat, Rawline, Open Sans ou Inter para títulos e blocos de serviço).
+- Restrições visuais obrigatórias: PROIBIDO utilizar grades, celas, algemas, correntes, sombras punitivas ou clichês estigmatizantes. Priorizar imagens humanizadas, oficinas de trabalho, capacitação profissional, educação, cidadania, leitura, diálogo e acolhimento.
+- Estilo de texto em peças gráficas: headlines curtas (3 a 6 palavras), verbos de ação claros, serviço padronizado (Data | Horário | Local) e leitura escaneável em dispositivos móveis.`,
+  arte_decretos: `REGRAS DE APLICAÇÃO DE MARCAS E RÉGUA DE LOGOS (GOVERNO SP / SAP / POLÍCIA PENAL / CRSC):
+- Ordem padrão de precedência (da esquerda para a direita ou conforme manual de aplicação vigente):
+  1. Governo do Estado de São Paulo (marca principal à direita ou posição de assinatura estadual conforme manual vigente)
+  2. Secretaria da Administração Penitenciária (SAP)
+  3. Polícia Penal do Estado de São Paulo
+  4. Coordenadoria de Reintegração Social e Cidadania (CRSC)
+- Caso haja órgãos parceiros externos (Prefeituras, Secretarias Municipais, Ministérios, Governo Federal, Judiciário, Defensoria Pública, Sistema S ou OSCs), verificar obrigatoriamente o manual de precedência de brasões superiores e equilibrar áreas de respiro entre as marcas.
+- Margens de proteção: manter respiro mínimo equivalente à altura do módulo da logomarca ao redor de toda a régua de assinaturas, nunca distorcer proporções nem aplicar sobre fundos sem contraste suficiente.`,
+  arte_exemplos: `EXEMPLOS DE BRIEFINGS, HEADLINES E LEGENDAS APROVADAS (CRSC / ECOM):
+- Modelo de Cartola / Chapéu: QUALIFICAÇÃO PROFISSIONAL | JORNADA DA CIDADANIA | PARCERIA INSTITUCIONAL
+- Modelo de Headline Curta: "Capacitação que transforma trajetórias" / "Novas oportunidades pelo trabalho" / "Cidadania e reintegração em foco"
+- Modelo de Bloco de Serviço:
+  Data: 15 de maio de 2026
+  Horário: 9h às 16h
+  Local: Auditório da Unidade — Rua Exemplo, 100 – Centro
+- Modelo de Legenda para Instagram:
+  [Gancho curto de 1 linha sobre a ação ou evento].
+  A iniciativa da Coordenadoria de Reintegração Social e Cidadania (CRSC) amplia o acesso à qualificação, à documentação civil e à reconstrução de trajetórias com dignidade.
+  Confira as informações de data, horário e local na arte e participe.
+  #CRSC #PolíciaPenalSP #ReintegraçãoSocial #Cidadania #SãoPaulo`,
   autoridades_crsc: serializeAuthorityEntries([]),
   autoridades_oficial: serializeAuthorityEntries([]),
   appsScriptUrl: DEFAULT_GAS_URL,

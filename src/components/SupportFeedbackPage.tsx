@@ -29,27 +29,38 @@ interface SupportFeedbackPageProps {
 }
 
 const PAGE_SECTIONS_MAP: Record<string, string[]> = {
-  'Produção de Conteúdos': [
+  'Solicitações Pendentes': [
+    'Listagem e Filtro de Demandas',
+    'Roteamento para Redação ou Design',
+    'Solicitações Arquivadas / Restauração',
+    'Exportação em PDF',
+    'Geral da Página',
+  ],
+  'Redação e Produção': [
     'Seleção de Formatos (Notícia / Release / Cerimonial)',
     'Entrada de Pauta / Upload de Documentos',
     'Geração com IA / Motor IA',
     'Editor de Texto e Formatação',
     'Exportação Word (.docx) / ZIP',
+    'Histórico de Rascunhos (Rodapé)',
     'Registrar Entrega no Planejamento',
     'Geral da Página',
   ],
-  'Base de Conhecimento': [
-    'Regras Gerais e Estilo CRSC',
-    'Autoridades Oficiais e CRSC',
-    'Notícia / Release',
-    'Cerimonial (Subtipos)',
-    'Anexos de Referência',
+  'Estúdio Criativo (Design)': [
+    'Entrada de Briefing / Pré-preenchimento',
+    'Hierarquia de Texto para Camadas',
+    'Ficha Técnica (Photoshop / Illustrator / Canva)',
+    'Conceito Visual e Prompts Firefly',
+    'Checklist da Régua de Logos e Parceiros',
     'Geral da Página',
   ],
-  Histórico: [
-    'Listagem de Rascunhos',
-    'Modal de Pré-visualização',
-    'Restaurar no Editor / Download .docx',
+  'Base de Conhecimento': [
+    'Estrutura Administrativa e Organograma da CRSC',
+    'Notícia / Release',
+    'Cerimonial (Subtipos)',
+    'Artes / Design',
+    'Manual Geral e Autoridades',
+    'Anexos de Referência',
     'Geral da Página',
   ],
   'Painel Geral 2027': [

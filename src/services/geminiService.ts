@@ -11,6 +11,7 @@ import {
   GoalAction2027,
   KnowledgeBase,
   IndividualReportHeaderType,
+  DesignStudioOutput,
 } from '../types';
 import { formatAuthorityLine, parseAuthorityEntries } from '../utils/authoritiesUtils';
 
@@ -1007,4 +1008,300 @@ export async function draftIndividualActionReportWithAI(params: {
     serverHasEnvKey: params.serverHasEnvKey,
     onFallbackNotice: params.onFallbackNotice,
   });
+}
+
+// ============================================================================
+// MÓDULO 1: ESTÚDIO CRIATIVO (DESIGN) - DIREÇÃO CRIATIVA E BRIEFING TÉCNICO
+// ============================================================================
+
+export interface DesignStudioResult {
+  output: DesignStudioOutput;
+  modelUsed: string;
+}
+
+function buildDesignStudioPrompts(params: {
+  briefingText: string;
+  knowledgeBase: KnowledgeBase;
+}): { systemInstruction: string; userPromptText: string } {
+  const { briefingText, knowledgeBase } = params;
+
+  const organograma = knowledgeBase.organograma_crsc?.trim();
+  const arteManual = knowledgeBase.arte_manual?.trim();
+  const arteDecretos = knowledgeBase.arte_decretos?.trim();
+  const arteExemplos = knowledgeBase.arte_exemplos?.trim();
+
+  const systemParts = [
+    'Você é o Diretor de Arte Sênior e Estrategista de Design Institucional da Equipe de Comunicação (Ecom) da Coordenadoria de Reintegração Social e Cidadania (CRSC), vinculada à Polícia Penal e à Secretaria da Administração Penitenciária (SAP) do Governo do Estado de São Paulo.',
+    'Sua missão é transformar pedidos e briefings de comunicação em um guia prático, estruturado e pronto para o designer operacionalizar no Adobe Photoshop, Adobe Illustrator ou Canva.',
+    'REGRAS VISUAIS E DE LINGUAGEM INEGOCIÁVEIS:',
+    '- Evite clichês estigmatizantes (NUNCA sugira grades, algemas, correntes, celas escuras ou estereótipos prisionais). Priorize humanização, cidadania, trabalho, qualificação profissional, educação, acolhimento e dignidade.',
+    '- Não invente datas, horários, endereços, links, nomes de palestrantes ou parceiros ausentes no briefing. Quando algum dado estiver ausente (ex: QR Code/link ou palestrantes), indique explicitamente de forma objetiva.',
+    '- Nos prompts do Adobe Firefly, escreva obrigatoriamente em INGLÊS, com estética fotográfica/vetorial institucional limpa, profissional e humanizada.',
+    '- Responda ESTRITAMENTE com um objeto JSON válido (sem markdown extra fora do JSON, sem comentários) seguindo exatamente o esquema especificado.',
+  ];
+
+  if (organograma) {
+    systemParts.push(
+      `\n=== ESTRUTURA ADMINISTRATIVA E ORGANOGRAMA DA CRSC (REFERÊNCIA OBRIGATÓRIA) ===\n${organograma}`
+    );
+  }
+  if (arteManual) {
+    systemParts.push(
+      `\n=== MANUAL DE IDENTIDADE VISUAL E DIRETRIZES GRÁFICAS ===\n${arteManual}`
+    );
+  }
+  if (arteDecretos) {
+    systemParts.push(
+      `\n=== REGRAS DE APLICAÇÃO DE MARCAS E RÉGUA DE LOGOS ===\n${arteDecretos}`
+    );
+  }
+  if (arteExemplos) {
+    systemParts.push(
+      `\n=== EXEMPLOS DE BRIEFINGS E LEGENDAS APROVADAS ===\n${arteExemplos}`
+    );
+  }
+
+  const schemaSpec = `{
+  "copyLayers": {
+    "cartola": "Texto curto de chapéu/cartola em caixa alta ou objetiva",
+    "headline": "Título principal curto e de alto impacto (3 a 7 palavras)",
+    "subtituloLema": "Subtítulo ou lema explicativo curto",
+    "blocoServico": "Data, horário e local padronizados (ex: Data: ... | Horário: ... | Local: ...)",
+    "palestrantesAutoridades": "Nomes completos e cargos revisados dos palestrantes/autoridades ou 'Não informado no briefing.'",
+    "alertaQrCodeLink": "Destacar URL/QR Code solicitado ou informar 'Nenhum link ou QR Code solicitado no briefing.'",
+    "legendaInstagram": "Sugestão completa de legenda pronta para Instagram/Redes Sociais com hashtags institucionais"
+  },
+  "fichaTecnica": {
+    "midiasIdentificadas": ["Lista das peças identificadas, ex: Cartaz A3, Folheto, E-flyer, Post Instagram"],
+    "categoriaPredominante": "impresso | digital | misto",
+    "impresso": {
+      "aplicavel": true,
+      "softwareRecomendado": "Adobe Illustrator",
+      "perfilCor": "CMYK",
+      "resolucao": "300 DPI",
+      "sangria": "3mm a 5mm",
+      "formatoExportacao": "PDF/X-1a",
+      "observacoes": "Orientações práticas para gráfica/impressão (ex: converter fontes em curvas, checar preto calçado)"
+    },
+    "digital": {
+      "aplicavel": true,
+      "softwareRecomendado": "Adobe Photoshop / Adobe Illustrator / Canva",
+      "perfilCor": "RGB (sRGB)",
+      "dimensoesPx": ["1080x1350px (Feed Instagram)", "1080x1920px (Stories / E-flyer)"],
+      "margemSeguranca": "Margem de segurança mínima de 60px a 80px nas bordas e área livre para régua de logos",
+      "observacoes": "Orientações práticas para publicação digital e leitura em tela"
+    }
+  },
+  "conceitoVisual": {
+    "direcaoArte": "2 a 3 linhas objetivas de direção de arte institucional sóbria adequada à Polícia Penal e reintegração social",
+    "promptsFirefly": [
+      "Prompt 1 in English optimized for Adobe Firefly / Photoshop Generative Fill",
+      "Prompt 2 in English optimized for Adobe Illustrator Text to Vector Graphic or clean background"
+    ],
+    "searchKeywords": "3 a 5 palavras-chave limpas para busca no Behance e Adobe Stock"
+  },
+  "reguaLogos": {
+    "marcasObrigatorias": ["Governo do Estado de São Paulo", "Secretaria da Administração Penitenciária (SAP)", "Polícia Penal do Estado de São Paulo", "Coordenadoria de Reintegração Social e Cidadania (CRSC)"],
+    "parceirosDetectados": ["Lista apenas dos nomes de parceiros, prefeituras, ministérios ou entidades identificados no briefing"],
+    "possuiParceiros": false,
+    "alertaParceiros": "Aviso claro destacando os parceiros detectados e lembrando de conferir a hierarquia de brasões superiores (Prefeituras, Ministérios, Governo Federal) ou 'Sem parceiros externos identificados no briefing.'",
+    "lembreteHierarquia": "Regra resumida de aplicação da régua de assinaturas e respiro"
+  }
+}`;
+
+  const userPromptText =
+    `BRIEFING / SOLICITAÇÃO DE ARTE RECEBIDA:\n` +
+    `"""\n${briefingText.trim()}\n"""\n\n` +
+    `TAREFA:\n` +
+    `Analise o briefing acima cruzando com as diretrizes da Base de Conhecimento (Artes / Design) e o Organograma da CRSC.\n` +
+    `Identifique as mídias solicitadas (Cartaz A3, Folheto, E-flyer, Post Instagram, Banner, Convite, etc.).\n` +
+    `- Para peças impressas, recomende Illustrator, CMYK, 300 DPI, sangria (3mm-5mm) e PDF/X-1a.\n` +
+    `- Para peças digitais, recomende Photoshop / Illustrator / Canva, RGB, dimensões exatas em pixels (como 1080x1350px para Feed Instagram e 1080x1920px para E-flyer/Stories) e margem de segurança.\n` +
+    `- Se houver entidades parceiras, prefeituras, ministérios, Governo Federal ou órgãos externos no briefing, preencha possuiParceiros: true, liste todos em parceirosDetectados e redija um alerta destacando a conferência da hierarquia de brasões superiores.\n\n` +
+    `Retorne ESTRITAMENTE um JSON válido seguindo este esquema:\n${schemaSpec}`;
+
+  return {
+    systemInstruction: systemParts.join('\n'),
+    userPromptText,
+  };
+}
+
+export function buildDesignStudioWebChatPrompt(params: {
+  briefingText: string;
+  knowledgeBase: KnowledgeBase;
+}): string {
+  const { systemInstruction, userPromptText } = buildDesignStudioPrompts(params);
+  return `${systemInstruction}\n\n---\n\n${userPromptText}`;
+}
+
+function normalizeDesignStudioOutput(raw: any): DesignStudioOutput {
+  const copy = raw?.copyLayers || {};
+  const tech = raw?.fichaTecnica || {};
+  const imp = tech?.impresso || {};
+  const dig = tech?.digital || {};
+  const conc = raw?.conceitoVisual || {};
+  const regua = raw?.reguaLogos || {};
+
+  const promptsArr = Array.isArray(conc.promptsFirefly)
+    ? conc.promptsFirefly.map((p: any) => String(p || '').trim()).filter(Boolean)
+    : [];
+
+  const prompt1 =
+    promptsArr[0] ||
+    'Warm natural daylight in a modern vocational training workshop, diverse Brazilian adults learning craftsmanship and teamwork, clean documentary photography, hopeful atmosphere, soft depth of field, high resolution';
+  const prompt2 =
+    promptsArr[1] ||
+    'Minimalist institutional geometric background vector illustration, subtle architectural lines, burgundy and warm gold accents on clean off-white canvas, modern editorial layout, flat vector style';
+
+  const rawMidias = Array.isArray(tech.midiasIdentificadas)
+    ? tech.midiasIdentificadas.map((m: any) => String(m || '').trim()).filter(Boolean)
+    : [];
+
+  const rawDimensoes = Array.isArray(dig.dimensoesPx)
+    ? dig.dimensoesPx.map((d: any) => String(d || '').trim()).filter(Boolean)
+    : [];
+
+  const defaultMarcas = [
+    'Governo do Estado de São Paulo',
+    'Secretaria da Administração Penitenciária (SAP)',
+    'Polícia Penal do Estado de São Paulo',
+    'Coordenadoria de Reintegração Social e Cidadania (CRSC)',
+  ];
+  const rawMarcas = Array.isArray(regua.marcasObrigatorias)
+    ? regua.marcasObrigatorias.map((m: any) => String(m || '').trim()).filter(Boolean)
+    : [];
+
+  const rawParceiros = Array.isArray(regua.parceirosDetectados)
+    ? regua.parceirosDetectados.map((p: any) => String(p || '').trim()).filter(Boolean)
+    : [];
+
+  const possuiParceiros = Boolean(regua.possuiParceiros || rawParceiros.length > 0);
+  const categoriaRaw = String(tech.categoriaPredominante || '').toLowerCase();
+  const categoriaPredominante: 'impresso' | 'digital' | 'misto' =
+    categoriaRaw === 'impresso' || categoriaRaw === 'digital' || categoriaRaw === 'misto'
+      ? categoriaRaw
+      : imp.aplicavel && dig.aplicavel === false
+      ? 'impresso'
+      : dig.aplicavel && imp.aplicavel === false
+      ? 'digital'
+      : 'misto';
+
+  return {
+    copyLayers: {
+      cartola: String(copy.cartola || '').trim() || 'COMUNICAÇÃO INSTITUCIONAL · CRSC',
+      headline: String(copy.headline || '').trim() || 'Título principal a definir',
+      subtituloLema: String(copy.subtituloLema || '').trim() || 'Subtítulo ou lema institucional',
+      blocoServico:
+        String(copy.blocoServico || '').trim() || 'Data, horário e local não informados no briefing.',
+      palestrantesAutoridades:
+        String(copy.palestrantesAutoridades || '').trim() || 'Não informado no briefing.',
+      alertaQrCodeLink:
+        String(copy.alertaQrCodeLink || '').trim() ||
+        'Nenhum link ou QR Code solicitado no briefing.',
+      legendaInstagram:
+        String(copy.legendaInstagram || '').trim() ||
+        'Acompanhe as ações da Coordenadoria de Reintegração Social e Cidadania (CRSC). #CRSC #PolíciaPenalSP #ReintegraçãoSocial',
+    },
+    fichaTecnica: {
+      midiasIdentificadas: rawMidias.length > 0 ? rawMidias : ['Post Instagram / E-flyer Digital'],
+      categoriaPredominante,
+      impresso: {
+        aplicavel: Boolean(imp.aplicavel),
+        softwareRecomendado: String(imp.softwareRecomendado || 'Adobe Illustrator').trim(),
+        perfilCor: String(imp.perfilCor || 'CMYK').trim(),
+        resolucao: String(imp.resolucao || '300 DPI').trim(),
+        sangria: String(imp.sangria || '3 mm a 5 mm em cada lado').trim(),
+        formatoExportacao: String(imp.formatoExportacao || 'PDF/X-1a').trim(),
+        observacoes: String(
+          imp.observacoes ||
+            'Converter fontes em curvas e manter textos importantes a pelo menos 5 mm da linha de corte.'
+        ).trim(),
+      },
+      digital: {
+        aplicavel: dig.aplicavel !== undefined ? Boolean(dig.aplicavel) : true,
+        softwareRecomendado: String(
+          dig.softwareRecomendado || 'Adobe Photoshop / Adobe Illustrator / Canva'
+        ).trim(),
+        perfilCor: String(dig.perfilCor || 'RGB (sRGB)').trim(),
+        dimensoesPx:
+          rawDimensoes.length > 0
+            ? rawDimensoes
+            : ['1080x1350px (Feed Instagram)', '1080x1920px (E-flyer / Stories)'],
+        margemSeguranca: String(
+          dig.margemSeguranca ||
+            'Margem de segurança de 60px a 80px nas laterais e topo/base livre para régua de assinaturas.'
+        ).trim(),
+        observacoes: String(
+          dig.observacoes || 'Exportar em PNG ou JPG alta qualidade (sRGB) com boa leitura em telas móveis.'
+        ).trim(),
+      },
+    },
+    conceitoVisual: {
+      direcaoArte:
+        String(conc.direcaoArte || '').trim() ||
+        'Composição limpa e sóbria com foco em cidadania, trabalho e dignidade humana, evitando clichês punitivos e mantendo forte hierarquia tipográfica.',
+      promptsFirefly: [prompt1, prompt2],
+      searchKeywords:
+        String(conc.searchKeywords || '').trim() ||
+        'editorial institutional poster workshop social citizenship',
+    },
+    reguaLogos: {
+      marcasObrigatorias: rawMarcas.length > 0 ? rawMarcas : defaultMarcas,
+      parceirosDetectados: rawParceiros,
+      possuiParceiros,
+      alertaParceiros:
+        String(regua.alertaParceiros || '').trim() ||
+        (possuiParceiros
+          ? `Parceiros detectados (${rawParceiros.join(', ')}): conferir obrigatoriamente a hierarquia de brasões superiores (Prefeituras, Ministérios, Governo Federal) antes de fechar a arte.`
+          : 'Nenhum órgão parceiro externo identificado no briefing. Aplicar a régua padrão estadual.'),
+      lembreteHierarquia:
+        String(regua.lembreteHierarquia || '').trim() ||
+        'Manter área de proteção ao redor de todas as logomarcas e alinhar a régua na base sobre fundo neutro com alto contraste.',
+    },
+  };
+}
+
+/**
+ * Generates structured Creative Direction & Technical Briefing for Estúdio Criativo (Design).
+ * Uses Module 1 Editorial Cascade ('gemini-4-hydrogen' -> 'gemini-3.8-flash' -> 'gemini-3.5-flash-lite').
+ */
+export async function generateDesignStudioBriefing(params: {
+  briefingText: string;
+  knowledgeBase: KnowledgeBase;
+  serverHasEnvKey?: boolean;
+  modelSelection?: GeminiModelSelection;
+  onFallbackNotice?: (msg: string) => void;
+}): Promise<DesignStudioResult> {
+  const { briefingText, knowledgeBase, serverHasEnvKey, modelSelection, onFallbackNotice } = params;
+  const { systemInstruction, userPromptText } = buildDesignStudioPrompts({
+    briefingText,
+    knowledgeBase,
+  });
+
+  const res = await runGeminiWithCascade({
+    context: 'editorial',
+    modelSelection: modelSelection || knowledgeBase.defaultEditorialModel || 'auto',
+    systemInstruction,
+    userPromptText,
+    geminiKey: knowledgeBase.gemini_key,
+    serverHasEnvKey,
+    onFallbackNotice,
+  });
+
+  const jsonMatch = res.text.match(/\{[\s\S]*\}/);
+  if (!jsonMatch) {
+    throw new Error('O Gemini não retornou o briefing técnico em formato JSON estruturado.');
+  }
+
+  let parsed: any;
+  try {
+    parsed = JSON.parse(jsonMatch[0]);
+  } catch {
+    throw new Error('Falha ao interpretar a direção criativa retornada pelo Gemini.');
+  }
+
+  return {
+    output: normalizeDesignStudioOutput(parsed),
+    modelUsed: res.modelUsed,
+  };
 }

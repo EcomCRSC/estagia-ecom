@@ -6,9 +6,10 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Menu } from 'lucide-react';
 import { Sidebar } from './components/Sidebar';
-import { ProductionPage } from './components/ProductionPage';
+import { PendingRequestsPage } from './components/PendingRequestsPage';
+import { ProductionPage, PrefillProductionRequest } from './components/ProductionPage';
+import { DesignStudioPage, PrefillDesignRequest } from './components/DesignStudioPage';
 import { KnowledgeBasePage } from './components/KnowledgeBasePage';
-import { HistoryPage } from './components/HistoryPage';
 import { PlanningDashboardPage } from './components/PlanningDashboardPage';
 import { PlanningGoalsPage } from './components/PlanningGoalsPage';
 import { PlanningRegisterPage, RegisterTab } from './components/PlanningRegisterPage';
@@ -97,7 +98,7 @@ function inferDefaultGoalAndAction(formatType: FormatType, title: string): {
 }
 
 export default function App() {
-  const [activePage, setActivePage] = useState<NavPage>('production');
+  const [activePage, setActivePage] = useState<NavPage>('pending_requests');
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState<boolean>(false);
   const [focusedGoalId, setFocusedGoalId] = useState<string | null>(null);
   const [focusExtraordinarySection, setFocusExtraordinarySection] = useState<boolean>(false);
@@ -110,6 +111,10 @@ export default function App() {
     prefillTopics: string;
     timestamp: number;
   } | null>(null);
+  const [prefillProductionRequest, setPrefillProductionRequest] =
+    useState<PrefillProductionRequest | null>(null);
+  const [prefillDesignRequest, setPrefillDesignRequest] =
+    useState<PrefillDesignRequest | null>(null);
 
   const [knowledgeBase, setKnowledgeBase] = useState<KnowledgeBase>(loadKnowledgeBase);
   const [draftHistory, setDraftHistory] = useState<DraftHistoryItem[]>(loadDraftHistory);
@@ -351,6 +356,29 @@ export default function App() {
     saveSolicitacoes(nextPending);
     setSolicitacoesArquivadas(nextArchived);
     saveSolicitacoesArquivadas(nextArchived);
+    latestDataRef.current = {
+      ...latestDataRef.current,
+      solicitacoes: nextPending,
+      solicitacoesArquivadas: nextArchived,
+    };
+    scheduleAutoSync();
+  };
+
+  const handleRestoreSolicitacao = (id: string) => {
+    const target = solicitacoesArquivadas.find((item) => item.id === id);
+    if (!target) return;
+
+    const { archivedAt: _removedArchivedAt, ...restoredItem } = target;
+    const nextArchived = solicitacoesArquivadas.filter((item) => item.id !== id);
+    const nextPending = [
+      restoredItem,
+      ...solicitacoes.filter((item) => item.id !== id),
+    ];
+
+    setSolicitacoesArquivadas(nextArchived);
+    saveSolicitacoesArquivadas(nextArchived);
+    setSolicitacoes(nextPending);
+    saveSolicitacoes(nextPending);
     latestDataRef.current = {
       ...latestDataRef.current,
       solicitacoes: nextPending,
@@ -899,11 +927,13 @@ export default function App() {
           if (page !== 'planning_reports') {
             setPrefillReportRequest(null);
           }
+          if (page === 'pending_requests' && hasAppsScriptConfigured) {
+            handleRefreshSolicitacoesFromSheets();
+          }
           setActivePage(page);
           window.scrollTo(0, 0);
         }}
         pendingRequestsCount={solicitacoes.length}
-        historyCount={draftHistory.length}
         pendingDiaryCount={registros2027.quickDiary.length}
         pendingSupportCount={apontamentos.filter((a) => a.status !== 'Concluído').length}
         hasAppsScriptConfigured={hasAppsScriptConfigured}
@@ -948,6 +978,67 @@ export default function App() {
         {/* Active Page Content */}
         <main className="flex-1 px-4 sm:px-8 py-6 max-w-[1440px] w-full mx-auto">
           {/* MÓDULO 1: PRODUÇÃO DE CONTEÚDOS */}
+          {activePage === 'pending_requests' && (
+            <PendingRequestsPage
+              pendingRequests={solicitacoes}
+              archivedRequests={solicitacoesArquivadas}
+              hasAppsScriptUrl={hasAppsScriptConfigured}
+              isRefreshingPendingRequests={isRefreshingSolicitacoes}
+              onRefreshPendingRequests={handleRefreshSolicitacoesFromSheets}
+              onArchivePendingRequest={handleArchiveSolicitacao}
+              onRestoreArchivedRequest={handleRestoreSolicitacao}
+              onDeletePendingRequest={handleDeleteSolicitacao}
+              onDeleteArchivedRequest={handleDeleteSolicitacaoArquivada}
+              onStartProductionText={(item, chosenFormats) => {
+                const fullFormText = [
+                  `SOLICITAÇÃO: ${item.subject}`,
+                  `TIPO: ${item.type}`,
+                  `RECEBIDO EM: ${item.receivedAt}`,
+                  item.requester ? `SOLICITANTE: ${item.requester}` : '',
+                  '',
+                  item.content.trim(),
+                ]
+                  .filter((line, idx, arr) => !(line === '' && arr[idx - 1] === ''))
+                  .join('\n')
+                  .trim();
+
+                setSelectedFormats(chosenFormats);
+                setActiveEditorFormat(chosenFormats[0]);
+                setPrefillProductionRequest({
+                  rawText: fullFormText,
+                  subject: item.subject,
+                  type: item.type,
+                  formats: chosenFormats,
+                  timestamp: Date.now(),
+                });
+                setActivePage('production');
+                window.scrollTo(0, 0);
+              }}
+              onSendToDesign={(item) => {
+                const fullBriefingText = [
+                  `SOLICITAÇÃO: ${item.subject}`,
+                  `TIPO: ${item.type}`,
+                  `RECEBIDO EM: ${item.receivedAt}`,
+                  item.requester ? `SOLICITANTE: ${item.requester}` : '',
+                  '',
+                  item.content.trim(),
+                ]
+                  .filter((line, idx, arr) => !(line === '' && arr[idx - 1] === ''))
+                  .join('\n')
+                  .trim();
+
+                setPrefillDesignRequest({
+                  briefing: fullBriefingText,
+                  subject: item.subject,
+                  type: item.type,
+                  timestamp: Date.now(),
+                });
+                setActivePage('design_studio');
+                window.scrollTo(0, 0);
+              }}
+            />
+          )}
+
           {activePage === 'production' && (
             <ProductionPage
               knowledgeBase={knowledgeBase}
@@ -965,14 +1056,10 @@ export default function App() {
               onSetEditorMeta={handleSetEditorMetaForFormat}
               onSaveToHistory={handleSaveToHistory}
               onGoToSettings={() => setActivePage('settings')}
-              pendingRequests={solicitacoes}
-              archivedRequests={solicitacoesArquivadas}
-              onArchivePendingRequest={handleArchiveSolicitacao}
-              onDeletePendingRequest={handleDeleteSolicitacao}
-              onDeleteArchivedRequest={handleDeleteSolicitacaoArquivada}
-              onRefreshPendingRequests={handleRefreshSolicitacoesFromSheets}
-              isRefreshingPendingRequests={isRefreshingSolicitacoes}
-              hasAppsScriptUrl={hasAppsScriptConfigured}
+              prefillRequest={prefillProductionRequest}
+              draftHistory={draftHistory}
+              onReopenDraft={handleReopenDraft}
+              onDeleteDraft={handleDeleteDraft}
               onRegisterInPlanning={({ title, formatType }) => {
                 const inferred = inferDefaultGoalAndAction(formatType, title);
                 setDeliveryModalState({
@@ -987,6 +1074,15 @@ export default function App() {
             />
           )}
 
+          {activePage === 'design_studio' && (
+            <DesignStudioPage
+              knowledgeBase={knowledgeBase}
+              serverHasEnvKey={serverStatus.hasEnvKey}
+              prefillRequest={prefillDesignRequest}
+              onGoToSettings={() => setActivePage('settings')}
+            />
+          )}
+
           {activePage === 'knowledge' && (
             <KnowledgeBasePage
               knowledgeBase={knowledgeBase}
@@ -994,15 +1090,6 @@ export default function App() {
               hasAppsScriptUrl={hasAppsScriptConfigured}
               isSyncingSheets={isSyncingSheets}
               onSyncConfigToSheets={handleSyncConfigToSheets}
-            />
-          )}
-
-          {activePage === 'history' && (
-            <HistoryPage
-              history={draftHistory}
-              onReopenDraft={handleReopenDraft}
-              onDeleteDraft={handleDeleteDraft}
-              onGoToProduction={() => setActivePage('production')}
             />
           )}
 

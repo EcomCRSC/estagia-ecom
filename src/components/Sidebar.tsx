@@ -3,7 +3,8 @@ import {
   PenLine,
   PenTool,
   BookOpen,
-  History,
+  Inbox,
+  Palette,
   LayoutDashboard,
   Target,
   ClipboardList,
@@ -22,7 +23,6 @@ interface SidebarProps {
   activePage: NavPage;
   onSelectPage: (page: NavPage) => void;
   pendingRequestsCount?: number;
-  historyCount: number;
   pendingDiaryCount: number;
   pendingSupportCount?: number;
   hasAppsScriptConfigured: boolean;
@@ -39,7 +39,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
   activePage,
   onSelectPage,
   pendingRequestsCount = 0,
-  historyCount,
   pendingDiaryCount,
   pendingSupportCount = 0,
   hasAppsScriptConfigured,
@@ -59,14 +58,27 @@ export const Sidebar: React.FC<SidebarProps> = ({
     isHighlightBadge?: boolean;
   }> = [
     {
-      id: 'production',
-      label: 'Redação e Produção',
-      icon: PenTool,
+      id: 'pending_requests',
+      label: 'Solicitações Pendentes',
+      icon: Inbox,
       count: pendingRequestsCount,
       isHighlightBadge: true,
     },
-    { id: 'knowledge', label: 'Base de Conhecimento', icon: BookOpen },
-    { id: 'history', label: 'Histórico de Rascunhos', icon: History, count: historyCount },
+    {
+      id: 'production',
+      label: 'Redação e Produção',
+      icon: PenTool,
+    },
+    {
+      id: 'design_studio',
+      label: 'Estúdio Criativo (Design)',
+      icon: Palette,
+    },
+    {
+      id: 'knowledge',
+      label: 'Base de Conhecimento',
+      icon: BookOpen,
+    },
   ];
 
   const module2Items: Array<{
