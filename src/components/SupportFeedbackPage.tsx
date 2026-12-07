@@ -16,12 +16,14 @@ import {
   SupportRecord,
   SupportRecordType,
   SupportRecordStatus,
+  UserSession,
 } from '../types';
 import { loadReportSignature } from '../services/storageService';
 import { getStatusBadgeClasses } from '../utils/statusBadge';
 
 interface SupportFeedbackPageProps {
   apontamentos: SupportRecord[];
+  currentUser?: UserSession | null;
   hasAppsScriptUrl: boolean;
   onAddRecord: (record: SupportRecord) => void;
   onUpdateStatus: (id: string, status: SupportRecordStatus) => void;
@@ -139,6 +141,7 @@ function formatDateTimeBr(isoStr: string): string {
 
 export const SupportFeedbackPage: React.FC<SupportFeedbackPageProps> = ({
   apontamentos,
+  currentUser,
   hasAppsScriptUrl,
   onAddRecord,
   onUpdateStatus,
@@ -150,7 +153,9 @@ export const SupportFeedbackPage: React.FC<SupportFeedbackPageProps> = ({
     PAGE_SECTIONS_MAP[PAGE_OPTIONS[0]][0]
   );
   const [description, setDescription] = useState<string>('');
-  const [author, setAuthor] = useState<string>(() => loadReportSignature().serverName || '');
+  const [author, setAuthor] = useState<string>(
+    () => currentUser?.nomeCompleto || loadReportSignature().serverName || ''
+  );
   const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<'all' | SupportRecordStatus>('all');
 
@@ -449,6 +454,13 @@ export const SupportFeedbackPage: React.FC<SupportFeedbackPageProps> = ({
                   <p className="text-xs text-[#1C1917] leading-relaxed whitespace-pre-wrap">
                     {item.description}
                   </p>
+                  {item.criadoPor && (
+                    <p className="text-[11px] text-[#57534E]">
+                      Registrado por:{' '}
+                      <span className="font-medium text-[#1C1917]">{item.criadoPor}</span>
+                      {item.dataHoraAcao ? ` · ${item.dataHoraAcao}` : ''}
+                    </p>
+                  )}
                 </div>
 
                 {/* Admin Controls: Status + Delete */}

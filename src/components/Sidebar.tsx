@@ -16,12 +16,17 @@ import {
   CloudOff,
   RefreshCw,
   MessageSquarePlus,
+  ShieldCheck,
+  LogOut,
+  User,
 } from 'lucide-react';
-import { NavPage, CloudSyncStatus } from '../types';
+import { NavPage, CloudSyncStatus, UserSession } from '../types';
 
 interface SidebarProps {
   activePage: NavPage;
   onSelectPage: (page: NavPage) => void;
+  currentUser: UserSession;
+  onLogout: () => void;
   pendingRequestsCount?: number;
   pendingDiaryCount: number;
   pendingSupportCount?: number;
@@ -40,6 +45,8 @@ interface SidebarProps {
 export const Sidebar: React.FC<SidebarProps> = ({
   activePage,
   onSelectPage,
+  currentUser,
+  onLogout,
   pendingRequestsCount = 0,
   pendingDiaryCount,
   pendingSupportCount = 0,
@@ -151,6 +158,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     );
   };
 
+  const isAdminActive = activePage === 'admin_management';
   const isSupportActive = activePage === 'support';
   const isSettingsActive = activePage === 'settings';
 
@@ -229,8 +237,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </div>
         </nav>
 
-        {/* Bottom Institutional Footer: Cloud Sync Status + Configurações */}
-        <div className="p-3 border-t border-white/10 space-y-2">
+        {/* Bottom Institutional Footer: Cloud Sync, Admin, Support, Settings & User Session */}
+        <div className="p-3 border-t border-white/10 space-y-1.5">
           {/* Discreet Real-Time Cloud Sync Indicator + Contingency Force Sync */}
           <div className="px-3 py-2 rounded-lg bg-[#3B151B]/70 border border-white/10 space-y-1.5">
             <div className="flex items-center justify-between gap-2">
@@ -312,10 +320,30 @@ export const Sidebar: React.FC<SidebarProps> = ({
               ))}
           </div>
 
+          {currentUser.perfil === 'admin' && (
+            <button
+              type="button"
+              onClick={() => handleNavClick('admin_management')}
+              className={`w-full flex items-center justify-between gap-2.5 px-3 py-2 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+                isAdminActive
+                  ? 'bg-[#632630] text-white ring-1 ring-[#854D0E]/80'
+                  : 'text-[#FDE68A] hover:bg-[#632630]/60 hover:text-white'
+              }`}
+            >
+              <span className="flex items-center gap-2.5 min-w-0">
+                <ShieldCheck
+                  className="w-4 h-4 shrink-0 text-[#FDE68A]"
+                  strokeWidth={1.75}
+                />
+                <span className="truncate">Gestão e Auditoria</span>
+              </span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={() => handleNavClick('support')}
-            className={`w-full flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+            className={`w-full flex items-center justify-between gap-2.5 px-3 py-2 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
               isSupportActive
                 ? 'bg-[#632630] text-white ring-1 ring-[#854D0E]/80'
                 : 'text-[#E7E5E4]/85 hover:bg-[#632630]/60 hover:text-white'
@@ -340,7 +368,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <button
             type="button"
             onClick={() => handleNavClick('settings')}
-            className={`w-full flex items-start gap-2.5 px-3 py-2.5 rounded-lg text-left transition-colors cursor-pointer ${
+            className={`w-full flex items-start gap-2.5 px-3 py-2 rounded-lg text-left transition-colors cursor-pointer ${
               isSettingsActive
                 ? 'bg-[#632630] text-white ring-1 ring-[#854D0E]/80'
                 : 'text-[#E7E5E4]/85 hover:bg-[#632630]/60 hover:text-white'
@@ -365,6 +393,33 @@ export const Sidebar: React.FC<SidebarProps> = ({
               </div>
             </div>
           </button>
+
+          {/* Logged-in User Card & Logout */}
+          <div className="mt-1 pt-2 border-t border-white/10 space-y-1.5">
+            <div className="px-2.5 py-1.5 flex items-center gap-2.5 min-w-0">
+              <div className="w-7 h-7 rounded-full bg-[#632630] border border-[#854D0E]/70 flex items-center justify-center shrink-0 text-[#FDE68A]">
+                <User className="w-3.5 h-3.5" strokeWidth={1.75} />
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="text-xs font-semibold text-white truncate">
+                  {currentUser.nomeCompleto}
+                </div>
+                <div className="text-[10px] text-[#E7E5E4]/75 font-mono truncate">
+                  {currentUser.usuario} ·{' '}
+                  {currentUser.perfil === 'admin' ? 'Admin' : 'Membro'}
+                </div>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={onLogout}
+              className="w-full flex items-center justify-center gap-2 px-3 py-1.5 rounded-lg text-[11px] font-medium text-[#E7E5E4]/85 hover:text-white bg-[#3B151B]/60 hover:bg-[#632630] border border-white/10 transition-colors cursor-pointer"
+            >
+              <LogOut className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
+              <span>Sair / Encerrar Sessão</span>
+            </button>
+          </div>
         </div>
       </aside>
     </>

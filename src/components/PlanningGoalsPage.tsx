@@ -443,6 +443,15 @@ export const PlanningGoalsPage: React.FC<PlanningGoalsPageProps> = ({
                                       </span>
                                     )}
                                   </div>
+                                  {action.criadoPor && (
+                                    <div className="text-[10px] text-[#57534E] mt-0.5">
+                                      Registrado por:{' '}
+                                      <span className="font-medium text-[#1C1917]">
+                                        {action.criadoPor}
+                                      </span>
+                                      {action.dataHoraAcao ? ` · ${action.dataHoraAcao}` : ''}
+                                    </div>
+                                  )}
                                 </td>
                                 <td className="py-3 px-3" onClick={(e) => e.stopPropagation()}>
                                   <div className="relative flex items-center">
@@ -788,6 +797,13 @@ export const PlanningGoalsPage: React.FC<PlanningGoalsPageProps> = ({
                             <ExternalLink className="w-3 h-3 shrink-0" strokeWidth={1.75} />
                             <span>{d.evidenceLink}</span>
                           </div>
+                        )}
+                        {d.criadoPor && (
+                          <p className="text-[11px] text-[#57534E]">
+                            Registrado por:{' '}
+                            <span className="font-medium text-[#1C1917]">{d.criadoPor}</span>
+                            {d.dataHoraAcao ? ` · ${d.dataHoraAcao}` : ''}
+                          </p>
                         )}
                       </div>
 

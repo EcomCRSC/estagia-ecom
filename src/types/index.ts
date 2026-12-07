@@ -9,6 +9,7 @@ export type NavPage =
   | 'planning_goals'
   | 'planning_register'
   | 'planning_reports'
+  | 'admin_management'
   | 'support'
   | 'settings';
 
@@ -116,6 +117,9 @@ export interface KnowledgeBase {
   // Google Sheets Apps Script Sync
   appsScriptUrl?: string;
   lastSyncAt?: string;
+  // Rastreabilidade de alterações na Base de Conhecimento
+  criadoPor?: string;
+  dataHoraAcao?: string;
 }
 
 export interface FormatMetadata {
@@ -159,6 +163,8 @@ export interface PendingRequestItem {
   requester?: string;
   createdAt?: string;
   archivedAt?: string;
+  criadoPor?: string;
+  dataHoraAcao?: string;
 }
 
 export interface DesignStudioCopyLayers {
@@ -243,6 +249,8 @@ export interface GoalAction2027 {
   status: ActionStatus;
   isNewlyAdded?: boolean;
   lastActivityRegisteredAt?: string;
+  criadoPor?: string;
+  dataHoraAcao?: string;
 }
 
 export interface Goal2027 {
@@ -256,6 +264,8 @@ export interface Goal2027 {
   estimatedCost?: string;
   milestoneNote?: string;
   actions: GoalAction2027[];
+  criadoPor?: string;
+  dataHoraAcao?: string;
 }
 
 export interface ActivityRecord2027 {
@@ -272,6 +282,8 @@ export interface ActivityRecord2027 {
   evidenceLink: string;
   observations: string;
   createdAt: string;
+  criadoPor?: string;
+  dataHoraAcao?: string;
 }
 
 export interface QuickDiaryItem2027 {
@@ -283,6 +295,8 @@ export interface QuickDiaryItem2027 {
   aiRationale?: string;
   aiProviderLabel?: string;
   createdAt: string;
+  criadoPor?: string;
+  dataHoraAcao?: string;
 }
 
 export interface ExtraordinaryDemand2027 {
@@ -294,6 +308,8 @@ export interface ExtraordinaryDemand2027 {
   month: number; // 1..12
   evidenceLink: string;
   createdAt: string;
+  criadoPor?: string;
+  dataHoraAcao?: string;
 }
 
 export interface PlanningRegistros2027 {
@@ -340,5 +356,47 @@ export interface SupportRecord {
   status: SupportRecordStatus;
   createdAt: string;
   updatedAt?: string;
+  criadoPor?: string;
+  dataHoraAcao?: string;
 }
+
+// ============================================================================
+// CONTROLE DE ACESSO, SESSÃO DIÁRIA E AUDITORIA
+// ============================================================================
+
+export type UserProfileRole = 'admin' | 'membro';
+export type UserStatus = 'ativo' | 'bloqueado';
+
+export interface SystemUser {
+  id: string;
+  usuario: string;
+  senhaHash: string;
+  senha?: string; // Legado/fallback caso preenchido manualmente na planilha
+  nomeCompleto: string;
+  cargo: string;
+  setor: string;
+  perfil: UserProfileRole;
+  status: UserStatus;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface UserSession {
+  id: string;
+  usuario: string;
+  nomeCompleto: string;
+  cargo: string;
+  setor: string;
+  perfil: UserProfileRole;
+  dataLogin: string; // DD/MM/AAAA
+}
+
+export interface AuditLogEntry {
+  id: string;
+  dataHora: string; // DD/MM/AAAA às HH:mm
+  usuario: string;
+  acao: string;
+  detalhes: string;
+}
+
 

@@ -17,6 +17,8 @@ import {
   Newspaper,
   Send,
   ScrollText,
+  Plus,
+  X,
 } from 'lucide-react';
 import {
   FormatType,
@@ -45,10 +47,28 @@ interface PendingRequestsPageProps {
   onRefreshPendingRequests?: () => Promise<void>;
   onStartProductionText: (item: PendingRequestItem, chosenFormats: FormatType[]) => void;
   onSendToDesign: (item: PendingRequestItem) => void;
+  onAddManualPendingRequest: (item: PendingRequestItem) => void;
   onArchivePendingRequest: (id: string) => void;
   onRestoreArchivedRequest: (id: string) => void;
   onDeletePendingRequest: (id: string) => void;
   onDeleteArchivedRequest: (id: string) => void;
+}
+
+const REQUEST_TYPE_OPTIONS: PendingRequestType[] = [
+  'Sugestão de pauta',
+  'Evento',
+  'Inauguração',
+  'Arte',
+];
+
+function getCurrentBrDateTimeFormatted(): string {
+  const now = new Date();
+  const dd = String(now.getDate()).padStart(2, '0');
+  const mm = String(now.getMonth() + 1).padStart(2, '0');
+  const yyyy = now.getFullYear();
+  const hh = String(now.getHours()).padStart(2, '0');
+  const min = String(now.getMinutes()).padStart(2, '0');
+  return `${dd}/${mm}/${yyyy} às ${hh}:${min}`;
 }
 
 function formatRequestDateTime(dataRecebimento?: string): string {
@@ -84,6 +104,7 @@ export const PendingRequestsPage: React.FC<PendingRequestsPageProps> = ({
   onRefreshPendingRequests,
   onStartProductionText,
   onSendToDesign,
+  onAddManualPendingRequest,
   onArchivePendingRequest,
   onRestoreArchivedRequest,
   onDeletePendingRequest,
@@ -99,6 +120,49 @@ export const PendingRequestsPage: React.FC<PendingRequestsPageProps> = ({
   const [showArchivedAccordion, setShowArchivedAccordion] = useState<boolean>(false);
   const [expandedArchivedIds, setExpandedArchivedIds] = useState<Record<string, boolean>>({});
   const [confirmDeleteArchivedId, setConfirmDeleteArchivedId] = useState<string | null>(null);
+
+  // Manual Request Modal state
+  const [isManualModalOpen, setIsManualModalOpen] = useState<boolean>(false);
+  const [manualType, setManualType] = useState<PendingRequestType>('Sugestão de pauta');
+  const [manualSubject, setManualSubject] = useState<string>('');
+  const [manualDataRecebimento, setManualDataRecebimento] = useState<string>(() =>
+    getCurrentBrDateTimeFormatted()
+  );
+  const [manualContent, setManualContent] = useState<string>('');
+  const [manualFormError, setManualFormError] = useState<string | null>(null);
+
+  const openManualModal = () => {
+    setManualType('Sugestão de pauta');
+    setManualSubject('');
+    setManualDataRecebimento(getCurrentBrDateTimeFormatted());
+    setManualContent('');
+    setManualFormError(null);
+    setIsManualModalOpen(true);
+  };
+
+  const handleManualSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanSubject = manualSubject.trim();
+    if (!cleanSubject) {
+      setManualFormError('Informe o título ou assunto da demanda.');
+      return;
+    }
+
+    const cleanDateTime =
+      manualDataRecebimento.trim() || getCurrentBrDateTimeFormatted();
+    const newItem: PendingRequestItem = {
+      id: `sol_manual_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      type: manualType,
+      subject: cleanSubject,
+      dataRecebimento: cleanDateTime,
+      content: manualContent.trim(),
+      createdAt: new Date().toISOString(),
+    };
+
+    onAddManualPendingRequest(newItem);
+    setPendingTypeFilter('all');
+    setIsManualModalOpen(false);
+  };
 
   const filteredPendingRequests = useMemo(() => {
     if (pendingTypeFilter === 'all') return pendingRequests;
@@ -158,22 +222,33 @@ export const PendingRequestsPage: React.FC<PendingRequestsPageProps> = ({
           </p>
         </div>
 
-        {hasAppsScriptUrl && onRefreshPendingRequests && (
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0 self-start sm:self-auto">
+          {hasAppsScriptUrl && onRefreshPendingRequests && (
+            <button
+              type="button"
+              onClick={() => onRefreshPendingRequests()}
+              disabled={isRefreshingPendingRequests}
+              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold bg-white hover:bg-[#F8F7F6] text-[#4C1D24] border border-[#854D0E] transition-colors whitespace-nowrap shrink-0 disabled:opacity-50 cursor-pointer"
+            >
+              <RefreshCw
+                className={`w-3.5 h-3.5 ${isRefreshingPendingRequests ? 'animate-spin' : ''}`}
+                strokeWidth={1.75}
+              />
+              <span>
+                {isRefreshingPendingRequests ? 'Atualizando...' : 'Atualizar da Planilha'}
+              </span>
+            </button>
+          )}
+
           <button
             type="button"
-            onClick={() => onRefreshPendingRequests()}
-            disabled={isRefreshingPendingRequests}
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold bg-white hover:bg-[#F8F7F6] text-[#4C1D24] border border-[#854D0E] transition-colors whitespace-nowrap shrink-0 disabled:opacity-50 cursor-pointer self-start sm:self-auto"
+            onClick={openManualModal}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold bg-[#4C1D24] hover:bg-[#632630] text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
-            <RefreshCw
-              className={`w-3.5 h-3.5 ${isRefreshingPendingRequests ? 'animate-spin' : ''}`}
-              strokeWidth={1.75}
-            />
-            <span>
-              {isRefreshingPendingRequests ? 'Atualizando...' : 'Atualizar da Planilha'}
-            </span>
+            <Plus className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
+            <span>Nova Solicitação Manual</span>
           </button>
-        )}
+        </div>
       </div>
 
       {/* Discreet Type Filter when items exist */}
@@ -340,6 +415,13 @@ export const PendingRequestsPage: React.FC<PendingRequestsPageProps> = ({
                       <div className="p-3.5 rounded-lg bg-white border border-stone-200 text-xs text-stone-800 whitespace-pre-wrap break-words leading-relaxed select-text max-h-80 overflow-y-auto">
                         {item.content.trim() || '(Sem conteúdo textual informado no formulário)'}
                       </div>
+
+                      {item.criadoPor && (
+                        <p className="text-[11px] text-stone-500">
+                          Registrado por: <span className="font-medium text-stone-700">{item.criadoPor}</span>
+                          {item.dataHoraAcao ? ` · ${item.dataHoraAcao}` : ''}
+                        </p>
+                      )}
                     </div>
 
                     {/* Format Selector (or Design Indicator) + Action Buttons */}
@@ -605,10 +687,17 @@ export const PendingRequestsPage: React.FC<PendingRequestsPageProps> = ({
                     </div>
 
                     {isArchExpanded && (
-                      <div className="px-4 pb-3 pt-2 border-t border-[#E7E5E4] bg-white">
+                      <div className="px-4 pb-3 pt-2 border-t border-[#E7E5E4] bg-white space-y-2">
                         <div className="text-xs text-[#1C1917] whitespace-pre-wrap break-words leading-relaxed select-text max-h-64 overflow-y-auto">
                           {arch.content.trim() || '(Sem conteúdo textual informado)'}
                         </div>
+                        {arch.criadoPor && (
+                          <p className="text-[11px] text-[#57534E]">
+                            Registrado por:{' '}
+                            <span className="font-medium text-[#1C1917]">{arch.criadoPor}</span>
+                            {arch.dataHoraAcao ? ` · ${arch.dataHoraAcao}` : ''}
+                          </p>
+                        )}
                       </div>
                     )}
                   </article>
@@ -618,6 +707,145 @@ export const PendingRequestsPage: React.FC<PendingRequestsPageProps> = ({
           </div>
         )}
       </div>
+
+      {/* Modal: Lançamento Manual de Solicitação */}
+      {isManualModalOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-[1px] flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="manual-request-modal-title"
+        >
+          <div className="bg-white rounded-xl border border-stone-200 shadow-xl w-full max-w-xl max-h-[90vh] overflow-y-auto">
+            <div className="px-6 py-4 bg-[#4C1D24] text-white flex items-center justify-between gap-3 rounded-t-xl">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <Plus className="w-4 h-4 shrink-0" strokeWidth={2} />
+                <h3
+                  id="manual-request-modal-title"
+                  className="text-sm sm:text-base font-semibold truncate"
+                >
+                  Nova Solicitação Manual
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsManualModalOpen(false)}
+                className="p-1.5 rounded-lg text-stone-200 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+                aria-label="Fechar janela"
+              >
+                <X className="w-4 h-4" strokeWidth={1.75} />
+              </button>
+            </div>
+
+            <form onSubmit={handleManualSubmit} className="p-6 space-y-4">
+              {/* 1. Tipo da Solicitação */}
+              <div className="space-y-1.5">
+                <label className="block text-xs font-semibold text-stone-800">
+                  1. Tipo da Solicitação
+                </label>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 p-1 bg-[#F8F7F6] border border-stone-200 rounded-lg">
+                  {REQUEST_TYPE_OPTIONS.map((typeOption) => {
+                    const isSelected = manualType === typeOption;
+                    return (
+                      <button
+                        key={typeOption}
+                        type="button"
+                        onClick={() => setManualType(typeOption)}
+                        className={`px-2.5 py-2 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap truncate ${
+                          isSelected
+                            ? 'bg-[#4C1D24] text-white'
+                            : 'text-stone-600 hover:bg-white hover:text-stone-900'
+                        }`}
+                      >
+                        {typeOption}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* 2. Título / Assunto da Demanda */}
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="manual-request-subject"
+                  className="block text-xs font-semibold text-stone-800"
+                >
+                  2. Título / Assunto da Demanda <span className="text-[#991B1B]">*</span>
+                </label>
+                <input
+                  id="manual-request-subject"
+                  type="text"
+                  required
+                  value={manualSubject}
+                  onChange={(e) => {
+                    setManualSubject(e.target.value);
+                    if (manualFormError) setManualFormError(null);
+                  }}
+                  placeholder="Ex: Pauta urgente - Mutirão de Empregabilidade na Capital"
+                  className="w-full px-3.5 py-2 text-xs text-stone-900 bg-white border border-stone-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E]"
+                />
+              </div>
+
+              {/* 3. Data e Horário de Recebimento */}
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="manual-request-datetime"
+                  className="block text-xs font-semibold text-stone-800"
+                >
+                  3. Data e Horário de Recebimento
+                </label>
+                <input
+                  id="manual-request-datetime"
+                  type="text"
+                  value={manualDataRecebimento}
+                  onChange={(e) => setManualDataRecebimento(e.target.value)}
+                  placeholder="DD/MM/AAAA às HH:mm"
+                  className="w-full px-3.5 py-2 text-xs font-mono text-stone-900 bg-white border border-stone-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E]"
+                />
+              </div>
+
+              {/* 4. Detalhes / Briefing Completo */}
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="manual-request-content"
+                  className="block text-xs font-semibold text-stone-800"
+                >
+                  4. Detalhes / Briefing Completo
+                </label>
+                <textarea
+                  id="manual-request-content"
+                  rows={7}
+                  value={manualContent}
+                  onChange={(e) => setManualContent(e.target.value)}
+                  placeholder="Cole aqui mensagens de WhatsApp, e-mails avulsos ou anotações de telefone com dados do evento, local, horário, autoridades e fontes..."
+                  className="w-full p-3.5 text-xs text-stone-900 bg-[#F8F7F6]/60 border border-stone-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E] leading-relaxed resize-y"
+                />
+              </div>
+
+              {manualFormError && (
+                <p className="text-xs font-medium text-[#991B1B]">{manualFormError}</p>
+              )}
+
+              <div className="pt-2 border-t border-stone-200 flex items-center justify-end gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setIsManualModalOpen(false)}
+                  className="px-4 py-2 rounded-lg text-xs font-medium text-stone-600 hover:text-stone-900 bg-white hover:bg-stone-50 border border-stone-200 transition-colors cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold bg-[#4C1D24] hover:bg-[#632630] text-white transition-colors cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" strokeWidth={2} />
+                  <span>Adicionar à Fila</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </section>
   );
 };

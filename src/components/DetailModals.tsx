@@ -588,6 +588,13 @@ export const ActionExecutionsModal: React.FC<ActionExecutionsModalProps> = ({
                               <span>{rec.evidenceLink}</span>
                             </div>
                           )}
+                          {rec.criadoPor && (
+                            <p className="text-[11px] text-[#57534E]">
+                              Registrado por:{' '}
+                              <span className="font-medium text-[#1C1917]">{rec.criadoPor}</span>
+                              {rec.dataHoraAcao ? ` · ${rec.dataHoraAcao}` : ''}
+                            </p>
+                          )}
                         </div>
 
                         <div className="flex flex-wrap items-center gap-1.5 shrink-0">
@@ -833,6 +840,13 @@ export const ExtraordinaryDemandModal: React.FC<ExtraordinaryDemandModalProps> =
                   <ExternalLink className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
                   <span>{demand.evidenceLink}</span>
                 </div>
+              )}
+              {demand.criadoPor && (
+                <p className="text-[11px] text-[#57534E]">
+                  Registrado por:{' '}
+                  <span className="font-medium text-[#1C1917]">{demand.criadoPor}</span>
+                  {demand.dataHoraAcao ? ` · ${demand.dataHoraAcao}` : ''}
+                </p>
               )}
             </div>
 

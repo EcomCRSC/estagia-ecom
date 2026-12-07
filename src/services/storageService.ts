@@ -11,6 +11,9 @@ import {
   SupportRecordStatus,
   PendingRequestItem,
   PendingRequestType,
+  SystemUser,
+  UserSession,
+  AuditLogEntry,
 } from '../types';
 import {
   DEFAULT_KNOWLEDGE_BASE,
@@ -27,6 +30,11 @@ import {
   parseAuthorityEntries,
   serializeAuthorityEntries,
 } from '../utils/authoritiesUtils';
+import {
+  hashUserPassword,
+  getTodayBrDateFormatted,
+  getCurrentActionDateTimeBr,
+} from '../utils/authUtils';
 
 const KB_STORAGE_KEY = 'crsc_policia_penal_knowledge_base_v2';
 const AUTORIDADES_CRSC_CACHE_KEY = 'estagia_ecom_autoridades_crsc_v2';
@@ -38,7 +46,11 @@ const REPORT_SIGNATURE_STORAGE_KEY = 'estagia_ecom_report_signature_v1';
 const APONTAMENTOS_STORAGE_KEY = 'estagia_ecom_apontamentos_v1';
 const SOLICITACOES_STORAGE_KEY = 'estagia_ecom_solicitacoes_pendentes_v1';
 const SOLICITACOES_ARQUIVADAS_STORAGE_KEY = 'estagia_ecom_solicitacoes_arquivadas_v1';
+const USUARIOS_STORAGE_KEY = 'estagia_ecom_usuarios_v1';
+const AUDITORIA_STORAGE_KEY = 'estagia_ecom_auditoria_v1';
+const USER_SESSION_STORAGE_KEY = 'estagia_ecom_sessao_diaria_v1';
 const MAX_HISTORY_ITEMS = 20;
+const MAX_AUDIT_ENTRIES = 500;
 
 function sanitizeReferenceFiles(files: any[] | undefined) {
   if (!Array.isArray(files)) return [];
@@ -215,6 +227,8 @@ export function mergeKnowledgeBaseWithDefaults(rawKb: any): KnowledgeBase {
     defaultAdminModel: normalizeModelSelection(rawKb?.defaultAdminModel),
     appsScriptUrl: rawKb?.appsScriptUrl?.trim() ? rawKb.appsScriptUrl.trim() : DEFAULT_GAS_URL,
     lastSyncAt: rawKb?.lastSyncAt || '',
+    criadoPor: typeof rawKb?.criadoPor === 'string' ? rawKb.criadoPor : undefined,
+    dataHoraAcao: typeof rawKb?.dataHoraAcao === 'string' ? rawKb.dataHoraAcao : undefined,
     autoridades_crsc: serializeAuthorityEntries(
       filterOutLegacySeeds(
         parseAuthorityEntries(
@@ -511,6 +525,8 @@ export function normalizeApontamentos(raw: unknown): SupportRecord[] {
       status: validStatuses.includes(item.status) ? item.status : 'Pendente',
       createdAt: String(item.createdAt || new Date().toISOString()),
       updatedAt: item.updatedAt ? String(item.updatedAt) : undefined,
+      criadoPor: item.criadoPor ? String(item.criadoPor) : undefined,
+      dataHoraAcao: item.dataHoraAcao ? String(item.dataHoraAcao) : undefined,
     }))
     .filter((item) => item.description.trim().length > 0);
 }
@@ -621,6 +637,8 @@ export function normalizeSolicitacoes(raw: unknown): PendingRequestItem[] {
         requester: requester || undefined,
         createdAt: item.createdAt ? String(item.createdAt) : undefined,
         archivedAt: item.archivedAt ? String(item.archivedAt) : undefined,
+        criadoPor: item.criadoPor ? String(item.criadoPor) : undefined,
+        dataHoraAcao: item.dataHoraAcao ? String(item.dataHoraAcao) : undefined,
       };
     })
     .filter((item) => item.content.length > 0 || item.subject !== 'Solicitação sem assunto');
@@ -667,6 +685,145 @@ export function saveSolicitacoesArquivadas(items: PendingRequestItem[]): void {
     localStorage.setItem(SOLICITACOES_ARQUIVADAS_STORAGE_KEY, JSON.stringify(items));
   } catch (err) {
     console.error('Falha ao salvar solicitações arquivadas:', err);
+  }
+}
+
+// ============================================================================
+// USUÁRIOS, SESSÃO DIÁRIA E LOG DE AUDITORIA
+// ============================================================================
+
+export function normalizeUsuarios(raw: unknown): SystemUser[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((item) => item && typeof item === 'object')
+    .map((item: any, idx: number) => {
+      const login = String(item.usuario ?? item.login ?? '')
+        .trim()
+        .replace(/\s+/g, '')
+        .toLowerCase();
+      const rawHash = typeof item.senhaHash === 'string' ? item.senhaHash.trim() : '';
+      const rawPlain = typeof item.senha === 'string' ? item.senha : '';
+      const senhaHash = rawHash || (rawPlain ? hashUserPassword(rawPlain) : '');
+      const perfil = item.perfil === 'admin' ? 'admin' : 'membro';
+      const status = item.status === 'bloqueado' ? 'bloqueado' : 'ativo';
+
+      return {
+        id: String(item.id || `usr_${idx}_${login || 'user'}`),
+        usuario: login,
+        senhaHash,
+        ...(rawPlain && !rawHash ? { senha: rawPlain } : {}),
+        nomeCompleto: String(item.nomeCompleto ?? item.nome ?? login).trim(),
+        cargo: String(item.cargo ?? '').trim(),
+        setor: String(item.setor ?? 'Equipe de Comunicação CRSC').trim() || 'Equipe de Comunicação CRSC',
+        perfil,
+        status,
+        createdAt: item.createdAt ? String(item.createdAt) : undefined,
+        updatedAt: item.updatedAt ? String(item.updatedAt) : undefined,
+      } as SystemUser;
+    })
+    .filter((u) => u.usuario.length > 0 && u.nomeCompleto.length > 0);
+}
+
+export function loadUsuarios(): SystemUser[] {
+  try {
+    const raw = localStorage.getItem(USUARIOS_STORAGE_KEY);
+    if (!raw) return [];
+    return normalizeUsuarios(JSON.parse(raw));
+  } catch (err) {
+    console.error('Falha ao carregar usuários:', err);
+    return [];
+  }
+}
+
+export function saveUsuarios(users: SystemUser[]): void {
+  try {
+    // Strip legacy plaintext senha before persisting locally
+    const sanitized = users.map(({ senha: _plain, ...rest }) => rest);
+    localStorage.setItem(USUARIOS_STORAGE_KEY, JSON.stringify(sanitized));
+  } catch (err) {
+    console.error('Falha ao salvar usuários:', err);
+  }
+}
+
+export function normalizeAuditoria(raw: unknown): AuditLogEntry[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((item) => item && typeof item === 'object')
+    .map((item: any, idx: number) => ({
+      id: String(item.id || `aud_${idx}_${Date.now()}`),
+      dataHora: String(item.dataHora || getCurrentActionDateTimeBr()).trim(),
+      usuario: String(item.usuario || 'Sistema').trim(),
+      acao: String(item.acao || 'Ação registrada').trim(),
+      detalhes: String(item.detalhes || '').trim(),
+    }))
+    .slice(0, MAX_AUDIT_ENTRIES);
+}
+
+export function loadAuditoria(): AuditLogEntry[] {
+  try {
+    const raw = localStorage.getItem(AUDITORIA_STORAGE_KEY);
+    if (!raw) return [];
+    return normalizeAuditoria(JSON.parse(raw));
+  } catch (err) {
+    console.error('Falha ao carregar auditoria:', err);
+    return [];
+  }
+}
+
+export function saveAuditoria(entries: AuditLogEntry[]): void {
+  try {
+    localStorage.setItem(
+      AUDITORIA_STORAGE_KEY,
+      JSON.stringify(entries.slice(0, MAX_AUDIT_ENTRIES))
+    );
+  } catch (err) {
+    console.error('Falha ao salvar auditoria:', err);
+  }
+}
+
+export function loadUserSession(): { session: UserSession | null; expiredByDay: boolean } {
+  try {
+    const raw = localStorage.getItem(USER_SESSION_STORAGE_KEY);
+    if (!raw) return { session: null, expiredByDay: false };
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || !parsed.id || !parsed.usuario || !parsed.dataLogin) {
+      localStorage.removeItem(USER_SESSION_STORAGE_KEY);
+      return { session: null, expiredByDay: false };
+    }
+    const today = getTodayBrDateFormatted();
+    if (String(parsed.dataLogin).trim() !== today) {
+      localStorage.removeItem(USER_SESSION_STORAGE_KEY);
+      return { session: null, expiredByDay: true };
+    }
+    const session: UserSession = {
+      id: String(parsed.id),
+      usuario: String(parsed.usuario),
+      nomeCompleto: String(parsed.nomeCompleto || parsed.usuario),
+      cargo: String(parsed.cargo || ''),
+      setor: String(parsed.setor || 'Equipe de Comunicação CRSC'),
+      perfil: parsed.perfil === 'admin' ? 'admin' : 'membro',
+      dataLogin: String(parsed.dataLogin),
+    };
+    return { session, expiredByDay: false };
+  } catch {
+    localStorage.removeItem(USER_SESSION_STORAGE_KEY);
+    return { session: null, expiredByDay: false };
+  }
+}
+
+export function saveUserSession(session: UserSession): void {
+  try {
+    localStorage.setItem(USER_SESSION_STORAGE_KEY, JSON.stringify(session));
+  } catch (err) {
+    console.error('Falha ao salvar sessão do usuário:', err);
+  }
+}
+
+export function clearUserSession(): void {
+  try {
+    localStorage.removeItem(USER_SESSION_STORAGE_KEY);
+  } catch (err) {
+    console.error('Falha ao limpar sessão do usuário:', err);
   }
 }
 

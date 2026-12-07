@@ -750,6 +750,13 @@ export const PlanningRegisterPage: React.FC<PlanningRegisterPageProps> = ({
                                 Justificativa IA: {item.aiRationale}
                               </p>
                             )}
+                            {item.criadoPor && (
+                              <p className="text-[11px] text-[#57534E]">
+                                Registrado por:{' '}
+                                <span className="font-medium text-[#1C1917]">{item.criadoPor}</span>
+                                {item.dataHoraAcao ? ` · ${item.dataHoraAcao}` : ''}
+                              </p>
+                            )}
                           </div>
 
                           <div className="flex items-center gap-1 shrink-0">
@@ -1008,6 +1015,13 @@ export const PlanningRegisterPage: React.FC<PlanningRegisterPageProps> = ({
                             <ExternalLink className="w-3 h-3 shrink-0" strokeWidth={1.75} />
                             <span>{rec.evidenceLink}</span>
                           </div>
+                        )}
+                        {rec.criadoPor && (
+                          <p className="text-[11px] text-[#57534E]">
+                            Registrado por:{' '}
+                            <span className="font-medium text-[#1C1917]">{rec.criadoPor}</span>
+                            {rec.dataHoraAcao ? ` · ${rec.dataHoraAcao}` : ''}
+                          </p>
                         )}
                       </div>
 

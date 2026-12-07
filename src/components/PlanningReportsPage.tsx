@@ -34,6 +34,7 @@ import {
   ReportEvidenceImage,
   ReportSignatureConfig,
   GeminiModelSelection,
+  UserSession,
 } from '../types';
 import { MONTH_NAMES_PT } from '../constants/defaultPlanning2027';
 import {
@@ -76,6 +77,7 @@ interface PlanningReportsPageProps {
   goals: Goal2027[];
   registros: PlanningRegistros2027;
   knowledgeBase: KnowledgeBase;
+  currentUser?: UserSession | null;
   serverHasEnvKey: boolean;
   prefillReportRequest?: {
     goalId: string;
@@ -133,6 +135,7 @@ export const PlanningReportsPage: React.FC<PlanningReportsPageProps> = ({
   goals,
   registros,
   knowledgeBase,
+  currentUser,
   serverHasEnvKey,
   prefillReportRequest,
   onUpdateActivityRecord,
@@ -328,7 +331,28 @@ export const PlanningReportsPage: React.FC<PlanningReportsPageProps> = ({
   const [rawTopics, setRawTopics] = useState<string>('');
   const [bodyText, setBodyText] = useState<string>('');
   const [images, setImages] = useState<ReportEvidenceImage[]>([]);
-  const [signature, setSignature] = useState<ReportSignatureConfig>(loadReportSignature);
+  const [signature, setSignature] = useState<ReportSignatureConfig>(() => {
+    const stored = loadReportSignature();
+    if (currentUser) {
+      return {
+        serverName: currentUser.nomeCompleto || stored.serverName,
+        role: currentUser.cargo || stored.role,
+        sector: currentUser.setor || stored.sector || 'Equipe de Comunicação CRSC',
+      };
+    }
+    return stored;
+  });
+
+  useEffect(() => {
+    if (!currentUser) return;
+    const nextSig: ReportSignatureConfig = {
+      serverName: currentUser.nomeCompleto,
+      role: currentUser.cargo,
+      sector: currentUser.setor || 'Equipe de Comunicação CRSC',
+    };
+    setSignature(nextSig);
+    saveReportSignature(nextSig);
+  }, [currentUser?.id, currentUser?.nomeCompleto, currentUser?.cargo, currentUser?.setor]);
 
   const [selectedModel, setSelectedModel] = useState<GeminiModelSelection>(
     knowledgeBase.defaultAdminModel || 'auto'

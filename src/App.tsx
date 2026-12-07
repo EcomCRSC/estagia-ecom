@@ -6,6 +6,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Menu } from 'lucide-react';
 import { Sidebar } from './components/Sidebar';
+import { LoginScreen } from './components/LoginScreen';
 import { PendingRequestsPage } from './components/PendingRequestsPage';
 import { ProductionPage, PrefillProductionRequest } from './components/ProductionPage';
 import { DesignStudioPage, PrefillDesignRequest } from './components/DesignStudioPage';
@@ -14,6 +15,7 @@ import { PlanningDashboardPage } from './components/PlanningDashboardPage';
 import { PlanningGoalsPage } from './components/PlanningGoalsPage';
 import { PlanningRegisterPage, RegisterTab } from './components/PlanningRegisterPage';
 import { PlanningReportsPage } from './components/PlanningReportsPage';
+import { AdminManagementPage } from './components/AdminManagementPage';
 import { SupportFeedbackPage } from './components/SupportFeedbackPage';
 import { SettingsPage } from './components/SettingsPage';
 import { RegisterDeliveryModal } from './components/RegisterDeliveryModal';
@@ -33,6 +35,11 @@ import {
   SupportRecord,
   SupportRecordStatus,
   PendingRequestItem,
+  SystemUser,
+  UserSession,
+  UserProfileRole,
+  UserStatus,
+  AuditLogEntry,
 } from './types';
 import {
   loadKnowledgeBase,
@@ -55,8 +62,26 @@ import {
   loadSolicitacoesArquivadas,
   saveSolicitacoesArquivadas,
   normalizeSolicitacoes,
+  loadUsuarios,
+  saveUsuarios,
+  normalizeUsuarios,
+  loadAuditoria,
+  saveAuditoria,
+  normalizeAuditoria,
+  loadUserSession,
+  saveUserSession,
+  clearUserSession,
   getTodayBrDate,
 } from './services/storageService';
+import {
+  buildSessionFromUser,
+  createBootstrapAdminUser,
+  formatUserAttribution,
+  getCurrentActionDateTimeBr,
+  getTodayBrDateFormatted,
+  hashUserPassword,
+  verifyUserPassword,
+} from './utils/authUtils';
 import { extractMonthFromRecord } from './utils/dateUtils';
 import { checkServerStatus, ServerStatus } from './services/geminiService';
 import {
@@ -99,6 +124,18 @@ function inferDefaultGoalAndAction(formatType: FormatType, title: string): {
 }
 
 export default function App() {
+  const [initialSessionCheck] = useState(() => loadUserSession());
+  const [currentUser, setCurrentUser] = useState<UserSession | null>(
+    initialSessionCheck.session
+  );
+  const [sessionNotice, setSessionNotice] = useState<string | null>(
+    initialSessionCheck.expiredByDay
+      ? 'Sua sessão diária expirou com a virada do dia. Faça login novamente.'
+      : null
+  );
+  const currentUserRef = useRef<UserSession | null>(currentUser);
+  currentUserRef.current = currentUser;
+
   const [activePage, setActivePage] = useState<NavPage>('pending_requests');
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState<boolean>(false);
   const [focusedGoalId, setFocusedGoalId] = useState<string | null>(null);
@@ -127,6 +164,12 @@ export default function App() {
   const [solicitacoesArquivadas, setSolicitacoesArquivadas] = useState<PendingRequestItem[]>(
     loadSolicitacoesArquivadas
   );
+  const [usuarios, setUsuarios] = useState<SystemUser[]>(() => {
+    const loaded = loadUsuarios();
+    return loaded.length > 0 ? loaded : [];
+  });
+  const [auditoria, setAuditoria] = useState<AuditLogEntry[]>(loadAuditoria);
+
   const [isRefreshingSolicitacoes, setIsRefreshingSolicitacoes] = useState<boolean>(false);
   const [isSyncingSheets, setIsSyncingSheets] = useState<boolean>(false);
   const [isCloudLoaded, setIsCloudLoaded] = useState<boolean>(false);
@@ -145,6 +188,8 @@ export default function App() {
     apontamentos,
     solicitacoes,
     solicitacoesArquivadas,
+    usuarios,
+    auditoria,
   });
   latestDataRef.current = {
     knowledgeBase,
@@ -153,6 +198,8 @@ export default function App() {
     apontamentos,
     solicitacoes,
     solicitacoesArquivadas,
+    usuarios,
+    auditoria,
   };
   const autoSyncTimerRef = useRef<number | null>(null);
   const syncSeqRef = useRef<number>(0);
@@ -198,6 +245,34 @@ export default function App() {
     };
   }, []);
 
+  // Daily session expiration check (if midnight passes while tab stays open)
+  useEffect(() => {
+    const checkDailyRollover = () => {
+      const session = currentUserRef.current;
+      if (!session) return;
+      const today = getTodayBrDateFormatted();
+      if (session.dataLogin !== today) {
+        clearUserSession();
+        setCurrentUser(null);
+        setSessionNotice('Sua sessão diária expirou com a virada do dia. Faça login novamente.');
+      }
+    };
+
+    const intervalId = window.setInterval(checkDailyRollover, 60000);
+    window.addEventListener('focus', checkDailyRollover);
+    return () => {
+      window.clearInterval(intervalId);
+      window.removeEventListener('focus', checkDailyRollover);
+    };
+  }, []);
+
+  // Redirect non-admins away from admin_management
+  useEffect(() => {
+    if (activePage === 'admin_management' && currentUser?.perfil !== 'admin') {
+      setActivePage('pending_requests');
+    }
+  }, [activePage, currentUser]);
+
   const performCloudPush = useCallback(async (seqAtDispatch?: number) => {
     // Regra "Ler Antes de Salvar": proibição estrita de POST antes de concluir o GET inicial
     if (!isCloudLoadedRef.current) {
@@ -223,6 +298,8 @@ export default function App() {
         apontamentos: snapshot.apontamentos,
         solicitacoes: snapshot.solicitacoes,
         solicitacoesArquivadas: snapshot.solicitacoesArquivadas,
+        usuarios: snapshot.usuarios,
+        auditoria: snapshot.auditoria,
       });
       const syncedAt = new Date().toISOString();
       setKnowledgeBase((prev) => {
@@ -286,18 +363,88 @@ export default function App() {
     [performCloudPush]
   );
 
+  const appendAuditLog = useCallback(
+    (acao: string, detalhes: string, overrideUsuario?: string) => {
+      const entry: AuditLogEntry = {
+        id: `aud_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        dataHora: getCurrentActionDateTimeBr(),
+        usuario: overrideUsuario || formatUserAttribution(currentUserRef.current),
+        acao,
+        detalhes,
+      };
+      const nextAudit = [entry, ...latestDataRef.current.auditoria].slice(0, 500);
+      setAuditoria(nextAudit);
+      saveAuditoria(nextAudit);
+      latestDataRef.current = { ...latestDataRef.current, auditoria: nextAudit };
+      scheduleAutoSync();
+    },
+    [scheduleAutoSync]
+  );
+
+  const getActionStamp = () => ({
+    criadoPor: formatUserAttribution(currentUserRef.current),
+    dataHoraAcao: getCurrentActionDateTimeBr(),
+  });
+
   const handleUpdateKnowledgeBase = (updatedKb: KnowledgeBase) => {
-    setKnowledgeBase(updatedKb);
-    saveKnowledgeBase(updatedKb);
-    latestDataRef.current = { ...latestDataRef.current, knowledgeBase: updatedKb };
-    scheduleAutoSync(updatedKb.appsScriptUrl);
+    const stampedKb: KnowledgeBase = {
+      ...updatedKb,
+      ...getActionStamp(),
+    };
+    setKnowledgeBase(stampedKb);
+    saveKnowledgeBase(stampedKb);
+    latestDataRef.current = { ...latestDataRef.current, knowledgeBase: stampedKb };
+    scheduleAutoSync(stampedKb.appsScriptUrl);
   };
 
   const handleUpdateGoals2027 = (updatedGoals: Goal2027[]) => {
-    setGoals2027(updatedGoals);
-    saveGoals2027(updatedGoals);
-    latestDataRef.current = { ...latestDataRef.current, goals2027: updatedGoals };
-    scheduleAutoSync();
+    const prevGoals = latestDataRef.current.goals2027;
+    const stamp = getActionStamp();
+    const statusChanges: Array<{ goalNumber: string; code: string; title: string; from: string; to: string }> = [];
+
+    const stampedGoals = updatedGoals.map((g) => {
+      const prevGoal = prevGoals.find((pg) => pg.id === g.id);
+      return {
+        ...g,
+        actions: g.actions.map((a) => {
+          const prevAction = prevGoal?.actions.find((pa) => pa.id === a.id);
+          if (!prevAction) {
+            return { ...a, ...stamp };
+          }
+          const changed =
+            prevAction.status !== a.status ||
+            prevAction.deadlineLabel !== a.deadlineLabel ||
+            prevAction.metaNumerica !== a.metaNumerica ||
+            prevAction.realizadoAtual !== a.realizadoAtual ||
+            prevAction.title !== a.title;
+
+          if (prevAction.status !== a.status) {
+            statusChanges.push({
+              goalNumber: g.number,
+              code: a.code,
+              title: a.title,
+              from: prevAction.status,
+              to: a.status,
+            });
+          }
+
+          return changed ? { ...a, ...stamp } : a;
+        }),
+      };
+    });
+
+    setGoals2027(stampedGoals);
+    saveGoals2027(stampedGoals);
+    latestDataRef.current = { ...latestDataRef.current, goals2027: stampedGoals };
+
+    if (statusChanges.length > 0) {
+      const details = statusChanges
+        .map((c) => `${c.goalNumber} · ${c.code} ("${c.title}"): "${c.from}" -> "${c.to}"`)
+        .join(' | ');
+      appendAuditLog('Alteração de Status de Ação', details);
+    } else {
+      scheduleAutoSync();
+    }
   };
 
   const handleUpdateRegistros2027 = (updatedRegistros: PlanningRegistros2027) => {
@@ -315,19 +462,39 @@ export default function App() {
   };
 
   const handleAddSupportRecord = (record: SupportRecord) => {
-    handleUpdateApontamentos([record, ...apontamentos]);
+    const stamp = getActionStamp();
+    const stampedRecord: SupportRecord = {
+      ...record,
+      author: record.author?.trim() || currentUserRef.current?.nomeCompleto || undefined,
+      ...stamp,
+    };
+    handleUpdateApontamentos([stampedRecord, ...apontamentos]);
   };
 
   const handleUpdateSupportStatus = (id: string, status: SupportRecordStatus) => {
     const nowIso = new Date().toISOString();
+    const stamp = getActionStamp();
     const updated = apontamentos.map((item) =>
-      item.id === id ? { ...item, status, updatedAt: nowIso } : item
+      item.id === id ? { ...item, status, updatedAt: nowIso, ...stamp } : item
     );
     handleUpdateApontamentos(updated);
   };
 
   const handleDeleteSupportRecord = (id: string) => {
-    handleUpdateApontamentos(apontamentos.filter((item) => item.id !== id));
+    const target = apontamentos.find((item) => item.id === id);
+    const nextList = apontamentos.filter((item) => item.id !== id);
+    setApontamentos(nextList);
+    saveApontamentos(nextList);
+    latestDataRef.current = { ...latestDataRef.current, apontamentos: nextList };
+    if (target) {
+      const snippet = target.description.length > 90 ? `${target.description.slice(0, 87)}...` : target.description;
+      appendAuditLog(
+        'Exclusão de Apontamento de Suporte',
+        `[${target.type}] ${target.page} · ${target.section}: "${snippet}"`
+      );
+    } else {
+      scheduleAutoSync();
+    }
   };
 
   const handleUpdateSolicitacoes = (updatedSolicitacoes: PendingRequestItem[]) => {
@@ -346,12 +513,53 @@ export default function App() {
     scheduleAutoSync();
   };
 
+  const handleAddManualSolicitacao = (newItem: PendingRequestItem) => {
+    const stampedItem: PendingRequestItem = {
+      ...newItem,
+      ...getActionStamp(),
+    };
+    const nextPending = [
+      stampedItem,
+      ...solicitacoes.filter((item) => item.id !== stampedItem.id),
+    ];
+    setSolicitacoes(nextPending);
+    saveSolicitacoes(nextPending);
+    latestDataRef.current = { ...latestDataRef.current, solicitacoes: nextPending };
+    scheduleAutoSync();
+  };
+
   const handleDeleteSolicitacao = (id: string) => {
-    handleUpdateSolicitacoes(solicitacoes.filter((item) => item.id !== id));
+    const target = solicitacoes.find((item) => item.id === id);
+    const nextList = normalizeSolicitacoes(solicitacoes.filter((item) => item.id !== id));
+    setSolicitacoes(nextList);
+    saveSolicitacoes(nextList);
+    latestDataRef.current = { ...latestDataRef.current, solicitacoes: nextList };
+    if (target) {
+      appendAuditLog(
+        'Exclusão de Solicitação Pendente',
+        `[${target.type}] "${target.subject}" (Recebida em: ${target.dataRecebimento || 'Data não informada'})`
+      );
+    } else {
+      scheduleAutoSync();
+    }
   };
 
   const handleDeleteSolicitacaoArquivada = (id: string) => {
-    handleUpdateSolicitacoesArquivadas(solicitacoesArquivadas.filter((item) => item.id !== id));
+    const target = solicitacoesArquivadas.find((item) => item.id === id);
+    const nextList = normalizeSolicitacoes(
+      solicitacoesArquivadas.filter((item) => item.id !== id)
+    );
+    setSolicitacoesArquivadas(nextList);
+    saveSolicitacoesArquivadas(nextList);
+    latestDataRef.current = { ...latestDataRef.current, solicitacoesArquivadas: nextList };
+    if (target) {
+      appendAuditLog(
+        'Exclusão de Solicitação Arquivada',
+        `[${target.type}] "${target.subject}" (Recebida em: ${target.dataRecebimento || 'Data não informada'})`
+      );
+    } else {
+      scheduleAutoSync();
+    }
   };
 
   const handleArchiveSolicitacao = (id: string) => {
@@ -362,6 +570,7 @@ export default function App() {
     const archivedItem: PendingRequestItem = {
       ...target,
       archivedAt: new Date().toISOString(),
+      ...getActionStamp(),
     };
     const nextArchived = normalizeSolicitacoes([
       archivedItem,
@@ -384,7 +593,11 @@ export default function App() {
     const target = solicitacoesArquivadas.find((item) => item.id === id);
     if (!target) return;
 
-    const { archivedAt: _removedArchivedAt, ...restoredItem } = target;
+    const { archivedAt: _removedArchivedAt, ...restoredBase } = target;
+    const restoredItem: PendingRequestItem = {
+      ...restoredBase,
+      ...getActionStamp(),
+    };
     const nextArchived = solicitacoesArquivadas.filter((item) => item.id !== id);
     const nextPending = [
       restoredItem,
@@ -403,8 +616,248 @@ export default function App() {
     scheduleAutoSync();
   };
 
+  // User authentication & Admin CRUD handlers
+  const handleLogin = (
+    loginInput: string,
+    passwordInput: string
+  ): { ok: boolean; error?: string } => {
+    const cleanLogin = loginInput.trim().toLowerCase();
+    let pool = latestDataRef.current.usuarios;
+    if (pool.length === 0) {
+      const seeded = [createBootstrapAdminUser()];
+      setUsuarios(seeded);
+      saveUsuarios(seeded);
+      latestDataRef.current = { ...latestDataRef.current, usuarios: seeded };
+      pool = seeded;
+    }
+
+    const found = pool.find((u) => u.usuario.toLowerCase() === cleanLogin);
+    if (!found || !verifyUserPassword(passwordInput, found)) {
+      return { ok: false, error: 'Login ou senha inválidos.' };
+    }
+    if (found.status === 'bloqueado') {
+      return {
+        ok: false,
+        error: 'Este acesso está bloqueado pelo administrador.',
+      };
+    }
+
+    const session = buildSessionFromUser(found);
+    saveUserSession(session);
+    setCurrentUser(session);
+    setSessionNotice(null);
+    setActivePage('pending_requests');
+    return { ok: true };
+  };
+
+  const handleLogout = () => {
+    clearUserSession();
+    setCurrentUser(null);
+    setActivePage('pending_requests');
+  };
+
+  const handleCreateUser = (input: {
+    usuario: string;
+    senha: string;
+    nomeCompleto: string;
+    cargo: string;
+    setor: string;
+    perfil: UserProfileRole;
+  }): { ok: boolean; error?: string } => {
+    if (currentUserRef.current?.perfil !== 'admin') {
+      return { ok: false, error: 'Apenas administradores podem cadastrar usuários.' };
+    }
+    const cleanLogin = input.usuario.trim().toLowerCase();
+    if (!cleanLogin || /\s/.test(cleanLogin)) {
+      return { ok: false, error: 'O login não pode ser vazio nem conter espaços.' };
+    }
+    if (input.senha.length < 4) {
+      return { ok: false, error: 'A senha deve ter no mínimo 4 caracteres.' };
+    }
+    if (usuarios.some((u) => u.usuario.toLowerCase() === cleanLogin)) {
+      return { ok: false, error: `Já existe um usuário com o login "${cleanLogin}".` };
+    }
+
+    const newUser: SystemUser = {
+      id: `usr_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      usuario: cleanLogin,
+      senhaHash: hashUserPassword(input.senha),
+      nomeCompleto: input.nomeCompleto.trim(),
+      cargo: input.cargo.trim(),
+      setor: input.setor.trim() || 'Equipe de Comunicação CRSC',
+      perfil: input.perfil,
+      status: 'ativo',
+      createdAt: new Date().toISOString(),
+    };
+
+    const nextUsers = [...usuarios, newUser];
+    setUsuarios(nextUsers);
+    saveUsuarios(nextUsers);
+    latestDataRef.current = { ...latestDataRef.current, usuarios: nextUsers };
+    appendAuditLog(
+      'Cadastro de Usuário',
+      `Usuário "${newUser.usuario}" (${newUser.nomeCompleto}, perfil: ${newUser.perfil}) cadastrado.`
+    );
+    return { ok: true };
+  };
+
+  const handleUpdateUser = (input: {
+    id: string;
+    usuario: string;
+    novaSenha?: string;
+    nomeCompleto: string;
+    cargo: string;
+    setor: string;
+    perfil: UserProfileRole;
+  }): { ok: boolean; error?: string } => {
+    if (currentUserRef.current?.perfil !== 'admin') {
+      return { ok: false, error: 'Apenas administradores podem editar usuários.' };
+    }
+    const target = usuarios.find((u) => u.id === input.id);
+    if (!target) return { ok: false, error: 'Usuário não encontrado.' };
+
+    const cleanLogin = input.usuario.trim().toLowerCase();
+    if (!cleanLogin || /\s/.test(cleanLogin)) {
+      return { ok: false, error: 'O login não pode ser vazio nem conter espaços.' };
+    }
+    if (usuarios.some((u) => u.id !== input.id && u.usuario.toLowerCase() === cleanLogin)) {
+      return { ok: false, error: `Já existe outro usuário com o login "${cleanLogin}".` };
+    }
+    if (input.novaSenha && input.novaSenha.length < 4) {
+      return { ok: false, error: 'A nova senha deve ter no mínimo 4 caracteres.' };
+    }
+
+    // Prevent removing the last active admin
+    if (target.perfil === 'admin' && input.perfil !== 'admin') {
+      const otherActiveAdmins = usuarios.filter(
+        (u) => u.id !== target.id && u.perfil === 'admin' && u.status === 'ativo'
+      );
+      if (otherActiveAdmins.length === 0) {
+        return {
+          ok: false,
+          error: 'Não é possível remover o perfil de administrador do último administrador ativo.',
+        };
+      }
+    }
+
+    const updatedUser: SystemUser = {
+      ...target,
+      usuario: cleanLogin,
+      senhaHash: input.novaSenha ? hashUserPassword(input.novaSenha) : target.senhaHash,
+      nomeCompleto: input.nomeCompleto.trim(),
+      cargo: input.cargo.trim(),
+      setor: input.setor.trim() || 'Equipe de Comunicação CRSC',
+      perfil: input.perfil,
+      updatedAt: new Date().toISOString(),
+    };
+    delete updatedUser.senha;
+
+    const nextUsers = usuarios.map((u) => (u.id === input.id ? updatedUser : u));
+    setUsuarios(nextUsers);
+    saveUsuarios(nextUsers);
+    latestDataRef.current = { ...latestDataRef.current, usuarios: nextUsers };
+
+    // Update current session in real time if editing self
+    if (currentUserRef.current?.id === updatedUser.id) {
+      const updatedSession = buildSessionFromUser(
+        updatedUser,
+        currentUserRef.current.dataLogin
+      );
+      saveUserSession(updatedSession);
+      setCurrentUser(updatedSession);
+    }
+
+    appendAuditLog(
+      'Edição de Usuário',
+      `Dados de "${updatedUser.usuario}" (${updatedUser.nomeCompleto}) atualizados${
+        input.novaSenha ? ' (com redefinição de senha)' : ''
+      }.`
+    );
+    return { ok: true };
+  };
+
+  const handleToggleUserStatus = (id: string): { ok: boolean; error?: string } => {
+    if (currentUserRef.current?.perfil !== 'admin') {
+      return { ok: false, error: 'Apenas administradores podem alterar status de acesso.' };
+    }
+    const target = usuarios.find((u) => u.id === id);
+    if (!target) return { ok: false, error: 'Usuário não encontrado.' };
+
+    const nextStatus: UserStatus = target.status === 'ativo' ? 'bloqueado' : 'ativo';
+    if (nextStatus === 'bloqueado' && target.perfil === 'admin') {
+      const otherActiveAdmins = usuarios.filter(
+        (u) => u.id !== target.id && u.perfil === 'admin' && u.status === 'ativo'
+      );
+      if (otherActiveAdmins.length === 0) {
+        return {
+          ok: false,
+          error: 'Não é possível bloquear o último administrador ativo do sistema.',
+        };
+      }
+    }
+
+    const nextUsers = usuarios.map((u) =>
+      u.id === id ? { ...u, status: nextStatus, updatedAt: new Date().toISOString() } : u
+    );
+    setUsuarios(nextUsers);
+    saveUsuarios(nextUsers);
+    latestDataRef.current = { ...latestDataRef.current, usuarios: nextUsers };
+
+    if (nextStatus === 'bloqueado' && currentUserRef.current?.id === target.id) {
+      clearUserSession();
+      setCurrentUser(null);
+    }
+
+    appendAuditLog(
+      nextStatus === 'bloqueado' ? 'Bloqueio de Usuário' : 'Liberação de Usuário',
+      `Acesso de "${target.usuario}" (${target.nomeCompleto}) alterado para ${nextStatus}.`
+    );
+    return { ok: true };
+  };
+
+  const handleDeleteUser = (id: string): { ok: boolean; error?: string } => {
+    if (currentUserRef.current?.perfil !== 'admin') {
+      return { ok: false, error: 'Apenas administradores podem excluir usuários.' };
+    }
+    const target = usuarios.find((u) => u.id === id);
+    if (!target) return { ok: false, error: 'Usuário não encontrado.' };
+
+    if (target.perfil === 'admin' && target.status === 'ativo') {
+      const otherActiveAdmins = usuarios.filter(
+        (u) => u.id !== target.id && u.perfil === 'admin' && u.status === 'ativo'
+      );
+      if (otherActiveAdmins.length === 0) {
+        return {
+          ok: false,
+          error: 'Não é possível excluir o último administrador ativo do sistema.',
+        };
+      }
+    }
+
+    const nextUsers = usuarios.filter((u) => u.id !== id);
+    setUsuarios(nextUsers);
+    saveUsuarios(nextUsers);
+    latestDataRef.current = { ...latestDataRef.current, usuarios: nextUsers };
+
+    appendAuditLog(
+      'Exclusão de Usuário',
+      `Usuário "${target.usuario}" (${target.nomeCompleto}) removido do sistema.`
+    );
+
+    if (currentUserRef.current?.id === target.id) {
+      clearUserSession();
+      setCurrentUser(null);
+    }
+    return { ok: true };
+  };
+
   const applyCloudPayloadToState = useCallback(
-    (pulled: Awaited<ReturnType<typeof pullAllFromSheets>>, activeUrl: string) => {
+    (
+      pulled: Awaited<ReturnType<typeof pullAllFromSheets>>,
+      activeUrl: string
+    ): { seededBootstrapAdmin: boolean } => {
+      let seededBootstrapAdmin = false;
+
       if (pulled.knowledgeBase) {
         const merged = mergeKnowledgeBaseWithDefaults({
           ...pulled.knowledgeBase,
@@ -462,6 +915,68 @@ export default function App() {
           solicitacoesArquivadas: nextArch,
         };
       }
+
+      // Usuários e validação/revogação em tempo real da sessão ativa
+      let nextUsers: SystemUser[] | null = null;
+      if (pulled.usuarios !== undefined) {
+        const normalizedUsers = normalizeUsuarios(pulled.usuarios);
+        if (normalizedUsers.length > 0) {
+          nextUsers = normalizedUsers;
+        } else {
+          nextUsers = [createBootstrapAdminUser()];
+          seededBootstrapAdmin = true;
+        }
+      } else if (latestDataRef.current.usuarios.length === 0) {
+        nextUsers = [createBootstrapAdminUser()];
+        seededBootstrapAdmin = true;
+      }
+
+      if (nextUsers) {
+        setUsuarios(nextUsers);
+        saveUsuarios(nextUsers);
+        latestDataRef.current = { ...latestDataRef.current, usuarios: nextUsers };
+
+        const activeSession = currentUserRef.current;
+        if (activeSession) {
+          const matchedUser = nextUsers.find(
+            (u) =>
+              u.id === activeSession.id ||
+              u.usuario.toLowerCase() === activeSession.usuario.toLowerCase()
+          );
+          if (!matchedUser || matchedUser.status === 'bloqueado') {
+            clearUserSession();
+            setCurrentUser(null);
+            setSessionNotice(
+              'Seu acesso foi bloqueado ou removido pelo administrador.'
+            );
+          } else {
+            const refreshedSession = buildSessionFromUser(
+              matchedUser,
+              activeSession.dataLogin
+            );
+            const changed =
+              refreshedSession.id !== activeSession.id ||
+              refreshedSession.usuario !== activeSession.usuario ||
+              refreshedSession.nomeCompleto !== activeSession.nomeCompleto ||
+              refreshedSession.cargo !== activeSession.cargo ||
+              refreshedSession.setor !== activeSession.setor ||
+              refreshedSession.perfil !== activeSession.perfil;
+            if (changed) {
+              saveUserSession(refreshedSession);
+              setCurrentUser(refreshedSession);
+            }
+          }
+        }
+      }
+
+      if (pulled.auditoria !== undefined) {
+        const nextAudit = normalizeAuditoria(pulled.auditoria);
+        setAuditoria(nextAudit);
+        saveAuditoria(nextAudit);
+        latestDataRef.current = { ...latestDataRef.current, auditoria: nextAudit };
+      }
+
+      return { seededBootstrapAdmin };
     },
     []
   );
@@ -470,6 +985,12 @@ export default function App() {
     const url = (latestDataRef.current.knowledgeBase.appsScriptUrl?.trim() || DEFAULT_GAS_URL).trim();
     if (!url || !url.startsWith('https://')) {
       setCloudSyncStatus('unconfigured');
+      if (latestDataRef.current.usuarios.length === 0) {
+        const seeded = [createBootstrapAdminUser()];
+        setUsuarios(seeded);
+        saveUsuarios(seeded);
+        latestDataRef.current = { ...latestDataRef.current, usuarios: seeded };
+      }
       return;
     }
 
@@ -480,10 +1001,13 @@ export default function App() {
 
     try {
       const pulled = await pullAllFromSheets(url);
-      applyCloudPayloadToState(pulled, url);
+      const { seededBootstrapAdmin } = applyCloudPayloadToState(pulled, url);
       isCloudLoadedRef.current = true;
       setIsCloudLoaded(true);
       setCloudSyncStatus('synced');
+      if (seededBootstrapAdmin) {
+        scheduleAutoSync(url);
+      }
     } catch (err: any) {
       // Mantém isCloudLoaded = false para impedir qualquer sobrescrita (POST) na planilha
       setCloudSyncStatus('error');
@@ -491,11 +1015,17 @@ export default function App() {
         err?.message ||
           'Falha ao carregar dados iniciais da planilha. Salvamento automático bloqueado por segurança.'
       );
+      if (latestDataRef.current.usuarios.length === 0) {
+        const fallbackAdmin = [createBootstrapAdminUser()];
+        setUsuarios(fallbackAdmin);
+        saveUsuarios(fallbackAdmin);
+        latestDataRef.current = { ...latestDataRef.current, usuarios: fallbackAdmin };
+      }
     } finally {
       setIsSyncingSheets(false);
       setIsRefreshingSolicitacoes(false);
     }
-  }, [applyCloudPayloadToState]);
+  }, [applyCloudPayloadToState, scheduleAutoSync]);
 
   const handleRefreshSolicitacoesFromSheets = useCallback(async () => {
     // Só atualiza demandas pendentes após o carregamento inicial e sem mutação local pendente
@@ -541,22 +1071,27 @@ export default function App() {
   // Activity & Goal linkage handlers
   const handleAddActivityRecord = (record: ActivityRecord2027) => {
     const nowIso = new Date().toISOString();
+    const stamp = getActionStamp();
+    const stampedRecord: ActivityRecord2027 = {
+      ...record,
+      ...stamp,
+    };
     const nextRegistros: PlanningRegistros2027 = {
       ...registros2027,
-      activities: [record, ...registros2027.activities],
+      activities: [stampedRecord, ...registros2027.activities],
     };
     const nextGoals = goals2027.map((g) => {
-      if (g.id !== record.goalId) return g;
+      if (g.id !== stampedRecord.goalId) return g;
       return {
         ...g,
         actions: g.actions.map((a) => {
-          if (a.id !== record.actionId) return a;
-          const nextRealizado = Math.max(0, (a.realizadoAtual || 0) + record.quantity);
+          if (a.id !== stampedRecord.actionId) return a;
+          const nextRealizado = Math.max(0, (a.realizadoAtual || 0) + stampedRecord.quantity);
           let nextStatus = a.status;
-          if (record.validationStatus === 'Aguardando') {
+          if (stampedRecord.validationStatus === 'Aguardando') {
             if (nextStatus !== 'Concluída') nextStatus = 'Aguardando';
           } else if (
-            record.validationStatus === 'Publicado/Concluído' &&
+            stampedRecord.validationStatus === 'Publicado/Concluído' &&
             a.metaNumerica > 0 &&
             nextRealizado >= a.metaNumerica
           ) {
@@ -569,6 +1104,7 @@ export default function App() {
             realizadoAtual: nextRealizado,
             status: nextStatus,
             lastActivityRegisteredAt: nowIso,
+            ...(nextStatus !== a.status ? stamp : {}),
           };
         }),
       };
@@ -588,10 +1124,17 @@ export default function App() {
 
   const handleUpdateActivityRecord = (updated: ActivityRecord2027) => {
     const nowIso = new Date().toISOString();
-    const oldRecord = registros2027.activities.find((a) => a.id === updated.id);
+    const stamp = getActionStamp();
+    const stampedUpdated: ActivityRecord2027 = {
+      ...updated,
+      ...stamp,
+    };
+    const oldRecord = registros2027.activities.find((a) => a.id === stampedUpdated.id);
     const nextRegistros: PlanningRegistros2027 = {
       ...registros2027,
-      activities: registros2027.activities.map((a) => (a.id === updated.id ? updated : a)),
+      activities: registros2027.activities.map((a) =>
+        a.id === stampedUpdated.id ? stampedUpdated : a
+      ),
     };
 
     const nextGoals = goals2027.map((g) => ({
@@ -604,19 +1147,19 @@ export default function App() {
           delta -= oldRecord.quantity || 0;
           touched = true;
         }
-        if (updated.goalId === g.id && updated.actionId === a.id) {
-          delta += updated.quantity || 0;
+        if (stampedUpdated.goalId === g.id && stampedUpdated.actionId === a.id) {
+          delta += stampedUpdated.quantity || 0;
           touched = true;
         }
         if (!touched) return a;
 
         const nextRealizado = Math.max(0, (a.realizadoAtual || 0) + delta);
         let nextStatus = a.status;
-        if (updated.goalId === g.id && updated.actionId === a.id) {
-          if (updated.validationStatus === 'Aguardando' && nextStatus !== 'Concluída') {
+        if (stampedUpdated.goalId === g.id && stampedUpdated.actionId === a.id) {
+          if (stampedUpdated.validationStatus === 'Aguardando' && nextStatus !== 'Concluída') {
             nextStatus = 'Aguardando';
           } else if (
-            updated.validationStatus === 'Publicado/Concluído' &&
+            stampedUpdated.validationStatus === 'Publicado/Concluído' &&
             a.metaNumerica > 0 &&
             nextRealizado >= a.metaNumerica
           ) {
@@ -628,7 +1171,7 @@ export default function App() {
           realizadoAtual: nextRealizado,
           status: nextStatus,
           lastActivityRegisteredAt:
-            updated.goalId === g.id && updated.actionId === a.id
+            stampedUpdated.goalId === g.id && stampedUpdated.actionId === a.id
               ? nowIso
               : a.lastActivityRegisteredAt,
         };
@@ -680,43 +1223,95 @@ export default function App() {
       registros2027: nextRegistros,
       goals2027: nextGoals,
     };
-    scheduleAutoSync();
+
+    if (target) {
+      const targetGoal = goals2027.find((g) => g.id === target.goalId);
+      const targetAct = targetGoal?.actions.find((a) => a.id === target.actionId);
+      const label = target.title || target.observations || targetAct?.title || target.actionId;
+      appendAuditLog(
+        'Exclusão de Registro de Meta',
+        `${targetGoal?.number || target.goalId} · ${targetAct?.code || target.actionId} | "${label}" (Qtd: ${target.quantity}, Data: ${target.date || 'Sem data'})`
+      );
+    } else {
+      scheduleAutoSync();
+    }
   };
 
   const handleAddGoalAction = (goalId: string, action: GoalAction2027) => {
+    const stampedAction: GoalAction2027 = {
+      ...action,
+      ...getActionStamp(),
+    };
     const nextGoals = goals2027.map((g) => {
       if (g.id !== goalId) return g;
       return {
         ...g,
-        actions: [...g.actions, action],
+        actions: [...g.actions, stampedAction],
       };
     });
-    handleUpdateGoals2027(nextGoals);
+    setGoals2027(nextGoals);
+    saveGoals2027(nextGoals);
+    latestDataRef.current = { ...latestDataRef.current, goals2027: nextGoals };
+    scheduleAutoSync();
   };
 
   const handleAddQuickDiaryBatch = (items: QuickDiaryItem2027[]) => {
     if (items.length === 0) return;
+    const stamp = getActionStamp();
+    const stampedItems = items.map((item) => ({
+      ...item,
+      ...stamp,
+    }));
     const nextRegistros: PlanningRegistros2027 = {
       ...registros2027,
-      quickDiary: [...items, ...registros2027.quickDiary],
+      quickDiary: [...stampedItems, ...registros2027.quickDiary],
     };
     handleUpdateRegistros2027(nextRegistros);
   };
 
   const handleUpdateQuickDiaryItems = (updatedItems: QuickDiaryItem2027[]) => {
+    const prevMap = new Map(registros2027.quickDiary.map((d) => [d.id, d]));
+    const stamp = getActionStamp();
+    const stamped = updatedItems.map((item) => {
+      const prev = prevMap.get(item.id);
+      if (
+        !prev ||
+        prev.description !== item.description ||
+        prev.date !== item.date ||
+        prev.classifiedActionId !== item.classifiedActionId
+      ) {
+        return { ...item, ...stamp };
+      }
+      return item;
+    });
     const nextRegistros: PlanningRegistros2027 = {
       ...registros2027,
-      quickDiary: updatedItems,
+      quickDiary: stamped,
     };
     handleUpdateRegistros2027(nextRegistros);
   };
 
   const handleDeleteQuickDiary = (id: string) => {
+    const target = registros2027.quickDiary.find((d) => d.id === id);
     const nextRegistros: PlanningRegistros2027 = {
       ...registros2027,
       quickDiary: registros2027.quickDiary.filter((d) => d.id !== id),
     };
-    handleUpdateRegistros2027(nextRegistros);
+    setRegistros2027(nextRegistros);
+    saveRegistros2027(nextRegistros);
+    latestDataRef.current = { ...latestDataRef.current, registros2027: nextRegistros };
+    if (target) {
+      const snippet =
+        target.description.length > 90
+          ? `${target.description.slice(0, 87)}...`
+          : target.description;
+      appendAuditLog(
+        'Exclusão do Diário Rápido',
+        `"${snippet}" (Data: ${target.date || 'Sem data'})`
+      );
+    } else {
+      scheduleAutoSync();
+    }
   };
 
   const handleBatchClassifyDiaryItems = (params: {
@@ -733,6 +1328,7 @@ export default function App() {
     if (selectedItems.length === 0) return;
 
     const nowIso = new Date().toISOString();
+    const stamp = getActionStamp();
     const incrementsByAction = new Map<string, { qty: number; status: ValidationStatus }>();
     const createdRecords: ActivityRecord2027[] = [];
 
@@ -766,6 +1362,7 @@ export default function App() {
         evidenceLink: '',
         observations: item.description,
         createdAt: nowIso,
+        ...stamp,
       };
       createdRecords.push(record);
 
@@ -828,6 +1425,7 @@ export default function App() {
     if (selectedItems.length === 0) return;
 
     const nowIso = new Date().toISOString();
+    const stamp = getActionStamp();
     const newDemands: ExtraordinaryDemand2027[] = selectedItems.map((item) => {
       const finalDate = item.date?.trim() || getTodayBrDate();
       return {
@@ -839,6 +1437,7 @@ export default function App() {
         description: item.description,
         evidenceLink: '',
         createdAt: nowIso,
+        ...stamp,
       };
     });
 
@@ -851,29 +1450,52 @@ export default function App() {
   };
 
   const handleAddExtraordinaryDemand = (demand: ExtraordinaryDemand2027) => {
+    const stampedDemand: ExtraordinaryDemand2027 = {
+      ...demand,
+      ...getActionStamp(),
+    };
     const nextRegistros: PlanningRegistros2027 = {
       ...registros2027,
-      extraordinaryDemands: [demand, ...registros2027.extraordinaryDemands],
+      extraordinaryDemands: [stampedDemand, ...registros2027.extraordinaryDemands],
     };
     handleUpdateRegistros2027(nextRegistros);
   };
 
   const handleUpdateExtraordinaryDemand = (updated: ExtraordinaryDemand2027) => {
+    const stampedUpdated: ExtraordinaryDemand2027 = {
+      ...updated,
+      ...getActionStamp(),
+    };
     const nextRegistros: PlanningRegistros2027 = {
       ...registros2027,
       extraordinaryDemands: registros2027.extraordinaryDemands.map((d) =>
-        d.id === updated.id ? updated : d
+        d.id === stampedUpdated.id ? stampedUpdated : d
       ),
     };
     handleUpdateRegistros2027(nextRegistros);
   };
 
   const handleDeleteExtraordinaryDemand = (id: string) => {
+    const target = registros2027.extraordinaryDemands.find((d) => d.id === id);
     const nextRegistros: PlanningRegistros2027 = {
       ...registros2027,
       extraordinaryDemands: registros2027.extraordinaryDemands.filter((d) => d.id !== id),
     };
-    handleUpdateRegistros2027(nextRegistros);
+    setRegistros2027(nextRegistros);
+    saveRegistros2027(nextRegistros);
+    latestDataRef.current = { ...latestDataRef.current, registros2027: nextRegistros };
+    if (target) {
+      const snippet =
+        target.description.length > 90
+          ? `${target.description.slice(0, 87)}...`
+          : target.description;
+      appendAuditLog(
+        'Exclusão de Demanda Extraordinária',
+        `${target.requester} (${target.origin}): "${snippet}" (Data: ${target.date || 'Sem data'})`
+      );
+    } else {
+      scheduleAutoSync();
+    }
   };
 
   const handleGenerateReportForDelivery = (params: {
@@ -914,10 +1536,13 @@ export default function App() {
     setCloudSyncError(null);
     try {
       const pulled = await pullAllFromSheets(url);
-      applyCloudPayloadToState(pulled, url);
+      const { seededBootstrapAdmin } = applyCloudPayloadToState(pulled, url);
       isCloudLoadedRef.current = true;
       setIsCloudLoaded(true);
       setCloudSyncStatus('synced');
+      if (seededBootstrapAdmin) {
+        scheduleAutoSync(url);
+      }
     } catch (err: any) {
       setCloudSyncStatus('error');
       setCloudSyncError(err?.message || 'Erro ao carregar dados da planilha.');
@@ -989,12 +1614,31 @@ export default function App() {
     knowledgeBase.appsScriptUrl?.trim() || DEFAULT_GAS_URL
   );
 
+  // Enforce Login Screen before rendering main workspace
+  if (!currentUser) {
+    return (
+      <LoginScreen
+        onLogin={handleLogin}
+        cloudSyncStatus={cloudSyncStatus}
+        isCloudLoaded={isCloudLoaded}
+        cloudSyncError={cloudSyncError}
+        onRetryCloudLoad={() => {
+          loadInitialCloudData().catch(() => {});
+        }}
+        sessionNotice={sessionNotice}
+      />
+    );
+  }
+
   return (
     <div className="min-h-screen bg-[#F8F7F6] text-[#1C1917] font-sans selection:bg-[#4C1D24] selection:text-white flex">
-      {/* Fixed Left Sidebar (2 Modules + Settings Footer) */}
+      {/* Fixed Left Sidebar (2 Modules + Admin/Support/Settings Footer) */}
       <Sidebar
         activePage={activePage}
         onSelectPage={(page) => {
+          if (page === 'admin_management' && currentUser.perfil !== 'admin') {
+            return;
+          }
           if (page !== 'planning_register') {
             setRequestedRegisterTab(undefined);
           }
@@ -1011,6 +1655,8 @@ export default function App() {
           setActivePage(page);
           window.scrollTo(0, 0);
         }}
+        currentUser={currentUser}
+        onLogout={handleLogout}
         pendingRequestsCount={solicitacoes.length}
         pendingDiaryCount={registros2027.quickDiary.length}
         pendingSupportCount={apontamentos.filter((a) => a.status !== 'Concluído').length}
@@ -1067,6 +1713,7 @@ export default function App() {
               hasAppsScriptUrl={hasAppsScriptConfigured}
               isRefreshingPendingRequests={isRefreshingSolicitacoes}
               onRefreshPendingRequests={handleRefreshSolicitacoesFromSheets}
+              onAddManualPendingRequest={handleAddManualSolicitacao}
               onArchivePendingRequest={handleArchiveSolicitacao}
               onRestoreArchivedRequest={handleRestoreSolicitacao}
               onDeletePendingRequest={handleDeleteSolicitacao}
@@ -1266,6 +1913,7 @@ export default function App() {
               goals={goals2027}
               registros={registros2027}
               knowledgeBase={knowledgeBase}
+              currentUser={currentUser}
               serverHasEnvKey={serverStatus.hasEnvKey}
               prefillReportRequest={prefillReportRequest}
               onUpdateActivityRecord={handleUpdateActivityRecord}
@@ -1275,10 +1923,24 @@ export default function App() {
             />
           )}
 
+          {/* RODAPÉ: GESTÃO E AUDITORIA (SOMENTE ADMIN) */}
+          {activePage === 'admin_management' && currentUser.perfil === 'admin' && (
+            <AdminManagementPage
+              currentUser={currentUser}
+              usuarios={usuarios}
+              auditoria={auditoria}
+              onCreateUser={handleCreateUser}
+              onUpdateUser={handleUpdateUser}
+              onToggleUserStatus={handleToggleUserStatus}
+              onDeleteUser={handleDeleteUser}
+            />
+          )}
+
           {/* RODAPÉ: APRIMORAMENTO E SUPORTE */}
           {activePage === 'support' && (
             <SupportFeedbackPage
               apontamentos={apontamentos}
+              currentUser={currentUser}
               hasAppsScriptUrl={hasAppsScriptConfigured}
               onAddRecord={handleAddSupportRecord}
               onUpdateStatus={handleUpdateSupportStatus}

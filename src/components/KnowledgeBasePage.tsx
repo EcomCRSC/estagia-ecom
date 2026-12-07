@@ -645,6 +645,13 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
             <p className="text-xs text-[#57534E] mt-0.5">
               Ordem obrigatória de consulta pela IA: Camada 1 (Manual Geral) · Camada 2 (Especialidade do Formato) · Camada 3 (Bases Compartilhadas).
             </p>
+            {knowledgeBase.criadoPor && (
+              <p className="text-[11px] text-[#57534E] mt-1">
+                Última alteração por:{' '}
+                <span className="font-medium text-[#1C1917]">{knowledgeBase.criadoPor}</span>
+                {knowledgeBase.dataHoraAcao ? ` · ${knowledgeBase.dataHoraAcao}` : ''}
+              </p>
+            )}
           </div>
         </div>
 
