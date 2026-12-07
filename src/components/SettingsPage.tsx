@@ -23,6 +23,7 @@ import {
   Goal2027,
   PlanningRegistros2027,
   SupportRecord,
+  PendingRequestItem,
 } from '../types';
 import { DEFAULT_KNOWLEDGE_BASE } from '../constants/defaultKnowledgeBase';
 import { DEFAULT_GOALS_2027 } from '../constants/defaultPlanning2027';
@@ -40,6 +41,7 @@ interface SettingsPageProps {
   goals2027: Goal2027[];
   registros2027: PlanningRegistros2027;
   apontamentos?: SupportRecord[];
+  solicitacoes?: PendingRequestItem[];
   serverHasEnvKey: boolean;
   isSyncingSheets: boolean;
   onUpdateKnowledgeBase: (kb: KnowledgeBase) => void;
@@ -47,6 +49,7 @@ interface SettingsPageProps {
   onUpdateGoals2027: (goals: Goal2027[]) => void;
   onUpdateRegistros2027: (reg: PlanningRegistros2027) => void;
   onUpdateApontamentos?: (items: SupportRecord[]) => void;
+  onUpdateSolicitacoes?: (items: PendingRequestItem[]) => void;
   onPushAllToSheets: () => Promise<void>;
   onPullAllFromSheets: () => Promise<void>;
 }
@@ -57,6 +60,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   goals2027,
   registros2027,
   apontamentos,
+  solicitacoes,
   serverHasEnvKey,
   isSyncingSheets,
   onUpdateKnowledgeBase,
@@ -64,6 +68,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   onUpdateGoals2027,
   onUpdateRegistros2027,
   onUpdateApontamentos,
+  onUpdateSolicitacoes,
   onPushAllToSheets,
   onPullAllFromSheets,
 }) => {
@@ -120,7 +125,14 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   };
 
   const handleExportBackup = () => {
-    exportFullBackupJson(knowledgeBase, draftHistory, goals2027, registros2027, apontamentos);
+    exportFullBackupJson(
+      knowledgeBase,
+      draftHistory,
+      goals2027,
+      registros2027,
+      apontamentos,
+      solicitacoes
+    );
     notifyStatus('success', 'Backup completo (.json) exportado com sucesso.');
   };
 
@@ -143,6 +155,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       if (imported.apontamentos && onUpdateApontamentos) {
         onUpdateApontamentos(imported.apontamentos);
       }
+      if (imported.solicitacoes && onUpdateSolicitacoes) {
+        onUpdateSolicitacoes(imported.solicitacoes);
+      }
       notifyStatus(
         'success',
         'Backup importado com sucesso. Regras, metas e registros atualizados.'
@@ -163,6 +178,11 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     }
     onUpdateKnowledgeBase({
       ...DEFAULT_KNOWLEDGE_BASE,
+      organograma_crsc: knowledgeBase.organograma_crsc,
+      autoridades_crsc: knowledgeBase.autoridades_crsc,
+      autoridades_oficial: knowledgeBase.autoridades_oficial,
+      authoritiesCRSC: knowledgeBase.authoritiesCRSC,
+      authoritiesOfficial: knowledgeBase.authoritiesOfficial,
       gemini_key: knowledgeBase.gemini_key,
       defaultEditorialModel: knowledgeBase.defaultEditorialModel,
       defaultAdminModel: knowledgeBase.defaultAdminModel,
@@ -212,8 +232,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             </h2>
             <p className="text-xs text-[#57534E] mt-1">
               Sincronize as abas <span className="font-mono text-[#1C1917]">Configuracoes</span>,{' '}
-              <span className="font-mono text-[#1C1917]">Metas_2027</span> e{' '}
-              <span className="font-mono text-[#1C1917]">Registros_2027</span> na planilha compartilhada da Ecom.
+              <span className="font-mono text-[#1C1917]">Metas_2027</span>,{' '}
+              <span className="font-mono text-[#1C1917]">Registros_2027</span> e{' '}
+              <span className="font-mono text-[#1C1917]">Solicitacoes_Pendentes</span> na planilha compartilhada da Ecom.
             </p>
           </div>
           {knowledgeBase.lastSyncAt && (
@@ -403,7 +424,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             </select>
             <p className="text-[11px] text-[#57534E] leading-relaxed">
               No modo <strong className="text-[#1C1917]">Automático</strong>, inicia em{' '}
-              <span className="font-mono text-[#1C1917]">Gemini 4 Carbon</span> e rebaixa automaticamente em caso de indisponibilidade/limite (400, 403, 404, 429, 503): Carbon &rarr; Neon &rarr; Hydrogen &rarr; 3.8 Flash &rarr; 3.5 Flash-Lite.
+              <span className="font-mono text-[#1C1917]">Gemini 4 Hydrogen</span> e rebaixa automaticamente em caso de indisponibilidade/limite (400, 403, 404, 429, 503): 4 Hydrogen &rarr; 3.8 Flash &rarr; 3.5 Flash-Lite.
             </p>
           </div>
 

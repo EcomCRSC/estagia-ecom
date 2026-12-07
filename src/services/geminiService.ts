@@ -12,6 +12,7 @@ import {
   KnowledgeBase,
   IndividualReportHeaderType,
 } from '../types';
+import { formatAuthorityLine, parseAuthorityEntries } from '../utils/authoritiesUtils';
 
 export interface ExtractedDocumentInput {
   name: string;
@@ -24,9 +25,12 @@ export interface GenerateRequestPayload {
   extractedDocuments?: ExtractedDocumentInput[];
   rawInputText?: string;
   extraNotes?: string;
+  organogramaCrsc?: string;
   generalRules?: string;
   authoritiesOfficial?: string;
   authoritiesCRSC?: string;
+  autoridadesCrscRaw?: string;
+  autoridadesOficialRaw?: string;
   cerimonialAuthoritiesText?: string;
   sectionConfig: KnowledgeBaseSection;
   referenceFiles?: UploadedReferenceFile[];
@@ -60,19 +64,9 @@ export const GEMINI_MODEL_OPTIONS: Array<{
     description: 'Cascata inteligente por módulo',
   },
   {
-    id: 'gemini-4-carbon',
-    label: 'Gemini 4 Carbon',
-    description: 'Máxima capacidade',
-  },
-  {
-    id: 'gemini-4-neon',
-    label: 'Gemini 4 Neon',
-    description: 'Raciocínio avançado',
-  },
-  {
     id: 'gemini-4-hydrogen',
     label: 'Gemini 4 Hydrogen',
-    description: 'Alta performance (Gratuito/Pago)',
+    description: 'Mais avançado disponível',
   },
   {
     id: 'gemini-3.8-flash',
@@ -82,21 +76,17 @@ export const GEMINI_MODEL_OPTIONS: Array<{
   {
     id: 'gemini-3.5-flash-lite',
     label: 'Gemini 3.5 Flash-Lite',
-    description: 'Ultra leve e rápido (Gratuito/Pago)',
+    description: 'Ultra leve e econômico',
   },
 ];
 
 export const GEMINI_MODEL_LABELS: Record<GeminiModelId, string> = {
-  'gemini-4-carbon': 'Gemini 4 Carbon',
-  'gemini-4-neon': 'Gemini 4 Neon',
   'gemini-4-hydrogen': 'Gemini 4 Hydrogen',
   'gemini-3.8-flash': 'Gemini 3.8 Flash',
   'gemini-3.5-flash-lite': 'Gemini 3.5 Flash-Lite',
 };
 
 export const EDITORIAL_GEMINI_CASCADE: GeminiModelId[] = [
-  'gemini-4-carbon',
-  'gemini-4-neon',
   'gemini-4-hydrogen',
   'gemini-3.8-flash',
   'gemini-3.5-flash-lite',
@@ -120,7 +110,7 @@ export function resolveGeminiModelsToTry(
   context: AITaskContext,
   selection?: GeminiModelSelection
 ): GeminiModelId[] {
-  if (selection && selection !== 'auto') {
+  if (selection && selection !== 'auto' && selection in GEMINI_MODEL_LABELS) {
     return [selection];
   }
   return context === 'editorial' ? EDITORIAL_GEMINI_CASCADE : ADMIN_GEMINI_CASCADE;
@@ -252,7 +242,7 @@ function buildPrompts(payload: GenerateRequestPayload): {
     userPromptText += `   - No restante do texto corrido do roteiro, NÃO insira linhas em branco extras entre os parágrafos (use apenas 1 quebra de linha simples \\n).\n`;
   }
 
-  userPromptText += `\nCITAÇÃO DE AUTORIDADES: A Coordenadora oficial da CRSC é Mirian Barrocal Tardim Collete. Não invente dados não constantes da solicitação.\n`;
+  userPromptText += `\nCITAÇÃO DE AUTORIDADES: Utilize exclusivamente os nomes e cargos informados na solicitação ou nas listas cadastradas na Base de Conhecimento / Organograma da CRSC. Não invente dados não constantes da solicitação.\n`;
 
   if (payload.generatePhotoCaptions && payload.formatType === 'noticia') {
     userPromptText += `\nAo final da matéria, crie a seção "## Sugestões de Legendas para Fotos" com 3 a 5 legendas contextualizadoras (resumindo passagens do texto, ressaltando o impacto pedagógico ou institucional, e NÃO meramente descritivas da cena visual), sem linhas em branco extras.\n`;
@@ -266,14 +256,27 @@ function buildPrompts(payload: GenerateRequestPayload): {
     systemInstruction += `OBRIGAÇÕES DE ESTRUTURA E FORMATAÇÃO (${payload.formatType.toUpperCase()}):\n- Não faça menção a Governo do Estado, SAP ou Polícia Penal nos cabeçalhos;\n- NÃO insira linhas em branco extras (Enter duplo / \\n\\n) entre parágrafos, títulos ou intertítulos; separe cada linha ou parágrafo por apenas UMA quebra de linha (\\n);\n- 1ª linha: # Título da Matéria;\n- 2ª linha: *Linha fina ou subtítulo completo em itálico*;\n- Assinatura institucional: **Equipe de Comunicação/CRSC**;\n- Intertítulos ao longo do texto: ## Intertítulo da Seção;\n- Corpo do texto: parágrafos diretos sem negrito ou itálico desnecessário.\n\n`;
   }
 
+  if (payload.organogramaCrsc && payload.organogramaCrsc.trim()) {
+    systemInstruction += `=== ESTRUTURA ADMINISTRATIVA E ORGANOGRAMA DA CRSC (HIERARQUIA, NOMENCLATURAS E REGRAS DE SEGURANÇA OBRIGATÓRIAS) ===\nOriente-se rigorosamente pela estrutura administrativa abaixo para todos os formatos, respeitando exatamente a hierarquia, nomenclaturas oficiais e regras de segurança descritas:\n${payload.organogramaCrsc.trim()}\n\n`;
+  }
   if (payload.generalRules && payload.generalRules.trim()) {
     systemInstruction += `=== MANUAL GERAL DE REDAÇÃO INSTITUCIONAL (COMUM A TODOS OS FORMATOS) ===\n${payload.generalRules.trim()}\n\n`;
   }
-  if (payload.authoritiesOfficial && payload.authoritiesOfficial.trim()) {
-    systemInstruction += `=== RELAÇÃO OFICIAL DE AUTORIDADES (POLÍCIA PENAL SP / SAP) ===\n${payload.authoritiesOfficial.trim()}\n\n`;
+
+  const crscListEntries = parseAuthorityEntries(payload.autoridadesCrscRaw);
+  if (crscListEntries.length > 0) {
+    systemInstruction += `=== AUTORIDADES DA CRSC (CADASTRO ATUAL) ===\n${crscListEntries.map((item) => `• ${formatAuthorityLine(item)}`).join('\n')}\n\n`;
   }
+  const oficialListEntries = parseAuthorityEntries(payload.autoridadesOficialRaw);
+  if (oficialListEntries.length > 0) {
+    systemInstruction += `=== AUTORIDADES PPESP E SAP (CADASTRO ATUAL) ===\n${oficialListEntries.map((item) => `• ${formatAuthorityLine(item)}`).join('\n')}\n\n`;
+  }
+
   if (payload.authoritiesCRSC && payload.authoritiesCRSC.trim()) {
-    systemInstruction += `=== QUADRO DE AUTORIDADES DA CRSC (COORDENADORIA DE REINTEGRAÇÃO SOCIAL E CIDADANIA) ===\n(A Coordenadora oficial da CRSC é Mirian Barrocal Tardim Collete)\n${payload.authoritiesCRSC.trim()}\n\n`;
+    systemInstruction += `=== AUTORIDADES DA CRSC (REFERÊNCIA COMPLEMENTAR) ===\n${payload.authoritiesCRSC.trim()}\n\n`;
+  }
+  if (payload.authoritiesOfficial && payload.authoritiesOfficial.trim()) {
+    systemInstruction += `=== AUTORIDADES PPESP E SAP (REFERÊNCIA COMPLEMENTAR) ===\n${payload.authoritiesOfficial.trim()}\n\n`;
   }
   if (payload.sectionConfig.rules?.trim()) {
     systemInstruction += `=== REGRAS ESPECÍFICAS PARA ${payload.formatType.toUpperCase()} ===\n${payload.sectionConfig.rules.trim()}\n\n`;
@@ -306,9 +309,12 @@ export interface WebChatPromptParams {
   rawInputText?: string;
   extraNotes?: string;
   knowledgeBase: {
+    organograma_crsc?: string;
     generalRules?: string;
     authoritiesOfficial?: string;
     authoritiesCRSC?: string;
+    autoridades_crsc?: string;
+    autoridades_oficial?: string;
     noticia: KnowledgeBaseSection;
     release: KnowledgeBaseSection;
     cerimonial: KnowledgeBaseSection;
@@ -353,6 +359,12 @@ export function buildCompleteWebChatPrompt(params: WebChatPromptParams): string 
         : '')
   );
 
+  if (knowledgeBase.organograma_crsc?.trim()) {
+    sections.push(
+      `=== ESTRUTURA ADMINISTRATIVA E ORGANOGRAMA DA CRSC (HIERARQUIA, NOMENCLATURAS E REGRAS DE SEGURANÇA OBRIGATÓRIAS) ===\nOriente-se rigorosamente pela estrutura administrativa abaixo para todos os formatos:\n${knowledgeBase.organograma_crsc.trim()}`
+    );
+  }
+
   if (knowledgeBase.generalRules?.trim()) {
     sections.push(
       `=== 1. MANUAL GERAL DE REDAÇÃO INSTITUCIONAL (APLICÁVEL A TODOS OS FORMATOS) ===\n${knowledgeBase.generalRules.trim()}`
@@ -360,17 +372,31 @@ export function buildCompleteWebChatPrompt(params: WebChatPromptParams): string 
   }
 
   const authoritiesBlock: string[] = [];
-  if (knowledgeBase.authoritiesOfficial?.trim()) {
-    authoritiesBlock.push(knowledgeBase.authoritiesOfficial.trim());
+  const crscListEntries = parseAuthorityEntries(knowledgeBase.autoridades_crsc);
+  if (crscListEntries.length > 0) {
+    authoritiesBlock.push(
+      `[AUTORIDADES DA CRSC]\n${crscListEntries.map((item) => `• ${formatAuthorityLine(item)}`).join('\n')}`
+    );
+  }
+  const oficialListEntries = parseAuthorityEntries(knowledgeBase.autoridades_oficial);
+  if (oficialListEntries.length > 0) {
+    authoritiesBlock.push(
+      `[AUTORIDADES PPESP E SAP]\n${oficialListEntries.map((item) => `• ${formatAuthorityLine(item)}`).join('\n')}`
+    );
   }
   if (knowledgeBase.authoritiesCRSC?.trim()) {
     authoritiesBlock.push(
-      `[QUADRO DE AUTORIDADES DA CRSC]\n(A Coordenadora oficial da CRSC é Mirian Barrocal Tardim Collete)\n${knowledgeBase.authoritiesCRSC.trim()}`
+      `[AUTORIDADES DA CRSC - REFERÊNCIA COMPLEMENTAR]\n${knowledgeBase.authoritiesCRSC.trim()}`
+    );
+  }
+  if (knowledgeBase.authoritiesOfficial?.trim()) {
+    authoritiesBlock.push(
+      `[AUTORIDADES PPESP E SAP - REFERÊNCIA COMPLEMENTAR]\n${knowledgeBase.authoritiesOfficial.trim()}`
     );
   }
   if (authoritiesBlock.length > 0) {
     sections.push(
-      `=== 2. RELAÇÃO OFICIAL DE AUTORIDADES E PRECEDÊNCIA ===\n${authoritiesBlock.join('\n\n')}`
+      `=== 2. AUTORIDADES E PRECEDÊNCIA ===\n${authoritiesBlock.join('\n\n')}`
     );
   }
 
@@ -502,7 +528,7 @@ export function buildCompleteWebChatPrompt(params: WebChatPromptParams): string 
   }
 
   outputInstructions.push(
-    `- A Coordenadora oficial da CRSC é Mirian Barrocal Tardim Collete. Não invente dados ausentes na solicitação.`
+    `- Utilize exclusivamente os nomes e cargos informados na solicitação ou nas listas cadastradas na Base de Conhecimento / Organograma da CRSC. Não invente dados ausentes na solicitação.`
   );
 
   sections.push(outputInstructions.join('\n'));
@@ -724,7 +750,7 @@ async function runGeminiWithCascade(params: {
 
 /**
  * Module 1 Editorial Generation (Notícias, Releases e Roteiros de Cerimonial).
- * In 'auto' mode, starts at gemini-4-carbon and cascades down to gemini-3.5-flash-lite.
+ * In 'auto' mode, starts at gemini-4-hydrogen and cascades down to gemini-3.5-flash-lite.
  */
 export async function generateInstitutionalText(
   payload: GenerateRequestPayload

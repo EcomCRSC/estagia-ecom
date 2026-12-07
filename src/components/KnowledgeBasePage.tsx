@@ -11,6 +11,9 @@ import {
   AlertCircle,
   RefreshCw,
   Calendar,
+  Building2,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 import {
   KnowledgeBase,
@@ -21,8 +24,6 @@ import {
 import {
   DEFAULT_KNOWLEDGE_BASE,
   CERIMONIAL_SUBTYPES,
-  DEFAULT_AUTHORITIES_OFFICIAL,
-  DEFAULT_AUTHORITIES_CRSC,
 } from '../constants/defaultKnowledgeBase';
 import { readFileAsText } from '../services/geminiService';
 import { extractTextFromPdf, extractTextFromDocx } from '../services/pdfService';
@@ -49,6 +50,7 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
     useState<CerimonialSubtype>('inauguracao_unidade');
   const [savedIndicator, setSavedIndicator] = useState<boolean>(false);
   const [fileError, setFileError] = useState<string | null>(null);
+  const [organogramaExpanded, setOrganogramaExpanded] = useState<boolean>(true);
 
   const triggerSaved = () => {
     setSavedIndicator(true);
@@ -283,6 +285,60 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
         </div>
       )}
 
+      {/* Global Block: Estrutura Administrativa e Organograma da CRSC */}
+      <section className="bg-white rounded-xl border border-[#4C1D24]/25 overflow-hidden">
+        <div className="px-5 py-3.5 bg-[#FBF7EE]/70 border-b border-[#E7E5E4] flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <Building2 className="w-4 h-4 text-[#4C1D24] shrink-0" strokeWidth={1.75} />
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-sm font-semibold text-[#1C1917]">
+                  Estrutura Administrativa e Organograma da CRSC
+                </h2>
+                <span className="px-2 py-0.5 rounded-md border border-[#4C1D24]/25 bg-[#4C1D24]/10 text-[10px] font-semibold text-[#4C1D24] whitespace-nowrap">
+                  Global · Todos os Formatos
+                </span>
+              </div>
+              <p className="text-[11px] text-[#57534E] mt-0.5">
+                Quando preenchido, é enviado automaticamente à IA em Notícia, Release e Cerimonial para garantir hierarquia, nomenclaturas e regras de segurança corretas (salvo em <span className="font-mono text-[#1C1917]">organograma_crsc</span>).
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setOrganogramaExpanded((prev) => !prev)}
+            className="p-1.5 rounded-lg text-[#57534E] hover:text-[#1C1917] hover:bg-white border border-transparent hover:border-[#E7E5E4] cursor-pointer shrink-0"
+            aria-label={organogramaExpanded ? 'Recolher organograma' : 'Expandir organograma'}
+          >
+            {organogramaExpanded ? (
+              <ChevronUp className="w-4 h-4" strokeWidth={1.75} />
+            ) : (
+              <ChevronDown className="w-4 h-4" strokeWidth={1.75} />
+            )}
+          </button>
+        </div>
+
+        {organogramaExpanded && (
+          <div className="p-5">
+            <textarea
+              id="organograma-crsc-textarea"
+              rows={5}
+              value={knowledgeBase.organograma_crsc || ''}
+              onChange={(e) => {
+                onUpdateKnowledgeBase({
+                  ...knowledgeBase,
+                  organograma_crsc: e.target.value,
+                });
+                triggerSaved();
+              }}
+              placeholder="Descreva aqui a estrutura administrativa atual, departamentos, siglas oficiais, vinculações hierárquicas e regras de segurança da CRSC..."
+              className="w-full p-3.5 text-xs font-mono text-[#1C1917] bg-[#F8F7F6]/60 border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E] leading-relaxed resize-y"
+            />
+          </div>
+        )}
+      </section>
+
       {/* Cerimonial Subtype Selector (only when Cerimonial tab is active) */}
       {activeTab === 'cerimonial' && (
         <div className="bg-white rounded-xl border border-[#E7E5E4] p-4 space-y-3">
@@ -481,29 +537,33 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
 
           <div className="bg-white rounded-xl border border-[#E7E5E4] p-5 space-y-2.5">
             <label className="text-sm font-semibold text-[#1C1917] block">
-              Quadro de Autoridades da CRSC (Edição Dinâmica)
+              Autoridades da CRSC (Referência em Texto Livre)
             </label>
             <p className="text-xs text-[#57534E]">
-              Coordenadora oficial: Mirian Barrocal Tardim Collete. Atualize diretores e responsáveis regionais sempre que houver mudanças.
+              Notas complementares sobre autoridades e lideranças internas da CRSC. Os itens estruturados do Cerimonial são gerenciados diretamente pelo botão Gerenciar Quadro em Redação e Produção.
             </p>
             <textarea
-              rows={9}
-              value={knowledgeBase.authoritiesCRSC || DEFAULT_AUTHORITIES_CRSC}
+              rows={7}
+              value={knowledgeBase.authoritiesCRSC || ''}
               onChange={(e) => {
                 onUpdateKnowledgeBase({ ...knowledgeBase, authoritiesCRSC: e.target.value });
                 triggerSaved();
               }}
+              placeholder="Opcional: registre notas complementares ou observações de precedência interna da CRSC..."
               className="w-full p-3.5 text-xs font-mono text-[#1C1917] bg-[#F8F7F6]/60 border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E] leading-relaxed"
             />
           </div>
 
           <div className="bg-white rounded-xl border border-[#E7E5E4] p-5 space-y-2.5">
             <label className="text-sm font-semibold text-[#1C1917] block">
-              Relação Oficial de Autoridades (Referência Externa)
+              Autoridades PPESP e SAP (Referência em Texto Livre)
             </label>
+            <p className="text-xs text-[#57534E]">
+              Notas complementares sobre autoridades da Polícia Penal e da Secretaria da Administração Penitenciária.
+            </p>
             <textarea
-              rows={10}
-              value={knowledgeBase.authoritiesOfficial || DEFAULT_AUTHORITIES_OFFICIAL}
+              rows={7}
+              value={knowledgeBase.authoritiesOfficial || ''}
               onChange={(e) => {
                 onUpdateKnowledgeBase({
                   ...knowledgeBase,
@@ -511,6 +571,7 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
                 });
                 triggerSaved();
               }}
+              placeholder="Opcional: registre notas complementares sobre autoridades PPESP e SAP..."
               className="w-full p-3.5 text-xs font-mono text-[#1C1917] bg-[#F8F7F6]/60 border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E] leading-relaxed"
             />
           </div>

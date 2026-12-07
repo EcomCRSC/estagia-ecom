@@ -19,8 +19,6 @@ export type CerimonialSubtype =
   | 'outros';
 
 export type GeminiModelId =
-  | 'gemini-4-carbon'
-  | 'gemini-4-neon'
   | 'gemini-4-hydrogen'
   | 'gemini-3.8-flash'
   | 'gemini-3.5-flash-lite';
@@ -76,6 +74,7 @@ export interface AuthorityEntry {
 }
 
 export interface KnowledgeBase {
+  organograma_crsc?: string;
   generalRules: string;
   authoritiesOfficial: string;
   authoritiesCRSC: string;
@@ -121,6 +120,18 @@ export interface DraftHistoryItem {
   updatedAt: string;
   sourceLabel?: string;
   modelUsed?: string;
+}
+
+export type PendingRequestType = 'Notícia' | 'Evento' | 'Inauguração';
+
+export interface PendingRequestItem {
+  id: string;
+  type: PendingRequestType;
+  subject: string;
+  receivedAt: string;
+  content: string;
+  requester?: string;
+  createdAt?: string;
 }
 
 // ============================================================================

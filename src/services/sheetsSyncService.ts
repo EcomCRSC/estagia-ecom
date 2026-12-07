@@ -1,15 +1,27 @@
-import { KnowledgeBase, Goal2027, PlanningRegistros2027, SupportRecord } from '../types';
+import {
+  KnowledgeBase,
+  Goal2027,
+  PlanningRegistros2027,
+  SupportRecord,
+  PendingRequestItem,
+} from '../types';
 
 export const DEFAULT_GAS_URL =
   'https://script.google.com/macros/s/AKfycbzkWsivnJ9r9oIEft3PPH70bAigw95o6P4knDthXRwb-KCQyq1dqubs_Ly8IwaCcXAU/exec';
 
-export type SheetTabName = 'Configuracoes' | 'Metas_2027' | 'Registros_2027' | 'Apontamentos';
+export type SheetTabName =
+  | 'Configuracoes'
+  | 'Metas_2027'
+  | 'Registros_2027'
+  | 'Apontamentos'
+  | 'Solicitacoes_Pendentes';
 
 export interface SheetsSyncPayload {
   knowledgeBase?: KnowledgeBase;
   goals2027?: Goal2027[];
   registros2027?: PlanningRegistros2027;
   apontamentos?: SupportRecord[];
+  solicitacoes?: PendingRequestItem[];
   syncedAt?: string;
 }
 
@@ -77,6 +89,11 @@ export async function pullAllFromSheets(appsScriptUrl: string): Promise<SheetsSy
   const rawApontamentos = tryParseJsonIfString(
     parsed?.apontamentos ?? parsed?.Apontamentos
   );
+  const rawSolicitacoes = tryParseJsonIfString(
+    parsed?.solicitacoes ??
+      parsed?.Solicitacoes_Pendentes ??
+      parsed?.solicitacoes_pendentes
+  );
 
   const knowledgeBase =
     rawConfig &&
@@ -103,17 +120,22 @@ export async function pullAllFromSheets(appsScriptUrl: string): Promise<SheetsSy
     ? (rawApontamentos as SupportRecord[])
     : undefined;
 
+  const solicitacoes = Array.isArray(rawSolicitacoes)
+    ? (rawSolicitacoes as PendingRequestItem[])
+    : undefined;
+
   return {
     knowledgeBase,
     goals2027,
     registros2027,
     apontamentos,
+    solicitacoes,
     syncedAt: parsed?.syncedAt || new Date().toISOString(),
   };
 }
 
 /**
- * Sends a partial update mapped to { config?, metas?, registros?, apontamentos? } via POST (text/plain;charset=utf-8).
+ * Sends a partial update mapped to { config?, metas?, registros?, apontamentos?, solicitacoes? } via POST (text/plain;charset=utf-8).
  */
 export async function pushTabToSheets(
   appsScriptUrl: string,
@@ -126,6 +148,7 @@ export async function pushTabToSheets(
   if (tab === 'Metas_2027') bodyPayload.metas = data;
   if (tab === 'Registros_2027') bodyPayload.registros = data;
   if (tab === 'Apontamentos') bodyPayload.apontamentos = data;
+  if (tab === 'Solicitacoes_Pendentes') bodyPayload.solicitacoes = data;
 
   const res = await fetch(url, {
     method: 'POST',
@@ -164,6 +187,7 @@ export async function pushAllToSheets(
     goals2027: Goal2027[];
     registros2027: PlanningRegistros2027;
     apontamentos?: SupportRecord[];
+    solicitacoes?: PendingRequestItem[];
   }
 ): Promise<void> {
   const url = validateAppsScriptUrl(appsScriptUrl);
@@ -178,6 +202,7 @@ export async function pushAllToSheets(
       metas: payload.goals2027,
       registros: payload.registros2027,
       apontamentos: payload.apontamentos ?? [],
+      solicitacoes: payload.solicitacoes ?? [],
     }),
   });
 
@@ -231,6 +256,7 @@ function doGet(e) {
     metas: readTabJson(ss, 'Metas_2027') || [],
     registros: readTabJson(ss, 'Registros_2027') || {},
     apontamentos: readTabJson(ss, 'Apontamentos') || [],
+    solicitacoes: readTabJson(ss, 'Solicitacoes_Pendentes') || [],
     syncedAt: new Date().toISOString()
   };
   return ContentService
@@ -245,6 +271,7 @@ function doPost(e) {
   if (body.metas !== undefined) writeTabJson(ss, 'Metas_2027', body.metas);
   if (body.registros !== undefined) writeTabJson(ss, 'Registros_2027', body.registros);
   if (body.apontamentos !== undefined) writeTabJson(ss, 'Apontamentos', body.apontamentos);
+  if (body.solicitacoes !== undefined) writeTabJson(ss, 'Solicitacoes_Pendentes', body.solicitacoes);
   return ContentService
     .createTextOutput(JSON.stringify({ ok: true, syncedAt: new Date().toISOString() }))
     .setMimeType(ContentService.MimeType.JSON);

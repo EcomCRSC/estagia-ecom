@@ -1,10 +1,6 @@
 import { KnowledgeBase, FormatMetadata, CerimonialSubtype, CerimonialSubtypeConfig } from '../types';
 import { DEFAULT_GAS_URL } from '../services/sheetsSyncService';
-import {
-  DEFAULT_AUTHORITIES_CRSC_LIST,
-  DEFAULT_AUTHORITIES_OFICIAL_LIST,
-  serializeAuthorityEntries,
-} from '../utils/authoritiesUtils';
+import { serializeAuthorityEntries } from '../utils/authoritiesUtils';
 
 export const FORMAT_METADATA: Record<string, FormatMetadata> = {
   noticia: {
@@ -111,57 +107,13 @@ export const DEFAULT_GENERAL_RULES = `MANUAL DE REDAÇÃO INSTITUCIONAL - CRSC &
   * "Equipe de Comunicação/CRSC"
   * "Pessoas Privadas de Liberdade (PPL)" ou "Reeducandos / Reeducandas" (NUNCA usar detentos, bandidos ou criminosos)
   * "Egressos do Sistema Prisional"
-  * "Central de Penas e Medidas Alternativas (CPMA)"
-  * "Centro de Atendimento ao Egresso e Família (CAEF / PAEF)"
-- A Coordenadora oficial da CRSC é Mirian Barrocal Tardim Collete.
 
 5. DIRETRIZ DE LEGENDAS DE FOTOS (QUANDO SELECIONADAS):
 - As legendas DEVEM ser sempre contextualizadoras, e NUNCA meramente descritivas (resumir o impacto social e a ação pedagógica do projeto).`;
 
-export const DEFAULT_AUTHORITIES_OFFICIAL = `RELAÇÃO OFICIAL DE AUTORIDADES - POLÍCIA PENAL SP & SECRETARIA DA ADMINISTRAÇÃO PENITENCIÁRIA (SAP-SP)
-(Referência Oficial: policiapenal.sp.gov.br / sap.sp.gov.br)
+export const DEFAULT_AUTHORITIES_OFFICIAL = '';
 
-1. CÚPULA DA SECRETARIA DA ADMINISTRAÇÃO PENITENCIÁRIA (SAP):
-• Secretário de Estado da Administração Penitenciária: Marcello Streifinger
-• Secretário Executivo: Marco Antônio Severo Silva
-• Subsecretário de Gestão Corporativa: Maximiano Cássio Soares
-• Subsecretário de Controle Interno e Segurança: Sergio de Souza Merlo
-• Chefe de Gabinete: Joel Marcos Luna
-
-2. COMANDO DA POLÍCIA PENAL DO ESTADO DE SÃO PAULO (PPESP):
-• Diretor-Geral da Polícia Penal: Rodrigo Santos Andrade
-• Diretor-Geral Adjunto da Polícia Penal: Odirlei Arruda de Lima
-
-3. COORDENADORIA DE REINTEGRAÇÃO SOCIAL E CIDADANIA (CRSC):
-• Coordenadora de Reintegração Social e Cidadania: Mirian Barrocal Tardim Collete
-  (E-mail institucional: reintegracaosocial@sp.gov.br)
-
-4. COORDENADORIAS REGIONAIS DE EXECUÇÃO PENAL (CEPR):
-• Coordenadoria de Execução Penal da Região Metropolitana (CEPRMSP): Fernando Henrique de Melo Santana
-• Coordenadoria de Execução Penal da Região do Vale do Paraíba e Litoral (CEPRVALI): Rosemiro de Jesus Proença
-• Coordenadoria de Execução Penal da Região Central do Estado (CEPRCENTRAL): Luiz Fernando Boteon
-• Coordenadoria de Execução Penal da Região Norte do Estado (CEPRNORTE): Malvino André Alves Fahl
-• Coordenadoria de Execução Penal da Região Oeste do Estado (CEPROESTE): Kleber de Almeida Souza
-
-5. COORDENADORIAS SETORIAIS E ÓRGÃOS DE ENSINO / SAÚDE:
-• Coordenadoria de Saúde do Sistema Penitenciário (CSSP): Alexandre Lazinho Santos
-• Coordenadoria de Gestão de Pessoas (CGP): José Benedito da Silva
-• Escola de Administração Penitenciária (EAP)
-• Corregedoria Geral da SAP & Ouvidoria do Sistema Penitenciário`;
-
-export const DEFAULT_AUTHORITIES_CRSC = `ESTRUTURA E AUTORIDADES DA COORDENADORIA DE REINTEGRAÇÃO SOCIAL E CIDADANIA (CRSC)
-(Área de edição frequente - atualize nomes, cargos, diretorias e coordenadores locais conforme mudanças na equipe)
-
-• Coordenadora da CRSC: Mirian Barrocal Tardim Collete
-• Diretor(a) do Departamento de Penas e Medidas Alternativas (DPMA)
-• Diretor(a) do Departamento de Atenção ao Egresso e Família (DAEF)
-• Diretor(a) do Centro de Trabalho e Educação (CTE)
-• Diretor(a) do Centro de Qualificação Profissional e Cidadania
-• Coordenador(a) Estadual das Centrais de Penas e Medidas Alternativas (CPMA)
-• Coordenador(a) do Programa de Atenção ao Egresso e Família (PAEF / CAEF)
-• Coordenador(a) do Programa de Educação para o Trabalho e Empreendedorismo
-• Assistentes Técnicos de Gabinete e Chefia de Comunicação Institucional CRSC
-• Gestores e Diretores Técnicos das CPMAs e CAEFs Regionais (comarcas do interior, litoral e capital)`;
+export const DEFAULT_AUTHORITIES_CRSC = '';
 
 export const DEFAULT_CERIMONIAL_SUBTYPES_CONFIG: Record<CerimonialSubtype, CerimonialSubtypeConfig> = {
   inauguracao_unidade: {
@@ -177,7 +129,7 @@ export const DEFAULT_CERIMONIAL_SUBTYPES_CONFIG: Record<CerimonialSubtype, Cerim
 2. SEQUÊNCIA PROTOCOLAR OBRIGATÓRIA:
 - Abertura pelo Mestre de Cerimônias e boas-vindas oficiais.
 - Composição do Dispositivo de Honra / Mesa Diretiva:
-  * Coordenadora da CRSC (Mirian Barrocal Tardim Collete)
+  * Autoridade titular da CRSC
   * Juiz(a) Titular da Vara de Execuções Criminais da Comarca
   * Prefeito(a) Municipal
   * Promotor(a) de Justiça da Comarca
@@ -187,7 +139,7 @@ export const DEFAULT_CERIMONIAL_SUBTYPES_CONFIG: Record<CerimonialSubtype, Cerim
   1º) Diretor(a) Técnico(a) do novo equipamento / Coordenador local
   2º) Representante do Poder Judiciário / Ministério Público
   3º) Prefeito(a) Municipal ou representante do Executivo local
-  4º) Coordenadora da CRSC (Mirian Barrocal Tardim Collete) ou autoridade máxima da SAP
+  4º) Autoridade titular da CRSC ou autoridade máxima da SAP
 - Ato Solene de Descerramento da Placa Inaugural e corte de fita simbólica.
 - Visita guiada às instalações técnicas (salas de atendimento psicossocial e reuniões).
 - Encerramento com agradecimentos e convite para café de confraternização.`,
@@ -247,7 +199,7 @@ MC: Declaramos oficialmente inaugurada a **nova sede da CPMA**. Convidamos todos
 2. SEQUÊNCIA PROTOCOLAR:
 - Recepção das autoridades externas pelo Diretor da Unidade Prisional e Policiais Penais.
 - Abertura solene pelo Mestre de Cerimônias no espaço da nova oficina ou pátio de eventos.
-- Dispositivo com o Diretor da Unidade Prisional, Coordenador Regional da Polícia Penal, Coordenadora da CRSC (Mirian Barrocal Tardim Collete) e parceiro da oficina (Empresário, Senai ou FUNAP).
+- Dispositivo com o Diretor da Unidade Prisional, Coordenador Regional da Polícia Penal, representante titular da CRSC e parceiro da oficina (Empresário, Senai ou FUNAP).
 - Pronunciamentos com foco no Art. 126 da LEP (Remição de pena por trabalho e estudo), capacitação técnica e disciplina.
 - Descerramento de placa e demonstração do maquinário ou produtos feitos pelos reeducandos.`,
     legislation: `LEGISLAÇÃO E NORMAS - TRABALHO E EDUCAÇÃO PENAL:
@@ -430,9 +382,10 @@ MESTRE DE CERIMÔNIAS:
 };
 
 export const DEFAULT_KNOWLEDGE_BASE: KnowledgeBase = {
+  organograma_crsc: '',
   generalRules: DEFAULT_GENERAL_RULES,
-  authoritiesOfficial: DEFAULT_AUTHORITIES_OFFICIAL,
-  authoritiesCRSC: DEFAULT_AUTHORITIES_CRSC,
+  authoritiesOfficial: '',
+  authoritiesCRSC: '',
   gemini_key: '',
   defaultEditorialModel: 'auto',
   defaultAdminModel: 'auto',
@@ -523,7 +476,7 @@ Endereço: Rua Líbero Badaró, nº 600 – Centro Histórico – São Paulo/SP
   [DESCERRAMENTO DA PLACA INAUGURAL]
 - No texto de locução (Arial 16pt, entrelinhas 1.5), destaque em **negrito** todos os nomes e cargos de autoridades/pessoas mencionadas e os pontos importantes do evento (nome do equipamento inaugurado, descerramento de placa, assinatura de termos, entregas simbólicas e alertas operacionais).
 - Na listagem de composição de mesa / chamada de autoridades, coloque cada autoridade em linha própria em **negrito** (- **Cargo e Nome**) com 2 linhas em branco entre uma autoridade e a próxima para anotações manuais durante a solenidade.
-- Ordem rigorosa de precedência protocolar (do menor cargo ao maior cargo nos discursos), citando a Coordenadora da CRSC: **Mirian Barrocal Tardim Collete**.`,
+- Ordem rigorosa de precedência protocolar (do menor cargo ao maior cargo nos discursos), observando as autoridades informadas na solicitação ou cadastradas na Base de Conhecimento / Organograma da CRSC.`,
 
     legislation: `LEGISLAÇÃO E PROTOCOLOS DE CERIMONIAL:
 - Decreto Federal nº 70.274/1972: Normas do Cerimonial Público e Ordem Geral de Precedência.
@@ -535,8 +488,8 @@ Endereço: Rua Líbero Badaró, nº 600 – Centro Histórico – São Paulo/SP
   },
 
   cerimonialSubtypesConfig: DEFAULT_CERIMONIAL_SUBTYPES_CONFIG,
-  autoridades_crsc: serializeAuthorityEntries(DEFAULT_AUTHORITIES_CRSC_LIST),
-  autoridades_oficial: serializeAuthorityEntries(DEFAULT_AUTHORITIES_OFICIAL_LIST),
+  autoridades_crsc: serializeAuthorityEntries([]),
+  autoridades_oficial: serializeAuthorityEntries([]),
   appsScriptUrl: DEFAULT_GAS_URL,
 };
 

@@ -167,13 +167,17 @@ app.post('/api/gemini/generate', async (req, res) => {
       }
     }
 
-    const chosenModel = model || 'gemini-4-hydrogen';
+    const ALLOWED_GEMINI_MODELS = new Set([
+      'gemini-4-hydrogen',
+      'gemini-3.8-flash',
+      'gemini-3.5-flash-lite',
+    ]);
+    const chosenModel =
+      model && ALLOWED_GEMINI_MODELS.has(model) ? model : 'gemini-4-hydrogen';
     const modelsToTry = disableServerFallback
       ? [chosenModel]
       : [
           chosenModel,
-          'gemini-4-carbon',
-          'gemini-4-neon',
           'gemini-4-hydrogen',
           'gemini-3.8-flash',
           'gemini-3.5-flash-lite',

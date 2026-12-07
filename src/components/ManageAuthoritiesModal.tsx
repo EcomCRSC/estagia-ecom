@@ -80,8 +80,8 @@ export const ManageAuthoritiesModal: React.FC<ManageAuthoritiesModalProps> = ({
 
     const newItem: AuthorityEntry = {
       id: `${activeTab}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-      name: cleanName || '[Nome a preencher]',
-      role: cleanRole || 'Autoridade / Convidado',
+      name: cleanName,
+      role: cleanRole,
     };
 
     commitListUpdate([...currentList, newItem]);
@@ -109,8 +109,8 @@ export const ManageAuthoritiesModal: React.FC<ManageAuthoritiesModalProps> = ({
       item.id === id
         ? {
             ...item,
-            name: cleanName || '[Nome a preencher]',
-            role: cleanRole || 'Autoridade / Convidado',
+            name: cleanName,
+            role: cleanRole,
           }
         : item
     );
@@ -182,7 +182,7 @@ export const ManageAuthoritiesModal: React.FC<ManageAuthoritiesModalProps> = ({
             }`}
           >
             <Building2 className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
-            <span>Quadro CRSC</span>
+            <span>Autoridades da CRSC</span>
             <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[#F8F7F6] border border-[#E7E5E4] text-[#57534E]">
               {crscList.length}
             </span>
@@ -202,7 +202,7 @@ export const ManageAuthoritiesModal: React.FC<ManageAuthoritiesModalProps> = ({
             }`}
           >
             <ShieldCheck className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
-            <span>Relação Oficial</span>
+            <span>Autoridades PPESP e SAP</span>
             <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[#F8F7F6] border border-[#E7E5E4] text-[#57534E]">
               {oficialList.length}
             </span>
@@ -216,8 +216,8 @@ export const ManageAuthoritiesModal: React.FC<ManageAuthoritiesModalProps> = ({
         >
           <div className="text-xs font-semibold text-[#1C1917]">
             {activeTab === 'crsc'
-              ? 'Adicionar ao Quadro de Autoridades da CRSC'
-              : 'Adicionar à Relação Oficial de Autoridades'}
+              ? 'Adicionar em Autoridades da CRSC'
+              : 'Adicionar em Autoridades PPESP e SAP'}
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
             <input
@@ -231,7 +231,7 @@ export const ManageAuthoritiesModal: React.FC<ManageAuthoritiesModalProps> = ({
               type="text"
               value={newRole}
               onChange={(e) => setNewRole(e.target.value)}
-              placeholder="Cargo / Instituição (ex: Diretor Técnico)"
+              placeholder="Cargo / Órgão ou Instituição"
               className="sm:col-span-5 px-3 py-2 text-xs text-[#1C1917] bg-[#F8F7F6] border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E]"
             />
             <button
@@ -254,8 +254,8 @@ export const ManageAuthoritiesModal: React.FC<ManageAuthoritiesModalProps> = ({
           ) : (
             currentList.map((item) => {
               const isEditing = editingId === item.id;
-              const isPlaceholderName =
-                !item.name.trim() || item.name.trim().startsWith('[Nome');
+              const cleanName = item.name.trim();
+              const cleanRole = item.role.trim();
 
               return (
                 <div
@@ -268,29 +268,27 @@ export const ManageAuthoritiesModal: React.FC<ManageAuthoritiesModalProps> = ({
                         type="text"
                         value={editName}
                         onChange={(e) => setEditName(e.target.value)}
-                        placeholder="Nome completo"
+                        placeholder="Nome completo (opcional)"
                         className="px-2.5 py-1.5 text-xs text-[#1C1917] bg-[#F8F7F6] border border-[#854D0E] rounded-md focus:outline-none"
                       />
                       <input
                         type="text"
                         value={editRole}
                         onChange={(e) => setEditRole(e.target.value)}
-                        placeholder="Cargo / Instituição"
+                        placeholder="Cargo / Órgão ou Instituição"
                         className="px-2.5 py-1.5 text-xs text-[#1C1917] bg-[#F8F7F6] border border-[#854D0E] rounded-md focus:outline-none"
                       />
                     </div>
                   ) : (
                     <div className="min-w-0 flex-1">
-                      <div
-                        className={`text-xs font-semibold truncate ${
-                          isPlaceholderName ? 'text-[#854D0E]' : 'text-[#1C1917]'
-                        }`}
-                      >
-                        {item.name || '[Nome a preencher]'}
+                      <div className="text-xs font-semibold text-[#1C1917] truncate">
+                        {cleanName || cleanRole}
                       </div>
-                      <div className="text-[11px] text-[#57534E] truncate mt-0.5">
-                        {item.role}
-                      </div>
+                      {cleanName && cleanRole && (
+                        <div className="text-[11px] text-[#57534E] truncate mt-0.5">
+                          {cleanRole}
+                        </div>
+                      )}
                     </div>
                   )}
 

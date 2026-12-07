@@ -31,6 +31,7 @@ import {
   ValidationStatus,
   SupportRecord,
   SupportRecordStatus,
+  PendingRequestItem,
 } from './types';
 import {
   loadKnowledgeBase,
@@ -48,6 +49,9 @@ import {
   loadApontamentos,
   saveApontamentos,
   normalizeApontamentos,
+  loadSolicitacoes,
+  saveSolicitacoes,
+  normalizeSolicitacoes,
   getTodayBrDate,
 } from './services/storageService';
 import { extractMonthFromRecord } from './utils/dateUtils';
@@ -111,6 +115,8 @@ export default function App() {
   const [registros2027, setRegistros2027] =
     useState<PlanningRegistros2027>(loadRegistros2027);
   const [apontamentos, setApontamentos] = useState<SupportRecord[]>(loadApontamentos);
+  const [solicitacoes, setSolicitacoes] = useState<PendingRequestItem[]>(loadSolicitacoes);
+  const [isRefreshingSolicitacoes, setIsRefreshingSolicitacoes] = useState<boolean>(false);
   const [isSyncingSheets, setIsSyncingSheets] = useState<boolean>(false);
   const [cloudSyncStatus, setCloudSyncStatus] = useState<CloudSyncStatus>(() => {
     const initialKb = loadKnowledgeBase();
@@ -125,10 +131,19 @@ export default function App() {
     goals2027,
     registros2027,
     apontamentos,
+    solicitacoes,
   });
-  latestDataRef.current = { knowledgeBase, goals2027, registros2027, apontamentos };
+  latestDataRef.current = {
+    knowledgeBase,
+    goals2027,
+    registros2027,
+    apontamentos,
+    solicitacoes,
+  };
   const autoSyncTimerRef = useRef<number | null>(null);
   const syncSeqRef = useRef<number>(0);
+  const isSyncingSheetsRef = useRef<boolean>(false);
+  isSyncingSheetsRef.current = isSyncingSheets;
 
   const [serverStatus, setServerStatus] = useState<ServerStatus>({
     online: false,
@@ -187,6 +202,7 @@ export default function App() {
         goals2027: snapshot.goals2027,
         registros2027: snapshot.registros2027,
         apontamentos: snapshot.apontamentos,
+        solicitacoes: snapshot.solicitacoes,
       });
       const syncedAt = new Date().toISOString();
       setKnowledgeBase((prev) => {
@@ -284,6 +300,53 @@ export default function App() {
   const handleDeleteSupportRecord = (id: string) => {
     handleUpdateApontamentos(apontamentos.filter((item) => item.id !== id));
   };
+
+  const handleUpdateSolicitacoes = (updatedSolicitacoes: PendingRequestItem[]) => {
+    const normalized = normalizeSolicitacoes(updatedSolicitacoes);
+    setSolicitacoes(normalized);
+    saveSolicitacoes(normalized);
+    latestDataRef.current = { ...latestDataRef.current, solicitacoes: normalized };
+    scheduleAutoSync();
+  };
+
+  const handleDeleteSolicitacao = (id: string) => {
+    handleUpdateSolicitacoes(solicitacoes.filter((item) => item.id !== id));
+  };
+
+  const handleRefreshSolicitacoesFromSheets = useCallback(async () => {
+    // Avoid overwriting local pending deletions that haven't pushed yet
+    if (autoSyncTimerRef.current !== null || isSyncingSheetsRef.current) {
+      return;
+    }
+    const url = latestDataRef.current.knowledgeBase.appsScriptUrl?.trim() || '';
+    if (!url || !url.startsWith('https://')) {
+      return;
+    }
+    const seqBefore = syncSeqRef.current;
+    setIsRefreshingSolicitacoes(true);
+    try {
+      const pulled = await pullAllFromSheets(url);
+      // Only apply if no local mutation happened while fetching
+      if (
+        seqBefore === syncSeqRef.current &&
+        autoSyncTimerRef.current === null &&
+        pulled.solicitacoes !== undefined
+      ) {
+        const normalized = normalizeSolicitacoes(pulled.solicitacoes);
+        setSolicitacoes(normalized);
+        saveSolicitacoes(normalized);
+        latestDataRef.current = { ...latestDataRef.current, solicitacoes: normalized };
+      }
+    } catch (err) {
+      console.warn('Falha ao atualizar fila de solicitações pendentes do Google Sheets:', err);
+    } finally {
+      setIsRefreshingSolicitacoes(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    handleRefreshSolicitacoesFromSheets();
+  }, [handleRefreshSolicitacoesFromSheets]);
 
   // Activity & Goal linkage handlers
   const handleAddActivityRecord = (record: ActivityRecord2027) => {
@@ -687,6 +750,11 @@ export default function App() {
         setApontamentos(nextApont);
         saveApontamentos(nextApont);
       }
+      if (pulled.solicitacoes !== undefined) {
+        const nextSol = normalizeSolicitacoes(pulled.solicitacoes);
+        setSolicitacoes(nextSol);
+        saveSolicitacoes(nextSol);
+      }
       setCloudSyncStatus('synced');
     } catch (err: any) {
       setCloudSyncStatus('error');
@@ -838,6 +906,11 @@ export default function App() {
               onSetEditorMeta={handleSetEditorMetaForFormat}
               onSaveToHistory={handleSaveToHistory}
               onGoToSettings={() => setActivePage('settings')}
+              pendingRequests={solicitacoes}
+              onDeletePendingRequest={handleDeleteSolicitacao}
+              onRefreshPendingRequests={handleRefreshSolicitacoesFromSheets}
+              isRefreshingPendingRequests={isRefreshingSolicitacoes}
+              hasAppsScriptUrl={hasAppsScriptConfigured}
               onRegisterInPlanning={({ title, formatType }) => {
                 const inferred = inferDefaultGoalAndAction(formatType, title);
                 setDeliveryModalState({
@@ -989,6 +1062,7 @@ export default function App() {
               goals2027={goals2027}
               registros2027={registros2027}
               apontamentos={apontamentos}
+              solicitacoes={solicitacoes}
               serverHasEnvKey={serverStatus.hasEnvKey}
               isSyncingSheets={isSyncingSheets}
               onUpdateKnowledgeBase={handleUpdateKnowledgeBase}
@@ -996,6 +1070,7 @@ export default function App() {
               onUpdateGoals2027={handleUpdateGoals2027}
               onUpdateRegistros2027={handleUpdateRegistros2027}
               onUpdateApontamentos={handleUpdateApontamentos}
+              onUpdateSolicitacoes={handleUpdateSolicitacoes}
               onPushAllToSheets={handlePushAllToSheets}
               onPullAllFromSheets={handlePullAllFromSheets}
             />

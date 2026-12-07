@@ -9,6 +9,8 @@ import {
   SupportRecord,
   SupportRecordType,
   SupportRecordStatus,
+  PendingRequestItem,
+  PendingRequestType,
 } from '../types';
 import {
   DEFAULT_KNOWLEDGE_BASE,
@@ -22,20 +24,19 @@ import { saveAs } from 'file-saver';
 import { DEFAULT_GAS_URL } from './sheetsSyncService';
 import { normalizeActionStatus, normalizeValidationStatus } from '../utils/statusBadge';
 import {
-  DEFAULT_AUTHORITIES_CRSC_LIST,
-  DEFAULT_AUTHORITIES_OFICIAL_LIST,
   parseAuthorityEntries,
   serializeAuthorityEntries,
 } from '../utils/authoritiesUtils';
 
 const KB_STORAGE_KEY = 'crsc_policia_penal_knowledge_base_v2';
-const AUTORIDADES_CRSC_CACHE_KEY = 'estagia_ecom_autoridades_crsc_v1';
-const AUTORIDADES_OFICIAL_CACHE_KEY = 'estagia_ecom_autoridades_oficial_v1';
+const AUTORIDADES_CRSC_CACHE_KEY = 'estagia_ecom_autoridades_crsc_v2';
+const AUTORIDADES_OFICIAL_CACHE_KEY = 'estagia_ecom_autoridades_oficial_v2';
 const HISTORY_STORAGE_KEY = 'estagia_ecom_draft_history_v1';
 const GOALS_STORAGE_KEY = 'estagia_ecom_metas_2027_v1';
 const REGISTROS_STORAGE_KEY = 'estagia_ecom_registros_2027_v1';
 const REPORT_SIGNATURE_STORAGE_KEY = 'estagia_ecom_report_signature_v1';
 const APONTAMENTOS_STORAGE_KEY = 'estagia_ecom_apontamentos_v1';
+const SOLICITACOES_STORAGE_KEY = 'estagia_ecom_solicitacoes_pendentes_v1';
 const MAX_HISTORY_ITEMS = 20;
 
 function sanitizeReferenceFiles(files: any[] | undefined) {
@@ -69,8 +70,6 @@ export function mergeKnowledgeBaseWithDefaults(rawKb: any): KnowledgeBase {
 
   const validModelSelections = new Set<string>([
     'auto',
-    'gemini-4-carbon',
-    'gemini-4-neon',
     'gemini-4-hydrogen',
     'gemini-3.8-flash',
     'gemini-3.5-flash-lite',
@@ -80,31 +79,67 @@ export function mergeKnowledgeBaseWithDefaults(rawKb: any): KnowledgeBase {
       ? (val as GeminiModelSelection)
       : 'auto';
 
+  const LEGACY_SEED_IDS = new Set<string>([
+    'crsc_coord',
+    'crsc_dpma',
+    'crsc_daef',
+    'crsc_cte',
+    'crsc_cpma',
+    'crsc_caef',
+    'crsc_ecom',
+    'of_gov',
+    'of_sec_sap',
+    'of_sec_exec',
+    'of_dg_pp',
+    'of_dga_pp',
+    'of_coord_crsc',
+    'of_prefeito',
+    'of_dir_unidade',
+    'of_juiz_vec',
+    'of_mp_def',
+  ]);
+
+  const filterOutLegacySeeds = (entries: ReturnType<typeof parseAuthorityEntries>) =>
+    entries.filter((item) => !LEGACY_SEED_IDS.has(item.id));
+
   return {
+    organograma_crsc: typeof rawKb?.organograma_crsc === 'string' ? rawKb.organograma_crsc : '',
     generalRules: rawKb?.generalRules || DEFAULT_KNOWLEDGE_BASE.generalRules,
-    authoritiesOfficial: rawKb?.authoritiesOfficial || DEFAULT_KNOWLEDGE_BASE.authoritiesOfficial,
-    authoritiesCRSC: rawKb?.authoritiesCRSC || DEFAULT_KNOWLEDGE_BASE.authoritiesCRSC,
+    authoritiesOfficial:
+      typeof rawKb?.authoritiesOfficial === 'string' &&
+      !rawKb.authoritiesOfficial.trim().startsWith('RELAÇÃO OFICIAL DE AUTORIDADES - POLÍCIA PENAL SP')
+        ? rawKb.authoritiesOfficial
+        : '',
+    authoritiesCRSC:
+      typeof rawKb?.authoritiesCRSC === 'string' &&
+      !rawKb.authoritiesCRSC.trim().startsWith('ESTRUTURA E AUTORIDADES DA COORDENADORIA')
+        ? rawKb.authoritiesCRSC
+        : '',
     gemini_key: String(rawKb?.gemini_key || rawKb?.apiKey || ''),
     defaultEditorialModel: normalizeModelSelection(rawKb?.defaultEditorialModel),
     defaultAdminModel: normalizeModelSelection(rawKb?.defaultAdminModel),
     appsScriptUrl: rawKb?.appsScriptUrl?.trim() ? rawKb.appsScriptUrl : DEFAULT_GAS_URL,
     lastSyncAt: rawKb?.lastSyncAt || '',
     autoridades_crsc: serializeAuthorityEntries(
-      parseAuthorityEntries(
-        rawKb?.autoridades_crsc ??
-          (typeof localStorage !== 'undefined'
-            ? localStorage.getItem(AUTORIDADES_CRSC_CACHE_KEY)
-            : null),
-        DEFAULT_AUTHORITIES_CRSC_LIST
+      filterOutLegacySeeds(
+        parseAuthorityEntries(
+          rawKb?.autoridades_crsc ??
+            (typeof localStorage !== 'undefined'
+              ? localStorage.getItem(AUTORIDADES_CRSC_CACHE_KEY)
+              : null),
+          []
+        )
       )
     ),
     autoridades_oficial: serializeAuthorityEntries(
-      parseAuthorityEntries(
-        rawKb?.autoridades_oficial ??
-          (typeof localStorage !== 'undefined'
-            ? localStorage.getItem(AUTORIDADES_OFICIAL_CACHE_KEY)
-            : null),
-        DEFAULT_AUTHORITIES_OFICIAL_LIST
+      filterOutLegacySeeds(
+        parseAuthorityEntries(
+          rawKb?.autoridades_oficial ??
+            (typeof localStorage !== 'undefined'
+              ? localStorage.getItem(AUTORIDADES_OFICIAL_CACHE_KEY)
+              : null),
+          []
+        )
       )
     ),
     noticia: {
@@ -393,6 +428,113 @@ export function saveApontamentos(items: SupportRecord[]): void {
 }
 
 // ============================================================================
+// SOLICITAÇÕES PENDENTES (MÓDULO 1 - SINCRONIZADAS COM SOLICITACOES_PENDENTES)
+// ============================================================================
+
+export function normalizePendingRequestType(rawType: unknown): PendingRequestType {
+  const val = String(rawType || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim()
+    .toLowerCase();
+  if (val.includes('inaugur')) return 'Inauguração';
+  if (val.includes('event') || val.includes('solenid') || val.includes('cerimon')) return 'Evento';
+  return 'Notícia';
+}
+
+export function parsePendingRequestTimestamp(value?: string): number {
+  if (!value) return 0;
+  const trimmed = value.trim();
+  if (!trimmed) return 0;
+
+  // Try BR format: DD/MM/YYYY[ HH:mm[:ss]] or DD/MM/YYYY - HH:mm
+  const brMatch = trimmed.match(
+    /^(\d{2})\/(\d{2})\/(\d{4})(?:[\s,\-–]+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/
+  );
+  if (brMatch) {
+    const day = parseInt(brMatch[1], 10);
+    const month = parseInt(brMatch[2], 10) - 1;
+    const year = parseInt(brMatch[3], 10);
+    const hour = brMatch[4] ? parseInt(brMatch[4], 10) : 0;
+    const minute = brMatch[5] ? parseInt(brMatch[5], 10) : 0;
+    const second = brMatch[6] ? parseInt(brMatch[6], 10) : 0;
+    return new Date(year, month, day, hour, minute, second).getTime();
+  }
+
+  const parsed = Date.parse(trimmed);
+  return Number.isNaN(parsed) ? 0 : parsed;
+}
+
+export function normalizeSolicitacoes(raw: unknown): PendingRequestItem[] {
+  if (!Array.isArray(raw)) return [];
+  const items: PendingRequestItem[] = raw
+    .filter((item) => item && typeof item === 'object')
+    .map((item: any, idx: number) => {
+      const subject = String(
+        item.subject ?? item.assunto ?? item.title ?? item.titulo ?? ''
+      ).trim();
+      const content = String(
+        item.content ??
+          item.conteudo ??
+          item.body ??
+          item.texto ??
+          item.mensagem ??
+          item.description ??
+          ''
+      ).trim();
+      const rawType = item.type ?? item.tipo ?? item.categoria ?? '';
+      const receivedAt = String(
+        item.receivedAt ??
+          item.dataHora ??
+          item.received_at ??
+          item.data ??
+          item.date ??
+          item.createdAt ??
+          new Date().toISOString()
+      ).trim();
+      const requester = String(
+        item.requester ?? item.solicitante ?? item.from ?? item.remetente ?? ''
+      ).trim();
+
+      return {
+        id: String(item.id || `sol_${idx}_${subject.slice(0, 12)}`),
+        type: normalizePendingRequestType(rawType || subject),
+        subject: subject || 'Solicitação sem assunto',
+        receivedAt,
+        content,
+        requester: requester || undefined,
+        createdAt: item.createdAt ? String(item.createdAt) : receivedAt,
+      };
+    })
+    .filter((item) => item.content.length > 0 || item.subject !== 'Solicitação sem assunto');
+
+  return items.sort((a, b) => {
+    const timeB = parsePendingRequestTimestamp(b.receivedAt || b.createdAt);
+    const timeA = parsePendingRequestTimestamp(a.receivedAt || a.createdAt);
+    return timeB - timeA;
+  });
+}
+
+export function loadSolicitacoes(): PendingRequestItem[] {
+  try {
+    const raw = localStorage.getItem(SOLICITACOES_STORAGE_KEY);
+    if (!raw) return [];
+    return normalizeSolicitacoes(JSON.parse(raw));
+  } catch (err) {
+    console.error('Falha ao carregar solicitações pendentes:', err);
+    return [];
+  }
+}
+
+export function saveSolicitacoes(items: PendingRequestItem[]): void {
+  try {
+    localStorage.setItem(SOLICITACOES_STORAGE_KEY, JSON.stringify(items));
+  } catch (err) {
+    console.error('Falha ao salvar solicitações pendentes:', err);
+  }
+}
+
+// ============================================================================
 // BACKUP COMPLETO (.JSON)
 // ============================================================================
 
@@ -401,7 +543,8 @@ export function exportFullBackupJson(
   history: DraftHistoryItem[],
   goals2027?: Goal2027[],
   registros2027?: PlanningRegistros2027,
-  apontamentos?: SupportRecord[]
+  apontamentos?: SupportRecord[],
+  solicitacoes?: PendingRequestItem[]
 ): void {
   const date = new Date().toISOString().slice(0, 10);
   const payload = {
@@ -412,6 +555,7 @@ export function exportFullBackupJson(
     goals2027: goals2027 || loadGoals2027(),
     registros2027: registros2027 || loadRegistros2027(),
     apontamentos: apontamentos || loadApontamentos(),
+    solicitacoes: solicitacoes || loadSolicitacoes(),
   };
   const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
   saveAs(blob, `backup_estagia_ecom_${date}.json`);
@@ -423,6 +567,7 @@ export function importFullBackupJson(file: File): Promise<{
   goals2027?: Goal2027[];
   registros2027?: PlanningRegistros2027;
   apontamentos?: SupportRecord[];
+  solicitacoes?: PendingRequestItem[];
 }> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -456,12 +601,17 @@ export function importFullBackupJson(file: File): Promise<{
           ? normalizeApontamentos(parsed.apontamentos)
           : undefined;
 
+        const importedSolicitacoes = Array.isArray(parsed.solicitacoes)
+          ? normalizeSolicitacoes(parsed.solicitacoes)
+          : undefined;
+
         resolve({
           knowledgeBase: mergedKb,
           draftHistory: importedHistory,
           goals2027: importedGoals,
           registros2027: importedRegistros,
           apontamentos: importedApontamentos,
+          solicitacoes: importedSolicitacoes,
         });
       } catch (err) {
         reject(err);

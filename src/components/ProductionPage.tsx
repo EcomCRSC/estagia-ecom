@@ -23,6 +23,13 @@ import {
   CalendarPlus,
   Users,
   UserCog,
+  Inbox,
+  Calendar,
+  Play,
+  RefreshCw,
+  PenTool,
+  Info,
+  X,
 } from 'lucide-react';
 import {
   FormatType,
@@ -31,6 +38,8 @@ import {
   UploadedFileItem,
   GeminiModelSelection,
   AuthorityEntry,
+  PendingRequestItem,
+  PendingRequestType,
 } from '../types';
 import {
   FORMAT_METADATA,
@@ -48,8 +57,6 @@ import { exportToDocx, exportBatchToZip } from '../services/docxService';
 import { FormattedContentPreview } from './FormattedContentPreview';
 import { ManageAuthoritiesModal } from './ManageAuthoritiesModal';
 import {
-  DEFAULT_AUTHORITIES_CRSC_LIST,
-  DEFAULT_AUTHORITIES_OFICIAL_LIST,
   formatAuthorityLine,
   parseAuthorityEntries,
   serializeAuthorityEntries,
@@ -90,6 +97,11 @@ interface ProductionPageProps {
   }) => void;
   onGoToSettings: () => void;
   onRegisterInPlanning: (params: { title: string; formatType: FormatType }) => void;
+  pendingRequests?: PendingRequestItem[];
+  onDeletePendingRequest?: (id: string) => void;
+  onRefreshPendingRequests?: () => Promise<void>;
+  isRefreshingPendingRequests?: boolean;
+  hasAppsScriptUrl?: boolean;
 }
 
 function joinPortugueseList(items: string[]): string {
@@ -138,6 +150,37 @@ function parseMultiFormatSections(rawText: string): Partial<Record<FormatType, s
   return parsed;
 }
 
+function formatRequestDateTime(raw: string): string {
+  if (!raw) return 'Data não informada';
+  const trimmed = raw.trim();
+  if (/^\d{2}\/\d{2}\/\d{4}/.test(trimmed)) {
+    return trimmed;
+  }
+  const parsed = Date.parse(trimmed);
+  if (!Number.isNaN(parsed)) {
+    return new Date(parsed).toLocaleString('pt-BR', {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  }
+  return trimmed;
+}
+
+function getPendingTypeBadgeClasses(type: PendingRequestType): string {
+  switch (type) {
+    case 'Inauguração':
+      return 'bg-[#4C1D24]/10 text-[#4C1D24] border-[#4C1D24]/30';
+    case 'Evento':
+      return 'bg-[#FBF7EE] text-[#854D0E] border-[#854D0E]/35';
+    case 'Notícia':
+    default:
+      return 'bg-sky-50 text-sky-900 border-sky-200';
+  }
+}
+
 export const ProductionPage: React.FC<ProductionPageProps> = ({
   knowledgeBase,
   onUpdateKnowledgeBase,
@@ -155,7 +198,20 @@ export const ProductionPage: React.FC<ProductionPageProps> = ({
   onSaveToHistory,
   onGoToSettings,
   onRegisterInPlanning,
+  pendingRequests = [],
+  onDeletePendingRequest,
+  onRefreshPendingRequests,
+  isRefreshingPendingRequests = false,
+  hasAppsScriptUrl = false,
 }) => {
+  // Module 1 Top Tabs ('editor' | 'pending')
+  const [activeModuleTab, setActiveModuleTab] = useState<'editor' | 'pending'>('editor');
+  const [pendingTypeFilter, setPendingTypeFilter] = useState<'all' | PendingRequestType>('all');
+  const [expandedRequestIds, setExpandedRequestIds] = useState<Record<string, boolean>>({});
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [inauguracaoNotice, setInauguracaoNotice] = useState<string | null>(null);
+  const [loadedRequestLabel, setLoadedRequestLabel] = useState<string | null>(null);
+
   // Left Column: Demand Inputs
   const [cerimonialSubtype, setCerimonialSubtype] =
     useState<CerimonialSubtype>('inauguracao_unidade');
@@ -200,15 +256,70 @@ export const ProductionPage: React.FC<ProductionPageProps> = ({
   );
 
   const crscAuthoritiesList = useMemo(
-    () => parseAuthorityEntries(knowledgeBase.autoridades_crsc, DEFAULT_AUTHORITIES_CRSC_LIST),
+    () => parseAuthorityEntries(knowledgeBase.autoridades_crsc, []),
     [knowledgeBase.autoridades_crsc]
   );
 
   const oficialAuthoritiesList = useMemo(
-    () =>
-      parseAuthorityEntries(knowledgeBase.autoridades_oficial, DEFAULT_AUTHORITIES_OFICIAL_LIST),
+    () => parseAuthorityEntries(knowledgeBase.autoridades_oficial, []),
     [knowledgeBase.autoridades_oficial]
   );
+
+  const filteredPendingRequests = useMemo(() => {
+    if (pendingTypeFilter === 'all') return pendingRequests;
+    return pendingRequests.filter((item) => item.type === pendingTypeFilter);
+  }, [pendingRequests, pendingTypeFilter]);
+
+  const handleSwitchModuleTab = (tab: 'editor' | 'pending') => {
+    setActiveModuleTab(tab);
+    window.scrollTo(0, 0);
+    if (tab === 'pending' && hasAppsScriptUrl && onRefreshPendingRequests) {
+      onRefreshPendingRequests();
+    }
+  };
+
+  const handleStartProductionFromRequest = (item: PendingRequestItem) => {
+    const formattedDate = formatRequestDateTime(item.receivedAt);
+    const fullFormText = [
+      `SOLICITAÇÃO: ${item.subject}`,
+      `TIPO: ${item.type}`,
+      `RECEBIDO EM: ${formattedDate}`,
+      item.requester ? `SOLICITANTE: ${item.requester}` : '',
+      '',
+      item.content.trim(),
+    ]
+      .filter((line, idx, arr) => !(line === '' && arr[idx - 1] === ''))
+      .join('\n')
+      .trim();
+
+    setRawInputText(fullFormText);
+    setShowRawInput(true);
+    setLoadedRequestLabel(item.subject);
+    setErrorMessage(null);
+    setFallbackNotice(null);
+
+    if (item.type === 'Notícia') {
+      onChangeSelectedFormats(['noticia']);
+      onChangeActiveEditorFormat('noticia');
+      setInauguracaoNotice(null);
+    } else if (item.type === 'Evento') {
+      onChangeSelectedFormats(['release', 'cerimonial']);
+      onChangeActiveEditorFormat('release');
+      setCerimonialSubtype('eventos_institucionais');
+      setInauguracaoNotice(null);
+    } else {
+      // Inauguração
+      onChangeSelectedFormats(['release', 'cerimonial']);
+      onChangeActiveEditorFormat('release');
+      setCerimonialSubtype('inauguracao_unidade');
+      setInauguracaoNotice(
+        'Solicitação de Inauguração (Meta 05): lembre-se de providenciar e conferir a diagramação das placas de inauguração e dos convites institucionais.'
+      );
+    }
+
+    setActiveModuleTab('editor');
+    window.scrollTo(0, 0);
+  };
 
   // Tabs visible in editor: every selected format + any format that currently has generated/pasted content
   const visibleEditorTabs = useMemo(
@@ -412,7 +523,10 @@ export const ProductionPage: React.FC<ProductionPageProps> = ({
     setGeneratingLabel(`Gerando ${labelsText}...`);
 
     try {
-      const sourceLabel = uploadedFiles.map((f) => f.name).join(', ') || 'Entrada em texto';
+      const sourceLabel =
+        uploadedFiles.map((f) => f.name).join(', ') ||
+        loadedRequestLabel ||
+        'Entrada em texto';
       const failedErrors: Array<{ format: FormatType; message: string }> = [];
       const succeededFormats: FormatType[] = [];
 
@@ -428,9 +542,12 @@ export const ProductionPage: React.FC<ProductionPageProps> = ({
               extractedDocuments: validExtractedDocs,
               rawInputText,
               extraNotes,
+              organogramaCrsc: knowledgeBase.organograma_crsc,
               generalRules: knowledgeBase.generalRules,
               authoritiesOfficial: knowledgeBase.authoritiesOfficial,
               authoritiesCRSC: knowledgeBase.authoritiesCRSC,
+              autoridadesCrscRaw: knowledgeBase.autoridades_crsc,
+              autoridadesOficialRaw: knowledgeBase.autoridades_oficial,
               sectionConfig,
               referenceFiles: sectionConfig.referenceFiles || [],
               generatePhotoCaptions: fmt === 'noticia' ? generatePhotoCaptions : false,
@@ -605,7 +722,10 @@ export const ProductionPage: React.FC<ProductionPageProps> = ({
     onSaveToHistory({
       formatType: currentTab,
       content: activeEditorText,
-      sourceLabel: uploadedFiles.map((f) => f.name).join(', ') || 'Edição manual / Chat Web',
+      sourceLabel:
+        uploadedFiles.map((f) => f.name).join(', ') ||
+        loadedRequestLabel ||
+        'Edição manual / Chat Web',
       modelUsed: activeEditorMeta?.modelUsed,
     });
     setHistorySaved(true);
@@ -626,11 +746,294 @@ export const ProductionPage: React.FC<ProductionPageProps> = ({
   );
 
   return (
-    <>
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-      {/* =====================================================================
-          COLUNA ESQUERDA: DADOS DA DEMANDA
-          ===================================================================== */}
+    <div className="space-y-6">
+      {/* Top Tabs of Module 1: Redação e Produção | Solicitações Pendentes (N) */}
+      <div className="bg-white rounded-xl border border-[#E7E5E4] p-2 grid grid-cols-1 sm:grid-cols-2 gap-2">
+        <button
+          type="button"
+          onClick={() => handleSwitchModuleTab('editor')}
+          className={`flex items-center justify-center gap-2 py-2.5 px-4 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+            activeModuleTab === 'editor'
+              ? 'bg-[#4C1D24] text-white'
+              : 'text-[#57534E] hover:bg-[#F8F7F6] hover:text-[#1C1917]'
+          }`}
+        >
+          <PenTool className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+          <span>Redação e Produção</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => handleSwitchModuleTab('pending')}
+          className={`flex items-center justify-center gap-2 py-2.5 px-4 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+            activeModuleTab === 'pending'
+              ? 'bg-[#4C1D24] text-white'
+              : 'text-[#57534E] hover:bg-[#F8F7F6] hover:text-[#1C1917]'
+          }`}
+        >
+          <Inbox className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+          <span>Solicitações Pendentes</span>
+          <span
+            className={`font-mono tabular-nums text-[11px] px-1.5 py-0.5 rounded ${
+              activeModuleTab === 'pending'
+                ? 'bg-white/15 text-white'
+                : 'bg-[#F8F7F6] text-[#4C1D24] border border-[#E7E5E4]'
+            }`}
+          >
+            ({pendingRequests.length})
+          </span>
+        </button>
+      </div>
+
+      {activeModuleTab === 'pending' ? (
+        <section className="space-y-5">
+          {/* Header Card */}
+          <div className="bg-white rounded-xl border border-[#E7E5E4] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <h2 className="text-base font-semibold text-[#1C1917] flex items-center gap-2">
+                <Inbox className="w-4 h-4 text-[#4C1D24] shrink-0" strokeWidth={1.75} />
+                <span>Fila de Solicitações Pendentes ({pendingRequests.length})</span>
+              </h2>
+              <p className="text-xs text-[#57534E] mt-1">
+                Pedidos extraídos de solicitações por e-mail e sincronizados com a aba{' '}
+                <span className="font-mono text-[#1C1917]">Solicitacoes_Pendentes</span> do Google Sheets (ordenados do mais recente para o mais antigo).
+              </p>
+            </div>
+
+            {hasAppsScriptUrl && onRefreshPendingRequests && (
+              <button
+                type="button"
+                onClick={() => onRefreshPendingRequests()}
+                disabled={isRefreshingPendingRequests}
+                className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold bg-white hover:bg-[#F8F7F6] text-[#4C1D24] border border-[#854D0E] transition-colors whitespace-nowrap shrink-0 disabled:opacity-50 cursor-pointer self-start sm:self-auto"
+              >
+                <RefreshCw
+                  className={`w-3.5 h-3.5 ${isRefreshingPendingRequests ? 'animate-spin' : ''}`}
+                  strokeWidth={1.75}
+                />
+                <span>
+                  {isRefreshingPendingRequests ? 'Atualizando...' : 'Atualizar da Planilha'}
+                </span>
+              </button>
+            )}
+          </div>
+
+          {/* Discreet Type Filter when items exist */}
+          {pendingRequests.length > 0 && (
+            <div className="bg-white rounded-xl border border-[#E7E5E4] p-2 flex flex-wrap items-center gap-1.5">
+              {(
+                [
+                  { id: 'all', label: `Todas (${pendingRequests.length})` },
+                  {
+                    id: 'Notícia',
+                    label: `Notícia (${pendingRequests.filter((r) => r.type === 'Notícia').length})`,
+                  },
+                  {
+                    id: 'Evento',
+                    label: `Evento (${pendingRequests.filter((r) => r.type === 'Evento').length})`,
+                  },
+                  {
+                    id: 'Inauguração',
+                    label: `Inauguração (${pendingRequests.filter((r) => r.type === 'Inauguração').length})`,
+                  },
+                ] as const
+              ).map((tab) => {
+                const isActive = pendingTypeFilter === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setPendingTypeFilter(tab.id)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                      isActive
+                        ? 'bg-[#4C1D24] text-white'
+                        : 'text-[#57534E] hover:bg-[#F8F7F6] hover:text-[#1C1917]'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {/* List or Empty State */}
+          {filteredPendingRequests.length === 0 ? (
+            <div className="bg-white rounded-xl border border-[#E7E5E4] p-10 text-center space-y-2.5">
+              <div className="w-11 h-11 mx-auto rounded-lg bg-[#F8F7F6] border border-[#E7E5E4] flex items-center justify-center text-[#854D0E]">
+                <Inbox className="w-5 h-5" strokeWidth={1.75} />
+              </div>
+              <p className="text-sm font-semibold text-[#1C1917]">
+                {pendingRequests.length === 0
+                  ? 'Nenhuma solicitação pendente na fila'
+                  : 'Nenhuma solicitação encontrada para este filtro'}
+              </p>
+              <p className="text-xs text-[#57534E] max-w-md mx-auto leading-relaxed">
+                {pendingRequests.length === 0
+                  ? 'Novos pedidos registrados na aba Solicitacoes_Pendentes da planilha sincronizada aparecerão automaticamente aqui para produção.'
+                  : 'Selecione outro tipo de solicitação acima para visualizar os demais pedidos da fila.'}
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {filteredPendingRequests.map((item) => {
+                const isExpanded = Boolean(expandedRequestIds[item.id]);
+                const normalizedContent = item.content.trim();
+                const isLongContent =
+                  normalizedContent.length > 260 || normalizedContent.split('\n').length > 4;
+                const displayContent =
+                  isExpanded || !isLongContent
+                    ? normalizedContent
+                    : `${normalizedContent.slice(0, 260).trimEnd()}...`;
+                const isConfirmingDelete = confirmDeleteId === item.id;
+
+                return (
+                  <article
+                    key={item.id}
+                    className="bg-white rounded-xl border border-[#E7E5E4] p-5 space-y-3.5 hover:border-[#854D0E]/50 transition-colors"
+                  >
+                    {/* Card Header: Type Badge + Received Date */}
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span
+                          className={`inline-flex items-center px-2.5 py-0.5 rounded-md border text-xs font-semibold ${getPendingTypeBadgeClasses(
+                            item.type
+                          )}`}
+                        >
+                          {item.type}
+                        </span>
+                        {item.requester && (
+                          <span className="text-xs text-[#57534E] truncate max-w-xs sm:max-w-md">
+                            {item.requester}
+                          </span>
+                        )}
+                      </div>
+
+                      <span className="inline-flex items-center gap-1.5 text-xs text-[#57534E] font-mono tabular-nums">
+                        <Calendar
+                          className="w-3.5 h-3.5 text-[#854D0E] shrink-0"
+                          strokeWidth={1.75}
+                        />
+                        <span>{formatRequestDateTime(item.receivedAt)}</span>
+                      </span>
+                    </div>
+
+                    {/* Subject / Title */}
+                    <h3 className="text-sm sm:text-base font-semibold text-[#1C1917] leading-snug">
+                      {item.subject}
+                    </h3>
+
+                    {/* Extracted Form Content Preview / Expandable */}
+                    <div className="space-y-2">
+                      <div className="p-3.5 rounded-lg bg-[#F8F7F6] border border-[#E7E5E4] text-xs text-[#1C1917] whitespace-pre-wrap break-words leading-relaxed">
+                        {displayContent || '(Sem conteúdo textual informado no formulário)'}
+                      </div>
+
+                      {isLongContent && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setExpandedRequestIds((prev) => ({
+                              ...prev,
+                              [item.id]: !prev[item.id],
+                            }))
+                          }
+                          className="inline-flex items-center gap-1 text-xs font-medium text-[#4C1D24] hover:text-[#632630] cursor-pointer"
+                        >
+                          {isExpanded ? (
+                            <>
+                              <ChevronUp className="w-3.5 h-3.5" strokeWidth={1.75} />
+                              <span>Recolher texto completo</span>
+                            </>
+                          ) : (
+                            <>
+                              <ChevronDown className="w-3.5 h-3.5" strokeWidth={1.75} />
+                              <span>Ler texto completo do solicitante</span>
+                            </>
+                          )}
+                        </button>
+                      )}
+                    </div>
+
+                    {/* Card Action Buttons */}
+                    <div className="pt-2 border-t border-[#E7E5E4] flex flex-wrap items-center justify-between gap-3">
+                      <button
+                        type="button"
+                        onClick={() => handleStartProductionFromRequest(item)}
+                        className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold bg-[#4C1D24] hover:bg-[#632630] text-white transition-colors cursor-pointer"
+                      >
+                        <Play className="w-3.5 h-3.5" strokeWidth={1.75} />
+                        <span>Iniciar Produção</span>
+                      </button>
+
+                      {isConfirmingDelete ? (
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-xs font-medium text-[#991B1B]">
+                            Excluir esta solicitação?
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onDeletePendingRequest?.(item.id);
+                              setConfirmDeleteId(null);
+                            }}
+                            className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#991B1B] hover:bg-red-900 text-white transition-colors cursor-pointer"
+                          >
+                            Confirmar
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteId(null)}
+                            className="px-3 py-1.5 rounded-lg text-xs font-medium text-[#57534E] hover:text-[#1C1917] border border-[#E7E5E4] bg-white transition-colors cursor-pointer"
+                          >
+                            Cancelar
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(item.id)}
+                          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium text-[#57534E] hover:text-[#991B1B] hover:bg-red-50 border border-[#E7E5E4] hover:border-red-200 transition-colors cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" strokeWidth={1.75} />
+                          <span>Excluir</span>
+                        </button>
+                      )}
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      ) : (
+        <>
+          {inauguracaoNotice && (
+            <div className="p-3.5 rounded-xl border border-[#854D0E]/50 bg-[#FBF7EE] text-xs text-[#1C1917] flex items-start justify-between gap-3">
+              <div className="flex items-start gap-2.5">
+                <Info className="w-4 h-4 text-[#854D0E] shrink-0 mt-0.5" strokeWidth={1.75} />
+                <div className="space-y-0.5">
+                  <p className="font-semibold text-[#4C1D24]">
+                    Atenção às entregas de Inauguração (Meta 05)
+                  </p>
+                  <p className="text-[#57534E] leading-relaxed">{inauguracaoNotice}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setInauguracaoNotice(null)}
+                className="p-1 text-[#57534E] hover:text-[#1C1917] cursor-pointer shrink-0"
+                aria-label="Fechar aviso"
+              >
+                <X className="w-3.5 h-3.5" strokeWidth={1.75} />
+              </button>
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+          {/* =====================================================================
+              COLUNA ESQUERDA: DADOS DA DEMANDA
+              ===================================================================== */}
       <div className="lg:col-span-5 flex flex-col gap-5">
         {/* 1. Seleção Múltipla de Formatos */}
         <div className="bg-white rounded-xl border border-[#E7E5E4] p-5 space-y-3.5">
@@ -871,7 +1274,7 @@ export const ProductionPage: React.FC<ProductionPageProps> = ({
             </div>
           )}
 
-          {/* Optional Manual Form Text Input */}
+          {/* Optional Manual Form Text Input / Dados da Solicitação */}
           <div className="pt-1">
             <button
               type="button"
@@ -883,12 +1286,12 @@ export const ProductionPage: React.FC<ProductionPageProps> = ({
               ) : (
                 <ChevronDown className="w-3.5 h-3.5" strokeWidth={1.75} />
               )}
-              <span>Colar texto da solicitação manualmente (opcional)</span>
+              <span>Dados da Solicitação em Texto (Opcional / Preenchido)</span>
             </button>
 
             {showRawInput && (
               <textarea
-                rows={5}
+                rows={6}
                 value={rawInputText}
                 onChange={(e) => setRawInputText(e.target.value)}
                 placeholder="Cole aqui o texto do formulário caso não possua o PDF com camada de texto..."
@@ -950,19 +1353,31 @@ export const ProductionPage: React.FC<ProductionPageProps> = ({
                 className="flex-1 min-w-0 p-2 text-xs font-medium text-[#1C1917] bg-[#F8F7F6] border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E] cursor-pointer"
               >
                 <option value="">Selecionar autoridade para inserir na lista...</option>
-                <optgroup label="Quadro de Autoridades da CRSC (Edição Dinâmica)">
-                  {crscAuthoritiesList.map((item) => (
-                    <option key={item.id} value={`crsc:${item.id}`}>
-                      {formatAuthorityLine(item)}
+                <optgroup label="Autoridades da CRSC">
+                  {crscAuthoritiesList.length === 0 ? (
+                    <option value="" disabled>
+                      Nenhuma autoridade cadastrada — clique em Gerenciar Quadro
                     </option>
-                  ))}
+                  ) : (
+                    crscAuthoritiesList.map((item) => (
+                      <option key={item.id} value={`crsc:${item.id}`}>
+                        {formatAuthorityLine(item)}
+                      </option>
+                    ))
+                  )}
                 </optgroup>
-                <optgroup label="Relação Oficial de Autoridades (Referência Externa)">
-                  {oficialAuthoritiesList.map((item) => (
-                    <option key={item.id} value={`oficial:${item.id}`}>
-                      {formatAuthorityLine(item)}
+                <optgroup label="Autoridades PPESP e SAP">
+                  {oficialAuthoritiesList.length === 0 ? (
+                    <option value="" disabled>
+                      Nenhuma autoridade cadastrada — clique em Gerenciar Quadro
                     </option>
-                  ))}
+                  ) : (
+                    oficialAuthoritiesList.map((item) => (
+                      <option key={item.id} value={`oficial:${item.id}`}>
+                        {formatAuthorityLine(item)}
+                      </option>
+                    ))
+                  )}
                 </optgroup>
               </select>
 
@@ -986,7 +1401,7 @@ export const ProductionPage: React.FC<ProductionPageProps> = ({
               rows={5}
               value={cerimonialAuthoritiesText}
               onChange={(e) => onChangeCerimonialAuthoritiesText(e.target.value)}
-              placeholder={`Ex:\nMirian Barrocal Tardim Collete – Coordenadora da CRSC\nMarcello Streifinger – Secretário da Administração Penitenciária\n[Nome do Prefeito] – Prefeito Municipal`}
+              placeholder="Selecione acima as autoridades cadastradas em Gerenciar Quadro ou digite livremente uma por linha na ordem de precedência..."
               className="w-full p-3 text-xs text-[#1C1917] bg-[#F8F7F6]/60 border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E] leading-relaxed"
             />
           </div>
@@ -1371,6 +1786,8 @@ export const ProductionPage: React.FC<ProductionPageProps> = ({
         </div>
       </div>
     </div>
+        </>
+      )}
 
       <ManageAuthoritiesModal
         isOpen={isManageAuthoritiesOpen}
@@ -1379,6 +1796,6 @@ export const ProductionPage: React.FC<ProductionPageProps> = ({
         oficialList={oficialAuthoritiesList}
         onSaveLists={handleSaveAuthorityLists}
       />
-    </>
+    </div>
   );
 };
