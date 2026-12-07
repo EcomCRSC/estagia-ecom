@@ -52,17 +52,26 @@ function sanitizeReferenceFiles(files: any[] | undefined) {
   }));
 }
 
+function pickNonEmptyText(incoming: unknown, fallback: string): string {
+  return typeof incoming === 'string' && incoming.trim().length > 0 ? incoming : fallback;
+}
+
 export function mergeKnowledgeBaseWithDefaults(rawKb: any): KnowledgeBase {
   const mergedSubtypes: any = { ...DEFAULT_CERIMONIAL_SUBTYPES_CONFIG };
   if (rawKb?.cerimonialSubtypesConfig) {
     for (const key of Object.keys(DEFAULT_CERIMONIAL_SUBTYPES_CONFIG)) {
+      const defSub =
+        DEFAULT_CERIMONIAL_SUBTYPES_CONFIG[
+          key as keyof typeof DEFAULT_CERIMONIAL_SUBTYPES_CONFIG
+        ];
       const incoming = rawKb.cerimonialSubtypesConfig[key];
       if (incoming) {
         mergedSubtypes[key] = {
-          ...DEFAULT_CERIMONIAL_SUBTYPES_CONFIG[
-            key as keyof typeof DEFAULT_CERIMONIAL_SUBTYPES_CONFIG
-          ],
+          ...defSub,
           ...incoming,
+          rules: pickNonEmptyText(incoming.rules, defSub.rules),
+          legislation: pickNonEmptyText(incoming.legislation, defSub.legislation),
+          examples: pickNonEmptyText(incoming.examples, defSub.examples),
           referenceFiles: sanitizeReferenceFiles(incoming.referenceFiles),
         };
       }
@@ -103,9 +112,93 @@ export function mergeKnowledgeBaseWithDefaults(rawKb: any): KnowledgeBase {
   const filterOutLegacySeeds = (entries: ReturnType<typeof parseAuthorityEntries>) =>
     entries.filter((item) => !LEGACY_SEED_IDS.has(item.id));
 
+  const manualGeral = pickNonEmptyText(
+    rawKb?.manual_geral ?? rawKb?.generalRules,
+    DEFAULT_KNOWLEDGE_BASE.manual_geral || DEFAULT_KNOWLEDGE_BASE.generalRules
+  );
+
+  const legislacaoGeral = pickNonEmptyText(
+    rawKb?.legislacao_geral ??
+      rawKb?.cerimonial?.legislation ??
+      rawKb?.noticia?.legislation ??
+      rawKb?.release?.legislation,
+    DEFAULT_KNOWLEDGE_BASE.legislacao_geral || ''
+  );
+
+  const noticiaManual = pickNonEmptyText(
+    rawKb?.noticia_manual ?? rawKb?.noticia?.rules,
+    DEFAULT_KNOWLEDGE_BASE.noticia_manual || DEFAULT_KNOWLEDGE_BASE.noticia.rules
+  );
+  const noticiaFormatacao = pickNonEmptyText(
+    rawKb?.noticia_formatacao ?? rawKb?.noticia?.formatting,
+    DEFAULT_KNOWLEDGE_BASE.noticia_formatacao || ''
+  );
+  const noticiaExemplos = pickNonEmptyText(
+    rawKb?.noticia_exemplos ?? rawKb?.noticia?.examples,
+    DEFAULT_KNOWLEDGE_BASE.noticia_exemplos || DEFAULT_KNOWLEDGE_BASE.noticia.examples
+  );
+
+  const releaseManual = pickNonEmptyText(
+    rawKb?.release_manual ?? rawKb?.release?.rules,
+    DEFAULT_KNOWLEDGE_BASE.release_manual || DEFAULT_KNOWLEDGE_BASE.release.rules
+  );
+  const releaseFormatacao = pickNonEmptyText(
+    rawKb?.release_formatacao ?? rawKb?.release?.formatting,
+    DEFAULT_KNOWLEDGE_BASE.release_formatacao || ''
+  );
+  const releaseExemplos = pickNonEmptyText(
+    rawKb?.release_exemplos ?? rawKb?.release?.examples,
+    DEFAULT_KNOWLEDGE_BASE.release_exemplos || DEFAULT_KNOWLEDGE_BASE.release.examples
+  );
+
+  const cerimonialManual = pickNonEmptyText(
+    rawKb?.cerimonial_manual ?? rawKb?.cerimonial?.rules,
+    DEFAULT_KNOWLEDGE_BASE.cerimonial_manual || DEFAULT_KNOWLEDGE_BASE.cerimonial.rules
+  );
+  const cerimonialFormatacao = pickNonEmptyText(
+    rawKb?.cerimonial_formatacao ?? rawKb?.cerimonial?.formatting,
+    DEFAULT_KNOWLEDGE_BASE.cerimonial_formatacao || ''
+  );
+  const cerimonialExemplos = pickNonEmptyText(
+    rawKb?.cerimonial_exemplos ?? rawKb?.cerimonial?.examples,
+    DEFAULT_KNOWLEDGE_BASE.cerimonial_exemplos || DEFAULT_KNOWLEDGE_BASE.cerimonial.examples
+  );
+
+  const arteManual = pickNonEmptyText(
+    rawKb?.arte_manual,
+    DEFAULT_KNOWLEDGE_BASE.arte_manual || ''
+  );
+  const arteFormatacao = pickNonEmptyText(
+    rawKb?.arte_formatacao ?? rawKb?.arte_decretos,
+    DEFAULT_KNOWLEDGE_BASE.arte_formatacao || ''
+  );
+  const arteExemplos = pickNonEmptyText(
+    rawKb?.arte_exemplos,
+    DEFAULT_KNOWLEDGE_BASE.arte_exemplos || ''
+  );
+
   return {
+    manual_geral: manualGeral,
+    generalRules: manualGeral,
+
+    noticia_manual: noticiaManual,
+    noticia_formatacao: noticiaFormatacao,
+    noticia_exemplos: noticiaExemplos,
+
+    release_manual: releaseManual,
+    release_formatacao: releaseFormatacao,
+    release_exemplos: releaseExemplos,
+
+    cerimonial_manual: cerimonialManual,
+    cerimonial_formatacao: cerimonialFormatacao,
+    cerimonial_exemplos: cerimonialExemplos,
+
+    arte_manual: arteManual,
+    arte_formatacao: arteFormatacao,
+    arte_decretos: arteFormatacao,
+    arte_exemplos: arteExemplos,
+
     organograma_crsc: typeof rawKb?.organograma_crsc === 'string' ? rawKb.organograma_crsc : '',
-    generalRules: rawKb?.generalRules || DEFAULT_KNOWLEDGE_BASE.generalRules,
     authoritiesOfficial:
       typeof rawKb?.authoritiesOfficial === 'string' &&
       !rawKb.authoritiesOfficial.trim().startsWith('RELAÇÃO OFICIAL DE AUTORIDADES - POLÍCIA PENAL SP')
@@ -116,10 +209,11 @@ export function mergeKnowledgeBaseWithDefaults(rawKb: any): KnowledgeBase {
       !rawKb.authoritiesCRSC.trim().startsWith('ESTRUTURA E AUTORIDADES DA COORDENADORIA')
         ? rawKb.authoritiesCRSC
         : '',
-    gemini_key: String(rawKb?.gemini_key || rawKb?.apiKey || ''),
+    legislacao_geral: legislacaoGeral,
+    gemini_key: String(rawKb?.gemini_key || rawKb?.apiKey || '').trim(),
     defaultEditorialModel: normalizeModelSelection(rawKb?.defaultEditorialModel),
     defaultAdminModel: normalizeModelSelection(rawKb?.defaultAdminModel),
-    appsScriptUrl: rawKb?.appsScriptUrl?.trim() ? rawKb.appsScriptUrl : DEFAULT_GAS_URL,
+    appsScriptUrl: rawKb?.appsScriptUrl?.trim() ? rawKb.appsScriptUrl.trim() : DEFAULT_GAS_URL,
     lastSyncAt: rawKb?.lastSyncAt || '',
     autoridades_crsc: serializeAuthorityEntries(
       filterOutLegacySeeds(
@@ -146,31 +240,31 @@ export function mergeKnowledgeBaseWithDefaults(rawKb: any): KnowledgeBase {
     noticia: {
       ...DEFAULT_KNOWLEDGE_BASE.noticia,
       ...(rawKb?.noticia || {}),
+      rules: noticiaManual,
+      formatting: noticiaFormatacao,
+      legislation: legislacaoGeral,
+      examples: noticiaExemplos,
       referenceFiles: sanitizeReferenceFiles(rawKb?.noticia?.referenceFiles),
     },
     release: {
       ...DEFAULT_KNOWLEDGE_BASE.release,
       ...(rawKb?.release || {}),
+      rules: releaseManual,
+      formatting: releaseFormatacao,
+      legislation: legislacaoGeral,
+      examples: releaseExemplos,
       referenceFiles: sanitizeReferenceFiles(rawKb?.release?.referenceFiles),
     },
     cerimonial: {
       ...DEFAULT_KNOWLEDGE_BASE.cerimonial,
       ...(rawKb?.cerimonial || {}),
+      rules: cerimonialManual,
+      formatting: cerimonialFormatacao,
+      legislation: legislacaoGeral,
+      examples: cerimonialExemplos,
       referenceFiles: sanitizeReferenceFiles(rawKb?.cerimonial?.referenceFiles),
     },
     cerimonialSubtypesConfig: mergedSubtypes,
-    arte_manual:
-      typeof rawKb?.arte_manual === 'string'
-        ? rawKb.arte_manual
-        : DEFAULT_KNOWLEDGE_BASE.arte_manual || '',
-    arte_decretos:
-      typeof rawKb?.arte_decretos === 'string'
-        ? rawKb.arte_decretos
-        : DEFAULT_KNOWLEDGE_BASE.arte_decretos || '',
-    arte_exemplos:
-      typeof rawKb?.arte_exemplos === 'string'
-        ? rawKb.arte_exemplos
-        : DEFAULT_KNOWLEDGE_BASE.arte_exemplos || '',
   };
 }
 

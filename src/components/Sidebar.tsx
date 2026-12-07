@@ -27,10 +27,12 @@ interface SidebarProps {
   pendingSupportCount?: number;
   hasAppsScriptConfigured: boolean;
   hasAnyAiConfigured: boolean;
+  isCloudLoaded: boolean;
   cloudSyncStatus: CloudSyncStatus;
   cloudSyncError?: string | null;
   lastSyncAt?: string;
   onForceSync: () => void;
+  onRetryCloudLoad?: () => void;
   mobileOpen: boolean;
   onCloseMobile: () => void;
 }
@@ -43,10 +45,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
   pendingSupportCount = 0,
   hasAppsScriptConfigured,
   hasAnyAiConfigured,
+  isCloudLoaded,
   cloudSyncStatus,
   cloudSyncError,
   lastSyncAt,
   onForceSync,
+  onRetryCloudLoad,
   mobileOpen,
   onCloseMobile,
 }) => {
@@ -257,7 +261,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   className="text-[11px] font-medium text-[#E7E5E4] truncate"
                   title={cloudSyncError || undefined}
                 >
-                  {cloudSyncStatus === 'syncing'
+                  {!isCloudLoaded
+                    ? cloudSyncStatus === 'error'
+                      ? 'Falha ao carregar nuvem'
+                      : cloudSyncStatus === 'unconfigured'
+                      ? 'Somente local'
+                      : 'Carregando da nuvem...'
+                    : cloudSyncStatus === 'syncing'
                     ? 'Sincronizando...'
                     : cloudSyncStatus === 'error'
                     ? 'Erro ao sincronizar'
@@ -274,20 +284,32 @@ export const Sidebar: React.FC<SidebarProps> = ({
               )}
             </div>
 
-            {hasAppsScriptConfigured && (
-              <button
-                type="button"
-                onClick={onForceSync}
-                disabled={cloudSyncStatus === 'syncing'}
-                className="w-full flex items-center justify-center gap-1.5 py-1 px-2 rounded border border-white/15 bg-[#4C1D24]/60 hover:bg-[#632630] text-[10px] font-medium text-[#FDE68A] transition-colors disabled:opacity-50 cursor-pointer"
-              >
-                <RefreshCw
-                  className={`w-3 h-3 ${cloudSyncStatus === 'syncing' ? 'animate-spin' : ''}`}
-                  strokeWidth={1.75}
-                />
-                <span>Forçar Sincronização</span>
-              </button>
-            )}
+            {hasAppsScriptConfigured &&
+              (!isCloudLoaded && cloudSyncStatus === 'error' && onRetryCloudLoad ? (
+                <button
+                  type="button"
+                  onClick={onRetryCloudLoad}
+                  className="w-full flex items-center justify-center gap-1.5 py-1 px-2 rounded border border-red-300/40 bg-red-950/40 hover:bg-red-900/50 text-[10px] font-medium text-red-100 transition-colors cursor-pointer"
+                >
+                  <RefreshCw className="w-3 h-3" strokeWidth={1.75} />
+                  <span>Recarregar da Nuvem</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={onForceSync}
+                  disabled={!isCloudLoaded || cloudSyncStatus === 'syncing'}
+                  className="w-full flex items-center justify-center gap-1.5 py-1 px-2 rounded border border-white/15 bg-[#4C1D24]/60 hover:bg-[#632630] text-[10px] font-medium text-[#FDE68A] transition-colors disabled:opacity-50 cursor-pointer"
+                >
+                  <RefreshCw
+                    className={`w-3 h-3 ${cloudSyncStatus === 'syncing' ? 'animate-spin' : ''}`}
+                    strokeWidth={1.75}
+                  />
+                  <span>
+                    {!isCloudLoaded ? 'Aguardando leitura...' : 'Forçar Sincronização'}
+                  </span>
+                </button>
+              ))}
           </div>
 
           <button

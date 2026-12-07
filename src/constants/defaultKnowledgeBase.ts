@@ -82,426 +82,115 @@ export const CERIMONIAL_SUBTYPES: Array<{
   },
 ];
 
-export const DEFAULT_GENERAL_RULES = `MANUAL DE REDAÇÃO INSTITUCIONAL - CRSC & EQUIPE DE COMUNICAÇÃO (ECOM)
-(DIRETRIZES APLICÁVEIS À PRODUÇÃO DE TEXTOS DA COORDENADORIA DE REINTEGRAÇÃO SOCIAL E CIDADANIA)
+export const DEFAULT_GENERAL_RULES = `MANUAL GERAL DE REDAÇÃO INSTITUCIONAL - CRSC & EQUIPE DE COMUNICAÇÃO (ECOM)
+(DIRETRIZES GLOBAIS APLICÁVEIS A TODOS OS MÓDULOS DA COORDENADORIA DE REINTEGRAÇÃO SOCIAL E CIDADANIA)
 
-1. CABEÇALHOS E IDENTIFICAÇÃO:
-- NÃO fazer menção a Governo do Estado, SAP, Polícia Penal etc. nos cabeçalhos dos arquivos.
-- Os arquivos devem começar em branco no topo, iniciando diretamente pelo título.
-- Fazer referência exclusivamente à CRSC (Coordenadoria de Reintegração Social e Cidadania) e à Equipe de Comunicação (Ecom).
+1. IDENTIDADE E COMUNICAÇÃO PÚBLICA:
+- Toda comunicação vinculada à CRSC obedece rigorosamente aos princípios constitucionais da Impessoalidade, Legalidade, Moralidade e Publicidade (Art. 37 da Constituição Federal).
+- Tom de voz institucional: sóbrio, técnico, claro, humanizado e propositivo, sem adjetivação excessiva ou promoção pessoal.
+- Em peças jornalísticas (Notícia e Release) e roteiros de Cerimonial, fazer referência institucional à Coordenadoria de Reintegração Social e Cidadania (CRSC) e à Equipe de Comunicação (Ecom), sem inserir cabeçalhos de outros órgãos no topo do documento.
 
-2. ESTRUTURA OBRIGATÓRIA PARA NOTÍCIAS E RELEASES (SEM LINHAS EM BRANCO EXTRAS):
-- 1ª LINHA (TÍTULO): # Título da Matéria
-- 2ª LINHA (LINHA-FINA / SUBTÍTULO): *Linha fina ou subtítulo completo em itálico*
-- 3ª LINHA (ASSINATURA): **Equipe de Comunicação/CRSC**
-- INTERTÍTULOS (quando houver): ## Intertítulo da Seção
-- CORPO DO TEXTO: parágrafos diretos separados por apenas uma quebra de linha (\\n), sem negrito ou itálico desnecessário.
+2. PROTEÇÃO DE DADOS, LGPD E LEI DE EXECUÇÃO PENAL (LEP):
+- É expressamente proibida a divulgação de nomes completos, apelidos, prontuários ou imagens que identifiquem pessoas privadas de liberdade, reeducandos ou egressos do sistema prisional (LEP, Arts. 41, VIII e 198; LGPD, Lei nº 13.709/2018).
+- Quando indispensável citar beneficiário, utilizar apenas iniciais (ex.: "J.S.B.") ou referência genérica pela atividade. Não divulgar dados pessoais sensíveis de servidores, familiares ou voluntários.
 
-3. PRINCÍPIOS DA COMUNICAÇÃO PÚBLICA E LEGALIDADE:
-- Toda comunicação pública vinculada à CRSC obedece aos princípios da Impessoalidade, Legalidade, Moralidade e Publicidade (Art. 37 da Constituição Federal).
-- Foco primordial: demonstrar as políticas de reintegração social, capacitação profissional, educação e alternativas penais para quebrar o ciclo da reincidência.
-- LEI DE EXECUÇÃO PENAL (LEP - Arts. 41, VIII e 198) E LGPD: É expressamente proibida a divulgação de nomes completos, apelidos ou imagens que exponham reeducandos ou egressos do sistema prisional. Usar apenas iniciais (ex: "J.S.B.") ou função genérica. Não divulgar dados pessoais de servidores ou voluntários.
+3. VOCABULÁRIO INSTITUCIONAL PADRONIZADO:
+- "Coordenadoria de Reintegração Social e Cidadania (CRSC)"
+- "Equipe de Comunicação/CRSC"
+- "Pessoas Privadas de Liberdade (PPL)" ou "Reeducandos / Reeducandas" (NUNCA utilizar termos estigmatizantes como detentos, presidiários, bandidos ou criminosos)
+- "Egressos do Sistema Prisional" e "Cumpridores de Penas e Medidas Alternativas"
 
-4. VOCABULÁRIO PADRONIZADO:
-  * "Coordenadoria de Reintegração Social e Cidadania (CRSC)"
-  * "Equipe de Comunicação/CRSC"
-  * "Pessoas Privadas de Liberdade (PPL)" ou "Reeducandos / Reeducandas" (NUNCA usar detentos, bandidos ou criminosos)
-  * "Egressos do Sistema Prisional"
+4. PRECISÃO FATUAL E FIDELIDADE ÀS BASES:
+- Utilizar exclusivamente nomes, cargos, siglas, locais, números e normas constantes na demanda recebida e nas Bases Compartilhadas (Autoridades da CRSC, Autoridades Externas e Legislação e Normas). Nunca inventar dados ausentes.`;
 
-5. DIRETRIZ DE LEGENDAS DE FOTOS (QUANDO SELECIONADAS):
-- As legendas DEVEM ser sempre contextualizadoras, e NUNCA meramente descritivas (resumir o impacto social e a ação pedagógica do projeto).`;
+export const DEFAULT_LEGISLACAO_GERAL = `LEGISLAÇÃO, DECRETOS E NORMAS DE REFERÊNCIA (BASE COMPARTILHADA):
 
-export const DEFAULT_AUTHORITIES_OFFICIAL = '';
+1. CERIMONIAL PÚBLICO E PRECEDÊNCIA:
+- Decreto Federal nº 70.274/1972: Normas do Cerimonial Público e Ordem Geral de Precedência entre autoridades dos Poderes Executivo, Legislativo, Judiciário, Ministério Público, Forças Armadas e Municípios.
+- Decreto Estadual nº 52.888/1971: Normas de Cerimonial no âmbito do Estado de São Paulo.
+- Lei Federal nº 5.700/1971: Forma, execução e apresentação dos Símbolos Nacionais (Hino Nacional Brasileiro e Bandeira Nacional).
 
-export const DEFAULT_AUTHORITIES_CRSC = '';
+2. EXECUÇÃO PENAL, REINTEGRAÇÃO E PROTEÇÃO DE DADOS:
+- Constituição Federal (Art. 37): Princípios da Legalidade, Impessoalidade, Moralidade, Publicidade e Eficiência na Administração Pública.
+- Lei nº 7.210/1984 (Lei de Execução Penal — LEP):
+  * Arts. 10 a 27: Assistência material, à saúde, jurídica, educacional, social, religiosa e atenção ao egresso;
+  * Arts. 28 a 37: Trabalho do condenado como dever social e condição de dignidade humana;
+  * Art. 41, VIII e Art. 198: Proteção contra exposição sensacionalista e preservação da intimidade;
+  * Art. 126: Remição de pena pelo trabalho e pelo estudo;
+  * Arts. 147 a 150: Execução das penas restritivas de direitos e medidas alternativas.
+- Lei nº 13.709/2018 (Lei Geral de Proteção de Dados — LGPD): Tratamento e sigilo de dados pessoais e sensíveis.
+- Lei nº 12.527/2011 (Lei de Acesso à Informação — LAI): Transparência ativa e interesse público.
 
-export const DEFAULT_CERIMONIAL_SUBTYPES_CONFIG: Record<CerimonialSubtype, CerimonialSubtypeConfig> = {
-  inauguracao_unidade: {
-    id: 'inauguracao_unidade',
-    title: 'Inauguração de Unidade de Atendimento',
-    subtitle: 'CPMA / CAEF / Postos Regionais de Reintegração',
-    description: 'Protocolo de instalação e abertura solene de unidades de atendimento aberto (Penas Alternativas e Egressos).',
-    rules: `PROTOCOLO ESPECÍFICO - INAUGURAÇÃO DE UNIDADE DE ATENDIMENTO (CPMA / CAEF):
-1. AMBIENTAÇÃO E PÚBLICO:
-- O evento ocorre na sede do novo equipamento ou em auditório municipal parceiro.
-- Público composto por magistrados da Vara de Execuções Criminais, Ministério Público, Defensoria Pública, Prefeito e Secretários Municipais, autoridades da SAP e CRSC, servidores e rede social parceira.
+3. NORMAS SETORIAIS (SAP / POLÍCIA PENAL / CRSC):
+- Resolução SAP nº 115/2015: Institui a Jornada da Cidadania e Empregabilidade no Sistema Prisional Paulista.
+- Resoluções e Convênios SAP/CRSC sobre instalação e funcionamento de equipamentos de atendimento aberto e oficinas produtivas intramuros.
+- Normas de Segurança Orgânica da Polícia Penal do Estado de São Paulo para solenidades e visitas em estabelecimentos penais.`;
 
-2. SEQUÊNCIA PROTOCOLAR OBRIGATÓRIA:
-- Abertura pelo Mestre de Cerimônias e boas-vindas oficiais.
-- Composição do Dispositivo de Honra / Mesa Diretiva:
-  * Autoridade titular da CRSC
-  * Juiz(a) Titular da Vara de Execuções Criminais da Comarca
-  * Prefeito(a) Municipal
-  * Promotor(a) de Justiça da Comarca
-  * Representante da OAB local e autoridades policiais / Polícia Penal
-- Execução do Hino Nacional Brasileiro (posição de respeito).
-- Pronunciamentos em ordem rigorosa de precedência protocolar (crescente de autoridade):
-  1º) Diretor(a) Técnico(a) do novo equipamento / Coordenador local
-  2º) Representante do Poder Judiciário / Ministério Público
-  3º) Prefeito(a) Municipal ou representante do Executivo local
-  4º) Autoridade titular da CRSC ou autoridade máxima da SAP
-- Ato Solene de Descerramento da Placa Inaugural e corte de fita simbólica.
-- Visita guiada às instalações técnicas (salas de atendimento psicossocial e reuniões).
-- Encerramento com agradecimentos e convite para café de confraternização.`,
-    legislation: `LEGISLAÇÃO E NORMAS - INAUGURAÇÃO DE UNIDADES CRSC:
-- Decreto Federal nº 70.274/1972: Ordem Geral de Precedência entre Poderes Executivo, Judiciário e Municipal.
-- Lei nº 7.210/1984 (LEP - Arts. 25 a 27 sobre Atenção ao Egresso; Art. 147 a 150 sobre Penas Restritivas de Direitos).
-- Resoluções da Secretaria da Administração Penitenciária (SAP) de criação de CPMAs e CAEFs em regime de cooperação técnica.`,
-    examples: `ROTEIRO DO MESTRE DE CERIMÔNIAS
-Solenidade de Inauguração da Central de Penas e Medidas Alternativas (CPMA)
-04 de dezembro de 2026 – 8h30
+export const DEFAULT_NOTICIA_MANUAL = `MANUAL ESPECÍFICO - NOTÍCIA INSTITUCIONAL (CRSC / ECOM):
+- Abordagem jornalística factual em 3ª pessoa, com lide direto respondendo a o quê, quem, quando, onde, como e por quê logo no primeiro parágrafo.
+- Priorizar o impacto social e pedagógico das políticas de reintegração social, capacitação profissional, educação, cidadania e alternativas penais.
+- Incluir falas (aspas) apenas de porta-vozes e autoridades confirmadas na solicitação, atribuindo corretamente cargo e nome.
+- Evitar cabeçalhos ou créditos prévios de outros órgãos (Governo do Estado, SAP, Polícia Penal) no topo da matéria.
+- Quando solicitado o bloco de legendas para fotos, redigir de 3 a 5 legendas SEMPRE contextualizadoras (resumindo o alcance social da ação, nunca apenas descrevendo visualmente a imagem).`;
 
-[MESTRE DE CERIMÔNIAS AO PÚLPITO - VERIFICAR CONEXÃO DE SOM]
-[1. ABERTURA SOLENE]
-MC: Senhoras e senhores, autoridades dos Poderes Executivo, Judiciário e Legislativo, policiais penais, servidores e convidados: tenham todos um excelente dia. A **Coordenadoria de Reintegração Social e Cidadania (CRSC)** e a **Prefeitura Municipal** têm a honra de recebê-los para a **Solenidade de Inauguração da nova Central de Penas e Medidas Alternativas (CPMA)**.
-[2. COMPOSIÇÃO DO DISPOSITIVO DE HONRA]
-MC: Para presidir este ato solene e compor o Dispositivo de Honra, convidamos:
-- **A Ilustríssima Senhora Coordenadora de Reintegração Social e Cidadania, Mirian Barrocal Tardim Collete**
+export const DEFAULT_NOTICIA_FORMATACAO = `FORMATAÇÃO PADRÃO - NOTÍCIA INSTITUCIONAL (EXPORTAÇÃO WORD / IMPRENSA):
+- Tipografia e Espaçamento: Fonte Arial 12pt no corpo de texto, alinhamento justificado e entrelinhas 1.15.
+- Título (1ª linha obrigatória): # Título da Matéria (renderizado em Arial 14pt, negrito).
+- Linha-fina / Subtítulo (2ª linha obrigatória): *Linha fina ou subtítulo completo em itálico* (renderizado em Arial 12pt, itálico).
+- Assinatura (3ª linha obrigatória): **Equipe de Comunicação/CRSC** (renderizada em Arial 12pt, negrito).
+- Intertítulos ao longo do texto (quando aplicável): ## Intertítulo da Seção (Arial 12pt, negrito).
+- Regra de quebras de linha: iniciar diretamente pela 1ª linha (# Título) sem cabeçalhos institucionais acima e separar cada linha ou parágrafo por apenas UMA quebra de linha simples (\\n), sem linhas em branco extras (Enter duplo).
+- Seção de legendas (quando solicitada): ## Sugestões de Legendas para Fotos ao final.`;
 
+export const DEFAULT_RELEASE_MANUAL = `MANUAL ESPECÍFICO - RELEASE PARA IMPRENSA (CRSC / ECOM):
+- Sugestão de pauta estruturada para redações, portais, rádios e emissoras de TV, com gancho claro de interesse público.
+- Destacar dados consolidados, vagas, serviços oferecidos à população ou impacto regional logo na abertura e em tópicos objetivos.
+- Apresentar declarações contextualizadas de autoridades confirmadas na demanda e encerrar com o bloco completo de Serviço e Informações à Imprensa (Ação, Data, Horário, Local e Endereço quando informados).
+- Não inserir cabeçalhos prévios de Governo do Estado, SAP ou Polícia Penal no topo do documento.`;
 
-- **O Excelentíssimo Senhor Doutor Juiz de Direito da Vara de Execuções Criminais, Doutor [NOME]**
+export const DEFAULT_RELEASE_FORMATACAO = `FORMATAÇÃO PADRÃO - RELEASE PARA IMPRENSA (EXPORTAÇÃO WORD / IMPRENSA):
+- Tipografia e Espaçamento: Fonte Arial 12pt no corpo de texto, alinhamento justificado e entrelinhas 1.15.
+- Título (1ª linha obrigatória): # Título do Release (renderizado em Arial 14pt, negrito).
+- Linha-fina / Chapéu (2ª linha obrigatória): *Sugestão de pauta estruturada para redações jornalísticas* (renderizado em Arial 12pt, itálico).
+- Assinatura inicial (3ª linha obrigatória): **Equipe de Comunicação/CRSC** (Arial 12pt, negrito).
+- Intertítulos: ## Destaques da Ação e ## Serviço e Informações à Imprensa (Arial 12pt, negrito), com marcadores em lista simples (•) quando houver tópicos.
+- Regra de quebras de linha: iniciar diretamente pela 1ª linha (# Título) e separar blocos por apenas UMA quebra de linha simples (\\n), encerrando com **Equipe de Comunicação/CRSC**.`;
 
+export const DEFAULT_CERIMONIAL_MANUAL = `MANUAL ESPECÍFICO - ROTEIRO DE CERIMONIAL (PÚLPITO):
+- Estrutura ritualística oficial: 1. Abertura e boas-vindas; 2. Composição do Dispositivo de Honra / Mesa Diretiva; 3. Execução do Hino Nacional Brasileiro; 4. Pronunciamentos Oficiais em ordem rigorosamente crescente de precedência (do menor cargo ao maior cargo); 5. Ato solene principal (descerramento de placa, corte de fita, assinatura de termo ou entrega simbólica); 6. Encerramento protocolar.
+- Em solenidades dentro de estabelecimentos penais, observar o protocolo de segurança orgânica da Polícia Penal e não incluir informações sensíveis de rotina operacional.
+- Utilizar estritamente as autoridades selecionadas para o evento ou confirmadas no pedido, mantendo grafia exata de nomes e cargos conforme as Bases Compartilhadas.`;
 
-- **O Excelentíssimo Senhor Prefeito Municipal de [CIDADE], Senhor [NOME]**
+export const DEFAULT_CERIMONIAL_FORMATACAO = `FORMATAÇÃO PADRÃO - ROTEIRO DE CERIMONIAL (PÚLPITO / EXPORTAÇÃO WORD):
+- Tipografia e Espaçamento Geral: Fonte Arial 16pt no texto de locução em púlpito, alinhamento à esquerda e espaçamento entre linhas 1.5.
+- Cabeçalho Centralizado (3 primeiras linhas obrigatórias, sem menção a Governo/SAP/Polícia Penal):
+  * 1ª linha (Arial 18pt negrito): ROTEIRO DO MESTRE DE CERIMÔNIAS
+  * 2ª linha (Arial 14pt negrito): Nome oficial do evento extraído do pedido
+  * 3ª linha (Arial 12pt): Data por extenso e horário institucional (ex: 04 de dezembro de 2026 – 8h30)
+  * Separar o cabeçalho do início do roteiro com exatamente 1 linha em branco.
+- Marcação das Falas: iniciar cada fala com a sigla exata "MC:" (exibida em azul #4472C4, Arial 16pt negrito). Nunca usar "MESTRE DE CERIMÔNIAS:" no corpo.
+- Rubricas e Orientações Técnicas: sempre em linha própria entre colchetes e em CAIXA ALTA (ex: [INÍCIO DA SOLENIDADE], [EXECUÇÃO DO HINO NACIONAL]), formatadas em vermelho, Arial 10pt itálico.
+- Destaques na Locução: marcar em **negrito** todos os nomes e cargos de autoridades mencionadas e pontos-chave do evento (equipamento inaugurado, descerramento de placa, assinaturas, entregas simbólicas).
+- Listagem de Autoridades (Composição de Mesa / Chamada): colocar cada autoridade em linha própria no formato "- **Nome Completo – Cargo/Instituição**" (Arial 16pt negrito) inserindo exatamente **2 linhas em branco** entre uma autoridade e a próxima para anotações manuais no evento. No restante do texto corrido, usar apenas 1 quebra de linha simples.`;
 
-
-- **O Ilustríssimo Senhor Diretor Regional da Polícia Penal, Policial Penal [NOME]**
-[AGUARDAR AUTORIDADES OCUPAREM SEUS LUGARES NO DISPOSITIVO DE HONRA]
-[3. EXECUÇÃO DO HINO NACIONAL BRASILEIRO]
-MC: Convidamos todos os presentes para que, em posição de respeito, acompanhemos a execução do **Hino Nacional Brasileiro**.
-[EXECUÇÃO DO HINO NACIONAL BRASILEIRO]
-[APÓS O HINO, CONVIDAR A TODOS A RETOMAREM SEUS ASSENTOS]
-[4. PRONUNCIAMENTOS OFICIAIS]
-MC: Dando início aos pronunciamentos oficiais, concedemos a palavra ao **Ilustríssimo Senhor Diretor Regional da Polícia Penal, Policial Penal [NOME]**.
-[PRONUNCIAMENTO]
-MC: Para seu pronunciamento, tem a palavra a **Ilustríssima Senhora Coordenadora da CRSC, Mirian Barrocal Tardim Collete**.
-[PRONUNCIAMENTO DA COORDENADORA]
-[5. ATO SOLENE DE DESCERRAMENTO DA PLACA]
-MC: Convidamos a **Coordenadora da CRSC, Mirian Barrocal Tardim Collete**, o **Prefeito Municipal** e o **Juiz da Vara de Execuções Criminais** para o **descerramento da placa inaugural**.
-[CONTAGEM REGRESSIVA: TRÊS, DOIS, UM... DESCERRAMENTO DA PLACA]
-[SALVA DE PALMAS - REGISTRO FOTOGRÁFICO OFICIAL]
-[6. VISITA ÀS INSTALAÇÕES E ENCERRAMENTO]
-MC: Declaramos oficialmente inaugurada a **nova sede da CPMA**. Convidamos todos para visita às instalações técnicas. Muito obrigado.`,
-    referenceFiles: [],
-  },
-
-  inauguracao_oficina: {
-    id: 'inauguracao_oficina',
-    title: 'Inauguração de Oficina / Equipamentos em Estabelecimento Penal',
-    subtitle: 'Galpões de Trabalho / Salas de Aula / Padarias Artesanais',
-    description: 'Protocolo de inauguração de oficinas laborais e espaços de qualificação dentro de unidades prisionais.',
-    rules: `PROTOCOLO ESPECÍFICO - OFICINAS E EQUIPAMENTOS EM UNIDADES PRISIONAIS:
-1. RIGOR DE SEGURANÇA E AMBIENTAÇÃO INTRAMUROS:
-- A solenidade ocorre dentro de estabelecimento prisional (Penitenciária, CPP ou CR).
-- Observar protocolos de segurança orgânica da Polícia Penal: revistas, identificação funcional e restrições de aparelhos eletrônicos.
-- O roteiro deve pontuar claramente a cooperação entre a Polícia Penal (segurança, custódia e disciplina) e a CRSC / FUNAP / Parceiros privados (capacitação, maquinário e reintegração).
-
-2. SEQUÊNCIA PROTOCOLAR:
-- Recepção das autoridades externas pelo Diretor da Unidade Prisional e Policiais Penais.
-- Abertura solene pelo Mestre de Cerimônias no espaço da nova oficina ou pátio de eventos.
-- Dispositivo com o Diretor da Unidade Prisional, Coordenador Regional da Polícia Penal, representante titular da CRSC e parceiro da oficina (Empresário, Senai ou FUNAP).
-- Pronunciamentos com foco no Art. 126 da LEP (Remição de pena por trabalho e estudo), capacitação técnica e disciplina.
-- Descerramento de placa e demonstração do maquinário ou produtos feitos pelos reeducandos.`,
-    legislation: `LEGISLAÇÃO E NORMAS - TRABALHO E EDUCAÇÃO PENAL:
-- Lei de Execução Penal (LEP - Arts. 28 a 37 sobre Trabalho do Condenado; Art. 126 sobre Remição pelo Trabalho e Estudo).
-- Resolução Conjunta SAP/CRSC sobre instalação de oficinas produtivas e capacitação profissional em unidades penais.
-- Normas de Segurança Orgânica da Polícia Penal do Estado de São Paulo.`,
-    examples: `ROTEIRO OFICIAL DE CERIMONIAL
-SOLENIDADE DE INAUGURAÇÃO DO GALPÃO INDUSTRIAL DE PANIFICAÇÃO E CONFEITARIA
-ESTABELECIMENTO PENAL / POLÍCIA PENAL DO ESTADO DE SÃO PAULO E CRSC
-
-[MESTRE DE CERIMÔNIAS AO PÚLPITO - VERIFICAR SE O DISPOSITIVO DE SEGURANÇA ESTÁ PRONTO]
-
-[1. ABERTURA]
-MESTRE DE CERIMÔNIAS:
-"Bom dia a todas as autoridades, policiais penais, parceiros da iniciativa privada e convidados presentes.
-
-A Polícia Penal do Estado de São Paulo e a Coordenadoria de Reintegração Social e Cidadania (CRSC) dão início à solenidade de inauguração da nova Oficina de Panificação Industrial desta unidade prisional.
-
-Com maquinário moderno e capacidade produtiva ampliada, este espaço viabilizará a formação técnica de dezenas de reeducandos, gerando aprendizado contínuo, disciplina do trabalho e remição de pena conforme preceitua a Lei de Execução Penal."
-
-[2. DISPOSITIVO DE HONRA]
-MESTRE DE CERIMÔNIAS:
-"Convidamos para a composição da mesa solene:
-- O Ilustríssimo Senhor Diretor-Geral da Unidade Prisional, Policial Penal [NOME];
-- A Ilustríssima Senhora Coordenadora de Reintegração Social e Cidadania, Mirian Barrocal Tardim Collete;
-- O Ilustríssimo Senhor Coordenador Regional de Execução Penal, [NOME];
-- O Senhor Diretor da Empresa Parceira / Senai, [NOME].
-
-[AGUARDAR AUTORIDADES SE POSICIONAREM]"
-
-[3. EXECUÇÃO DO HINO NACIONAL BRASILEIRO]
-[CANTO DO HINO COM DISPOSITIVO DE GUARDA DA POLÍCIA PENAL EM FORMAÇÃO]
-
-[4. PRONUNCIAMENTOS]
-[FALA DO DIRETOR DA UNIDADE - FALA DO PARCEIRO INDUSTRIAL - FALA DA COORDENADORA CRSC]
-
-[5. DESCERRAMENTO DA PLACA E LIGAÇÃO SIMBÓLICA DO MAQUINÁRIO]
-[DESPRENDIMENTO DA FITA - ACIONAMENTO SIMBÓLICO DAS MÁQUINAS - APRESENTAÇÃO DA LINHA DE PRODUÇÃO]
-
-[6. ENCERRAMENTO]`,
-    referenceFiles: [],
-  },
-
-  jornada_cidadania: {
-    id: 'jornada_cidadania',
-    title: 'Jornada da Cidadania e Empregabilidade',
-    subtitle: 'Mutirões de Direitos, Regularização e Saúde Prisional',
-    description: 'Protocolo de abertura da Jornada de Cidadania com ações integradas de documentação, exames e palestras.',
-    rules: `PROTOCOLO ESPECÍFICO - JORNADA DA CIDADANIA E EMPREGABILIDADE:
-1. NATUREZA DA JORNADA:
-- Grande mutirão multidisciplinar envolvendo emissão de documentos civis básicos (RG pelo IIRGD, Certidões de Nascimento, CPF, Título de Eleitor, Carteira de Trabalho Digital), atendimentos jurídicos da Defensoria Pública, triagem de saúde (aferição de pressão, testes rápidos) e palestras motivacionais.
-- O roteiro de abertura deve ser dinâmico, solene e com mensagem de incentivo à cidadania e reconstrução de vida.
-
-2. ORDEM PROTOCOLAR:
-- Abertura solene com presença de reeducandos e servidores na quadra poliesportiva ou pátio de convivência.
-- Execução solene do Hino Nacional.
-- Agradecimento aos órgãos e instituições voluntárias participantes (IIRGD, Receita Federal, Cartórios de Registro Civil, Defensoria Pública, OAB, Faculdades e Universidades parceiras).
-- Entrega simbólica dos primeiros documentos civis emitidos para reeducandos concluintes.
-- Discurso oficial de abertura destacando a cidadania como porta de entrada para a liberdade responsável.`,
-    legislation: `LEGISLAÇÃO E NORMAS - CIDADANIA E DOCUMENTAÇÃO NO SISTEMA PENAL:
-- Resolução SAP nº 115/2015 que institui a Jornada da Cidadania e Empregabilidade no Sistema Prisional de SP.
-- Lei nº 7.210/1984 (LEP - Arts. 10 a 14 sobre Assistência Material e Jurídica).
-- Convênio de Cooperação com o Instituto de Identificação Ricardo Gumbleton Daunt (IIRGD).`,
-    examples: `ROTEIRO OFICIAL DE CERIMONIAL
-SOLENIDADE DE ABERTURA DA JORNADA DA CIDADANIA E EMPREGABILIDADE
-POLÍCIA PENAL DO ESTADO DE SÃO PAULO & COORDENADORIA DE REINTEGRAÇÃO SOCIAL E CIDADANIA (CRSC)
-
-[MESTRE DE CERIMÔNIAS AO MICROFONE - PÁTIO CENTRAL DA UNIDADE]
-
-[1. ABERTURA E MENSAGEM INSTITUCIONAL]
-MESTRE DE CERIMÔNIAS:
-"Senhoras e senhores autoridades, policiais penais, membros da Defensoria Pública, voluntários, técnicos de reintegração e reeducandos: Bom dia a todos.
-
-Declaramos aberta a solenidade da edição de 2026 da 'Jornada da Cidadania e Empregabilidade'.
-
-Esta jornada, articulada pela Secretaria da Administração Penitenciária em conjunto com a Coordenadoria de Reintegração Social e Cidadania (CRSC) e a Polícia Penal, traz para dentro dos muros o direito inalienável à identidade cidadã, fornecendo certidões, documentos essenciais, exames de saúde e orientação jurídica para que cada pessoa privada de liberdade prepare com dignidade o seu retorno ao convívio comunitário."
-
-[2. DISPOSITIVO DE AUTORIDADES E PARCEIROS]
-MESTRE DE CERIMÔNIAS:
-"Convidamos para compor o dispositivo solene:
-- O Diretor Geral da Unidade Penal, Policial Penal [NOME];
-- A Coordenadora de Reintegração Social e Cidadania, Mirian Barrocal Tardim Collete;
-- O Representante da Defensoria Pública do Estado de São Paulo, Defensor(a) [NOME];
-- O Representante do Instituto de Identificação Ricardo Gumbleton Daunt (IIRGD), [NOME].
-
-[AGUARDAR DISPOSITIVO FORMADO]"
-
-[3. EXECUÇÃO DO HINO NACIONAL BRASILEIRO]
-[CANTO DO HINO POR TODOS OS PRESENTES]
-
-[4. ATO SIMBÓLICO DE ENTREGA DE DOCUMENTOS]
-MESTRE DE CERIMÔNIAS:
-"Neste momento, realizamos a entrega simbólica das primeiras vias de Carteira de Identidade e Certidão de Nascimento aos reeducandos que participaram do mutirão preparatório.
-[ENTREGA SIMBÓLICA PELAS AUTORIDADES - SALVA DE PALMAS]"
-
-[5. PRONUNCIAMENTOS OFICIAIS]
-[FALAS DOS REPRESENTANTES DOS PARCEIROS E DA COORDENADORA DA CRSC MIRIAN BARROCAL TARDIM COLLETE]
-
-[6. INÍCIO DOS ATENDIMENTOS TÉCNICOS]
-MESTRE DE CERIMÔNIAS:
-"Estão oficialmente iniciados os trabalhos da Jornada da Cidadania e Empregabilidade. Convidamos as equipes de atendimento aos seus postos. Um dia de trabalho produtivo a todos."`,
-    referenceFiles: [],
-  },
-
-  eventos_institucionais: {
-    id: 'eventos_institucionais',
-    title: 'Eventos Institucionais e Solenes',
-    subtitle: 'Posses, Formaturas de Cursos e Assinaturas de Acordos',
-    description: 'Protocolo de alta solenidade com mesa diretiva, precedência de autoridades estaduais e entrega de homenagens.',
-    rules: `PROTOCOLO ESPECÍFICO - EVENTOS INSTITUCIONAIS E SOLENES:
-1. RIGOR PROTOCOLAR DE PRECEDÊNCIA:
-- Mesa Diretiva com assentos predefinidos por ordem protocolar estrita (Decreto Estadual SP e Decreto Federal 70.274).
-- Posição de centro para a autoridade máxima que preside a cerimônia, alternando direita e esquerda para os demais dignitários.
-- Chamada nominal de autoridades presentes que não compõem a mesa diretiva para registro em ata.
-
-2. RITUALÍSTICA:
-- Entrada solene das autoridades da mesa.
-- Hino Nacional Brasileiro (e Hino do Estado de São Paulo quando previsto).
-- Exibição de vídeo institucional ou leitura de histórico da conquista.
-- Assinatura oficial do termo de convênio ou compromisso.
-- Discursos oficiais em ordem rigorosamente crescente (do menor cargo ao maior cargo na mesa).
-- Encerramento protocolar e convite às autoridades para foto oficial.`,
-    legislation: `LEGISLAÇÃO E NORMAS - CERIMONIAL PÚBLICO:
-- Decreto Federal nº 70.274/1972: Normas Gerais de Precedência Protocolar.
-- Decreto Estadual nº 52.888/1971: Normas de Cerimonial no Estado de São Paulo.
-- Resoluções da Secretaria da Administração Penitenciária (SAP).`,
-    examples: `ROTEIRO OFICIAL DE CERIMONIAL
-SOLENIDADE INSTITUCIONAL DE FORMATURA E ASSINATURA DE TERMOS DE COOPERAÇÃO
-SECRETARIA DA ADMINISTRAÇÃO PENITENCIÁRIA & COORDENADORIA DE REINTEGRAÇÃO SOCIAL E CIDADANIA (CRSC)
-
-[MESTRE DE CERIMÔNIAS AO PÚLPITO]
-
-[1. ABERTURA SOLENE]
-MESTRE DE CERIMÔNIAS:
-"Senhoras e senhores, autoridades civis e militares, policiais penais e distintos convidados: Sejam bem-vindos a esta Solenidade Institucional promovida pela Secretaria da Administração Penitenciária e pela Coordenadoria de Reintegração Social e Cidadania - CRSC."
-
-[2. COMPOSIÇÃO DA MESA DIRETIVA]
-MESTRE DE CERIMÔNIAS:
-"Para presidir esta solenidade e compor a Mesa Diretiva de Honra, convidamos:
-- O Excelentíssimo Senhor Secretário de Estado da Administração Penitenciária, Marcello Streifinger;
-- A Ilustríssima Senhora Coordenadora de Reintegração Social e Cidadania, Mirian Barrocal Tardim Collete;
-- O Ilustríssimo Senhor Diretor-Geral da Polícia Penal do Estado de São Paulo, Rodrigo Santos Andrade;
-- O Excelentíssimo Senhor [AUTORIDADE CONVIDADA].
-
-[AGUARDAR AUTORIDADES OCUPAREM SEUS ASSENTOS]"
-
-[3. HINO NACIONAL BRASILEIRO]
-[EXECUÇÃO PROTOCOLAR DO HINO NACIONAL]
-
-[4. ATO DE ASSINATURA DE TERMO DE COOPERAÇÃO TÉCNICA]
-MESTRE DE CERIMÔNIAS:
-"Convidamos os signatários para a assinatura solene do Termo de Cooperação Técnica...
-[ASSINATURA - REGISTRO FOTOGRÁFICO]"
-
-[5. DISCURSOS DE ENCERRAMENTO]
-[PRONUNCIAMENTO DO DIRETOR DA POLÍCIA PENAL - PRONUNCIAMENTO DA COORDENADORA CRSC MIRIAN BARROCAL TARDIM COLLETE - PRONUNCIAMENTO FINAL DO SECRETÁRIO DE ESTADO]
-
-[6. ENCERRAMENTO]`,
-    referenceFiles: [],
-  },
-
-  outros: {
-    id: 'outros',
-    title: 'Outros / Cerimonial Personalizado',
-    subtitle: 'Cerimonial Flexível para Eventos Diversos',
-    description: 'Estrutura adaptável para celebrações especiais, inaugurações de espaços comunitários e visitas técnicas.',
-    rules: `PROTOCOLO FLEXÍVEL PARA EVENTOS ESPECIAIS:
-- Estrutura clara em 5 blocos: 1. Abertura e acolhimento; 2. Dispositivo de honra; 3. Hino e atos cênicos; 4. Pronunciamentos; 5. Encerramento.
-- Orientações de palco sempre em CAIXA ALTA e entre colchetes [ex: MESTRE DE CERIMÔNIAS CONVIDA AUTORIDADES].
-- Linguagem formal, respeitosa e institucional.`,
-    legislation: `Normas gerais do Cerimonial Público (Decreto Federal nº 70.274/1972).`,
-    examples: `ROTEIRO DE CERIMONIAL PERSONALIZADO
-[1. ABERTURA]
-[2. DISPOSITIVO DE HONRA]
-[3. HINO NACIONAL]
-[4. PRONUNCIAMENTOS]
-[5. ENCERRAMENTO]`,
-    referenceFiles: [],
-  },
-};
-
-export const DEFAULT_KNOWLEDGE_BASE: KnowledgeBase = {
-  organograma_crsc: '',
-  generalRules: DEFAULT_GENERAL_RULES,
-  authoritiesOfficial: '',
-  authoritiesCRSC: '',
-  gemini_key: '',
-  defaultEditorialModel: 'auto',
-  defaultAdminModel: 'auto',
-  noticia: {
-    rules: `REGRAS ESPECÍFICAS - NOTÍCIA INSTITUCIONAL (CRSC / ECOM):
-ESTRUTURA OBRIGATÓRIA DA PEÇA (SEM LINHAS VAZIAS INTERCALADAS):
-1. 1ª linha (TÍTULO): # Título da Matéria
-2. 2ª linha (LINHA-FINA): *Linha fina ou subtítulo completo em itálico*
-3. 3ª linha (ASSINATURA): **Equipe de Comunicação/CRSC**
-4. CORPO DO TEXTO: parágrafos diretos separados por apenas uma quebra de linha (\\n), sem negrito ou itálico desnecessário, com lead e desenvolvimento factual.
-5. INTERTÍTULOS (quando houver): ## Intertítulo da Seção
-6. SEÇÃO DE LEGENDAS DE FOTOS (quando solicitada): ## Sugestões de Legendas para Fotos com 3 a 5 legendas contextualizadoras ao final.
-
-ATENÇÃO: NÃO inserir cabeçalhos institucionais prévios (Governo do Estado, SAP, Polícia Penal etc.) nem linhas em branco extras entre parágrafos. O texto deve começar diretamente pelo título (# Título). Assinar sempre como: **Equipe de Comunicação/CRSC**.`,
-
-    legislation: `LEGISLAÇÃO E NORMAS - CRSC:
-- Lei nº 7.210/1984 (LEP - Arts. 10 a 27 sobre Assistência material, social e educacional; Art. 126 sobre Remição de Pena).
-- Lei Geral de Proteção de Dados (LGPD - Lei nº 13.709/2018).
-- Diretrizes editoriais da Coordenadoria de Reintegração Social e Cidadania (CRSC).`,
-
-    examples: `EXEMPLO DE REFERÊNCIA (NOTÍCIA INSTITUCIONAL):
-# CRSC forma 45 reeducandos em oficina de panificação industrial no Vale do Paraíba
-*Iniciativa em parceria com entidades técnicas capacita custodiados e destina pães para creches comunitárias*
-**Equipe de Comunicação/CRSC**
-A Coordenadoria de Reintegração Social e Cidadania (CRSC) certificou nesta quinta-feira (18) uma turma de 45 reeducandos no curso de Panificação Industrial e Boas Práticas de Fabricação. A cerimônia marcou a conclusão de 160 horas de treinamento técnico profissionalizante.
-Ao longo de dois meses, os participantes aprenderam desde técnicas de confeitaria básica e manuseio de maquinário até normas sanitárias e controle de estoque. Toda a produção das aulas práticas foi destinada a creches comunitárias conveniadas da região.
-## Qualificação profissional e remição de pena
-Conforme prevê o artigo 126 da Lei de Execução Penal (LEP), as horas dedicadas ao aprendizado proporcionam aos reeducandos o benefício da remição de pena por estudo. Além disso, os certificados emitidos não possuem menção ao cumprimento de pena, garantindo equidade na busca por oportunidades no mercado formal de trabalho.
-"O objetivo central do trabalho da CRSC é fornecer ferramentas concretas para que essas pessoas construam novas trajetórias com autonomia e dignidade após o cumprimento da pena", destacou a coordenadora de Reintegração Social e Cidadania, Mirian Barrocal Tardim Collete.
-## Sugestões de Legendas para Fotos
-• Foto 1: Reeducandos concluintes recebem certificados de panificação industrial, habilitação técnica que facilita o ingresso formal no mercado gastronômico após a soltura.
-• Foto 2: Alunos manuseiam fornos e masseiras industriais em aula prática; pães produzidos durante a capacitação são doados integralmente para creches do município.`,
-    referenceFiles: [],
-  },
-
-  release: {
-    rules: `REGRAS ESPECÍFICAS - RELEASE PARA IMPRENSA (CRSC / ECOM):
-ESTRUTURA OBRIGATÓRIA DA PEÇA (SEM LINHAS VAZIAS INTERCALADAS):
-1. 1ª linha (TÍTULO): # Título do Release
-2. 2ª linha (LINHA-FINA): *Sugestão de pauta estruturada para redações jornalísticas*
-3. 3ª linha (ASSINATURA): **Equipe de Comunicação/CRSC**
-4. CORPO DO TEXTO: parágrafos diretos separados por apenas uma quebra de linha (\\n), com gancho ágil de interesse público e tópicos com dados consolidados.
-5. INTERTÍTULOS (quando houver): ## Intertítulo da Seção
-6. SERVIÇO E CREDENCIAMENTO: ao final, assinado por **Equipe de Comunicação/CRSC**.
-
-ATENÇÃO: NÃO inserir cabeçalhos de outros órgãos (Governo do Estado, SAP, Polícia Penal etc.) nem linhas em branco extras entre parágrafos. O texto deve começar direto pelo título (# Título). Assinar sempre como: **Equipe de Comunicação/CRSC**.`,
-
-    legislation: `LEGISLAÇÃO E NORMAS - ASSESSORIA DE IMPRENSA CRSC:
-- Lei de Acesso à Informação (LAI - Lei nº 12.527/2011).
-- Lei Geral de Proteção de Dados (LGPD - Lei nº 13.709/2018).
-- Diretrizes de comunicação institucional da CRSC.`,
-
-    examples: `EXEMPLO DE REFERÊNCIA (RELEASE PARA IMPRENSA):
-# Mutirão de Cidadania da CRSC prevê 800 atendimentos para regularização documental e vagas de trabalho
-*Ação na capital paulista oferece emissão gratuita de RG, Carteira Digital, orientação jurídica e balcão de vagas para cumpridores de penas alternativas e egressos*
-**Equipe de Comunicação/CRSC**
-SÃO PAULO – A Coordenadoria de Reintegração Social e Cidadania (CRSC) realiza na próxima terça-feira (16) um mutirão estadual para regularização documental e inclusão social de 800 egressos do sistema prisional e cumpridores de penas alternativas na Região Metropolitana de São Paulo.
-A iniciativa visa eliminar uma das principais barreiras para a obtenção de emprego formal: a ausência de documentos civis básicos. Durante a força-tarefa, os participantes terão acesso gratuito à emissão de 2ª via de Certidão de Nascimento, Registro Geral (RG), CPF, Carteira de Trabalho Digital e regularização do Título de Eleitor.
-## Destaques da Ação
-• 800 atendimentos previstos ao longo do dia com agendamento prévio;
-• Balcão de oportunidades com empresas parceiras dos setores de logística e serviços;
-• Atendimento jurídico e orientação psicológica para familiares;
-• Inscrição em cursos gratuitos de manutenção predial e tecnologia.
-"Sem documentação regularizada, o egresso não consegue alugar uma residência nem concorrer a vagas com carteira assinada. Esse mutirão une esforços para devolver o direito à formalidade e combater o ciclo da reincidência", explica a coordenadora da CRSC, Mirian Barrocal Tardim Collete.
-## Serviço e Informações à Imprensa
-Ação: Mutirão de Cidadania e Empregabilidade da CRSC
-Data: Terça-feira, 16 de novembro de 2026
-Horário: Das 9h às 16h
-Local: Central de Atenção ao Egresso e Família (CAEF Central)
-Endereço: Rua Líbero Badaró, nº 600 – Centro Histórico – São Paulo/SP
-**Equipe de Comunicação/CRSC**`,
-    referenceFiles: [],
-  },
-
-  cerimonial: {
-    rules: `REGRAS GERAIS DE CERIMONIAL (PÚLPITO):
-1. CABEÇALHO CENTRALIZADO (3 PRIMEIRAS LINHAS + 1 LINHA EM BRANCO):
-- 1ª linha: ROTEIRO DO MESTRE DE CERIMÔNIAS
-- 2ª linha: Nome oficial do evento extraído do pedido
-- 3ª linha: Data por extenso e horário institucional (ex: 04 de dezembro de 2026 – 8h30 ou 8h)
-2. ESTRUTURA PARA LEITURA EM VOZ ALTA (PADRÃO WORD):
-- Início das falas com a marcação exata "MC:" (exibida em azul #4472C4, 16pt negrito).
-- Rubricas e orientações técnicas DEVEM vir em linha própria entre colchetes e em CAIXA ALTA (exportadas em 10pt, itálico e vermelho):
-  [INÍCIO DA SOLENIDADE]
-  [AGUARDAR AUTORIDADES TOMAREM ASSENTO]
-  [CHAMADA NOMINAL DAS AUTORIDADES]
-  [EXECUÇÃO DO HINO NACIONAL]
-  [DESCERRAMENTO DA PLACA INAUGURAL]
-- No texto de locução (Arial 16pt, entrelinhas 1.5), destaque em **negrito** todos os nomes e cargos de autoridades/pessoas mencionadas e os pontos importantes do evento (nome do equipamento inaugurado, descerramento de placa, assinatura de termos, entregas simbólicas e alertas operacionais).
-- Na listagem de composição de mesa / chamada de autoridades, coloque cada autoridade em linha própria em **negrito** (- **Cargo e Nome**) com 2 linhas em branco entre uma autoridade e a próxima para anotações manuais durante a solenidade.
-- Ordem rigorosa de precedência protocolar (do menor cargo ao maior cargo nos discursos), observando as autoridades informadas na solicitação ou cadastradas na Base de Conhecimento / Organograma da CRSC.`,
-
-    legislation: `LEGISLAÇÃO E PROTOCOLOS DE CERIMONIAL:
-- Decreto Federal nº 70.274/1972: Normas do Cerimonial Público e Ordem Geral de Precedência.
-- Lei Federal nº 5.700/1971: Símbolos Nacionais (Hino e Bandeira).
-- Normas de Cerimonial Público da CRSC.`,
-
-    examples: DEFAULT_CERIMONIAL_SUBTYPES_CONFIG.inauguracao_unidade.examples,
-    referenceFiles: [],
-  },
-
-  cerimonialSubtypesConfig: DEFAULT_CERIMONIAL_SUBTYPES_CONFIG,
-  arte_manual: `MANUAL DE IDENTIDADE VISUAL E DIRETRIZES GRÁFICAS (CRSC / SAP / POLÍCIA PENAL SP):
+export const DEFAULT_ARTE_MANUAL = `MANUAL DE IDENTIDADE VISUAL E DIRETRIZES GRÁFICAS (CRSC / SAP / POLÍCIA PENAL SP):
 - Paleta institucional de apoio: Bordô Profundo (#4C1D24), Ouro/Bronze Institucional (#854D0E), Preto/Grafite (#1C1917), Cinza-Quente (#F8F7F6) e Branco (#FFFFFF). Sempre verificar se a campanha exige a paleta oficial vigente do Governo do Estado de São Paulo.
-- Tipografia oficial sugerida para peças gráficas: famílias limpas e de alta legibilidade sem serifa (ex: Montserrat, Rawline, Open Sans ou Inter para títulos e blocos de serviço).
+- Tipografia oficial sugerida para peças gráficas: famílias limpas e de alta legibilidade sem serifa (ex: Montserrat, Rawline, Open Sans ou DM Sans para títulos e blocos de serviço).
 - Restrições visuais obrigatórias: PROIBIDO utilizar grades, celas, algemas, correntes, sombras punitivas ou clichês estigmatizantes. Priorizar imagens humanizadas, oficinas de trabalho, capacitação profissional, educação, cidadania, leitura, diálogo e acolhimento.
-- Estilo de texto em peças gráficas: headlines curtas (3 a 6 palavras), verbos de ação claros, serviço padronizado (Data | Horário | Local) e leitura escaneável em dispositivos móveis.`,
-  arte_decretos: `REGRAS DE APLICAÇÃO DE MARCAS E RÉGUA DE LOGOS (GOVERNO SP / SAP / POLÍCIA PENAL / CRSC):
-- Ordem padrão de precedência (da esquerda para a direita ou conforme manual de aplicação vigente):
-  1. Governo do Estado de São Paulo (marca principal à direita ou posição de assinatura estadual conforme manual vigente)
+- Estilo de texto em peças gráficas: headlines curtas (3 a 6 palavras), verbos de ação claros, serviço padronizado (Data | Horário | Local) e leitura escaneável em dispositivos móveis.`;
+
+export const DEFAULT_ARTE_FORMATACAO = `FORMATAÇÃO PADRÃO - RÉGUA DE LOGOS E ESPECIFICAÇÕES DE SAÍDA GRÁFICA:
+- Ordem padrão de precedência na régua de assinaturas:
+  1. Governo do Estado de São Paulo (posição principal conforme manual vigente)
   2. Secretaria da Administração Penitenciária (SAP)
   3. Polícia Penal do Estado de São Paulo
   4. Coordenadoria de Reintegração Social e Cidadania (CRSC)
-- Caso haja órgãos parceiros externos (Prefeituras, Secretarias Municipais, Ministérios, Governo Federal, Judiciário, Defensoria Pública, Sistema S ou OSCs), verificar obrigatoriamente o manual de precedência de brasões superiores e equilibrar áreas de respiro entre as marcas.
-- Margens de proteção: manter respiro mínimo equivalente à altura do módulo da logomarca ao redor de toda a régua de assinaturas, nunca distorcer proporções nem aplicar sobre fundos sem contraste suficiente.`,
-  arte_exemplos: `EXEMPLOS DE BRIEFINGS, HEADLINES E LEGENDAS APROVADAS (CRSC / ECOM):
+- Parceiros externos (Prefeituras, Secretarias Municipais, Ministérios, Governo Federal, Judiciário, Defensoria Pública, Sistema S ou OSCs): verificar obrigatoriamente o manual de precedência de brasões superiores e equilibrar áreas de respiro entre as marcas.
+- Margens de proteção: manter respiro mínimo equivalente à altura do módulo da logomarca ao redor da régua de assinaturas, sem distorções ou fundos de baixo contraste.
+- Padrão Impresso: Adobe Illustrator, perfil CMYK, resolução 300 DPI, sangria de 3mm a 5mm, exportação PDF/X-1a.
+- Padrão Digital: Adobe Photoshop / Illustrator / Canva, perfil RGB (sRGB), dimensões 1080x1350px (Feed Instagram) e 1080x1920px (Stories / E-flyer), margem de segurança mínima de 60px a 80px.`;
+
+export const DEFAULT_ARTE_EXEMPLOS = `EXEMPLOS DE BRIEFINGS, HEADLINES E LEGENDAS APROVADAS (CRSC / ECOM):
 - Modelo de Cartola / Chapéu: QUALIFICAÇÃO PROFISSIONAL | JORNADA DA CIDADANIA | PARCERIA INSTITUCIONAL
 - Modelo de Headline Curta: "Capacitação que transforma trajetórias" / "Novas oportunidades pelo trabalho" / "Cidadania e reintegração em foco"
 - Modelo de Bloco de Serviço:
@@ -512,9 +201,283 @@ Endereço: Rua Líbero Badaró, nº 600 – Centro Histórico – São Paulo/SP
   [Gancho curto de 1 linha sobre a ação ou evento].
   A iniciativa da Coordenadoria de Reintegração Social e Cidadania (CRSC) amplia o acesso à qualificação, à documentação civil e à reconstrução de trajetórias com dignidade.
   Confira as informações de data, horário e local na arte e participe.
-  #CRSC #PolíciaPenalSP #ReintegraçãoSocial #Cidadania #SãoPaulo`,
+  #CRSC #PolíciaPenalSP #ReintegraçãoSocial #Cidadania #SãoPaulo`;
+
+export const DEFAULT_NOTICIA_EXEMPLOS = `EXEMPLO DE REFERÊNCIA (NOTÍCIA INSTITUCIONAL):
+# CRSC forma 45 reeducandos em oficina de panificação industrial no Vale do Paraíba
+*Iniciativa em parceria com entidades técnicas capacita custodiados e destina pães para creches comunitárias*
+**Equipe de Comunicação/CRSC**
+A Coordenadoria de Reintegração Social e Cidadania (CRSC) certificou nesta quinta-feira (18) uma turma de 45 reeducandos no curso de Panificação Industrial e Boas Práticas de Fabricação. A cerimônia marcou a conclusão de 160 horas de treinamento técnico profissionalizante.
+Ao longo de dois meses, os participantes aprenderam desde técnicas de confeitaria básica e manuseio de maquinário até normas sanitárias e controle de estoque. Toda a produção das aulas práticas foi destinada a creches comunitárias conveniadas da região.
+## Qualificação profissional e remição de pena
+Conforme prevê o artigo 126 da Lei de Execução Penal (LEP), as horas dedicadas ao aprendizado proporcionam aos reeducandos o benefício da remição de pena por estudo. Além disso, os certificados emitidos não possuem menção ao cumprimento de pena, garantindo equidade na busca por oportunidades no mercado formal de trabalho.
+"O objetivo central do trabalho da CRSC é fornecer ferramentas concretas para que essas pessoas construam novas trajetórias com autonomia e dignidade após o cumprimento da pena", destacou a coordenadora de Reintegração Social e Cidadania.
+## Sugestões de Legendas para Fotos
+• Foto 1: Reeducandos concluintes recebem certificados de panificação industrial, habilitação técnica que facilita o ingresso formal no mercado gastronômico após a soltura.
+• Foto 2: Alunos manuseiam fornos e masseiras industriais em aula prática; pães produzidos durante a capacitação são doados integralmente para creches do município.`;
+
+export const DEFAULT_RELEASE_EXEMPLOS = `EXEMPLO DE REFERÊNCIA (RELEASE PARA IMPRENSA):
+# Mutirão de Cidadania da CRSC prevê 800 atendimentos para regularização documental e vagas de trabalho
+*Ação na capital paulista oferece emissão gratuita de RG, Carteira Digital, orientação jurídica e balcão de vagas para cumpridores de penas alternativas e egressos*
+**Equipe de Comunicação/CRSC**
+SÃO PAULO – A Coordenadoria de Reintegração Social e Cidadania (CRSC) realiza na próxima terça-feira (16) um mutirão estadual para regularização documental e inclusão social de 800 egressos do sistema prisional e cumpridores de penas alternativas na Região Metropolitana de São Paulo.
+A iniciativa visa eliminar uma das principais barreiras para a obtenção de emprego formal: a ausência de documentos civis básicos. Durante a força-tarefa, os participantes terão acesso gratuito à emissão de 2ª via de Certidão de Nascimento, Registro Geral (RG), CPF, Carteira de Trabalho Digital e regularização do Título de Eleitor.
+## Destaques da Ação
+• 800 atendimentos previstos ao longo do dia com agendamento prévio;
+• Balcão de oportunidades com empresas parceiras dos setores de logística e serviços;
+• Atendimento jurídico e orientação psicológica para familiares;
+• Inscrição em cursos gratuitos de manutenção predial e tecnologia.
+## Serviço e Informações à Imprensa
+Ação: Mutirão de Cidadania e Empregabilidade da CRSC
+Data: Terça-feira, 16 de novembro de 2026
+Horário: Das 9h às 16h
+Local: Central de Atenção ao Egresso e Família (CAEF Central)
+Endereço: Rua Líbero Badaró, nº 600 – Centro Histórico – São Paulo/SP
+**Equipe de Comunicação/CRSC**`;
+
+export const DEFAULT_CERIMONIAL_SUBTYPES_CONFIG: Record<CerimonialSubtype, CerimonialSubtypeConfig> = {
+  inauguracao_unidade: {
+    id: 'inauguracao_unidade',
+    title: 'Inauguração de Unidade de Atendimento',
+    subtitle: 'CPMA / CAEF / Postos Regionais de Reintegração',
+    description: 'Protocolo de instalação e abertura solene de unidades de atendimento aberto (Penas Alternativas e Egressos).',
+    rules: `PROTOCOLO ESPECÍFICO - INAUGURAÇÃO DE UNIDADE DE ATENDIMENTO:
+1. AMBIENTAÇÃO E PÚBLICO:
+- O evento ocorre na sede do novo equipamento ou em auditório municipal parceiro.
+- Público composto por magistrados da Vara de Execuções Criminais, Ministério Público, Defensoria Pública, Prefeito e Secretários Municipais, autoridades da SAP e CRSC, servidores e rede social parceira.
+
+2. SEQUÊNCIA PROTOCOLAR OBRIGATÓRIA:
+- Abertura pelo Mestre de Cerimônias e boas-vindas oficiais.
+- Composição do Dispositivo de Honra / Mesa Diretiva conforme autoridades confirmadas na Base Compartilhada e no pedido.
+- Execução do Hino Nacional Brasileiro (posição de respeito).
+- Pronunciamentos em ordem rigorosa de precedência protocolar (crescente de autoridade).
+- Ato Solene de Descerramento da Placa Inaugural e corte de fita simbólica.
+- Visita guiada às instalações técnicas e encerramento.`,
+    legislation: DEFAULT_LEGISLACAO_GERAL,
+    examples: `ROTEIRO DO MESTRE DE CERIMÔNIAS
+Solenidade de Inauguração da Unidade de Atendimento
+04 de dezembro de 2026 – 8h30
+
+[MESTRE DE CERIMÔNIAS AO PÚLPITO - VERIFICAR CONEXÃO DE SOM]
+[1. ABERTURA SOLENE]
+MC: Senhoras e senhores, autoridades dos Poderes Executivo, Judiciário e Legislativo, policiais penais, servidores e convidados: tenham todos um excelente dia. A **Coordenadoria de Reintegração Social e Cidadania (CRSC)** e a **Prefeitura Municipal** têm a honra de recebê-los para a **Solenidade de Inauguração da nova Unidade de Atendimento**.
+[2. COMPOSIÇÃO DO DISPOSITIVO DE HONRA]
+MC: Para presidir este ato solene e compor o Dispositivo de Honra, convidamos:
+- **[Autoridade Titular da CRSC – conforme Base Compartilhada / Pedido]**
+
+
+- **[Juiz(a) de Direito da Vara de Execuções Criminais – conforme Pedido]**
+
+
+- **[Prefeito(a) Municipal – conforme Pedido]**
+
+
+- **[Autoridade da Polícia Penal – conforme Base Compartilhada / Pedido]**
+[AGUARDAR AUTORIDADES OCUPAREM SEUS LUGARES NO DISPOSITIVO DE HONRA]
+[3. EXECUÇÃO DO HINO NACIONAL BRASILEIRO]
+MC: Convidamos todos os presentes para que, em posição de respeito, acompanhemos a execução do **Hino Nacional Brasileiro**.
+[EXECUÇÃO DO HINO NACIONAL BRASILEIRO]
+[APÓS O HINO, CONVIDAR A TODOS A RETOMAREM SEUS ASSENTOS]
+[4. PRONUNCIAMENTOS OFICIAIS]
+MC: Dando início aos pronunciamentos oficiais, concedemos a palavra ao **[Representante convidado]**.
+[PRONUNCIAMENTO]
+MC: Para seu pronunciamento, tem a palavra a **[Autoridade Titular da CRSC]**.
+[PRONUNCIAMENTO]
+[5. ATO SOLENE DE DESCERRAMENTO DA PLACA]
+MC: Convidamos as autoridades componentes do dispositivo para o **descerramento da placa inaugural**.
+[CONTAGEM REGRESSIVA: TRÊS, DOIS, UM... DESCERRAMENTO DA PLACA]
+[SALVA DE PALMAS - REGISTRO FOTOGRÁFICO OFICIAL]
+[6. VISITA ÀS INSTALAÇÕES E ENCERRAMENTO]
+MC: Declaramos oficialmente inaugurada a **nova unidade**. Convidamos todos para visita às instalações técnicas. Muito obrigado.`,
+    referenceFiles: [],
+  },
+
+  inauguracao_oficina: {
+    id: 'inauguracao_oficina',
+    title: 'Inauguração de Oficina / Equipamentos em Estabelecimento Penal',
+    subtitle: 'Galpões de Trabalho / Salas de Aula / Padarias Artesanais',
+    description: 'Protocolo de inauguração de oficinas laborais e espaços de qualificação dentro de unidades prisionais.',
+    rules: `PROTOCOLO ESPECÍFICO - OFICINAS E EQUIPAMENTOS EM UNIDADES PRISIONAIS:
+1. RIGOR DE SEGURANÇA E AMBIENTAÇÃO INTRAMUROS:
+- A solenidade ocorre dentro de estabelecimento prisional, observando protocolos de segurança orgânica da Polícia Penal.
+- Pontuar a cooperação entre Polícia Penal, CRSC e parceiros técnicos/privados na capacitação e remição pelo trabalho (Art. 126 da LEP).`,
+    legislation: DEFAULT_LEGISLACAO_GERAL,
+    examples: `ROTEIRO DO MESTRE DE CERIMÔNIAS
+Solenidade de Inauguração de Oficina de Capacitação Profissional
+15 de maio de 2026 – 10h
+
+[MESTRE DE CERIMÔNIAS AO PÚLPITO - VERIFICAR DISPOSITIVO DE SEGURANÇA]
+[1. ABERTURA SOLENE]
+MC: Bom dia a todas as autoridades, policiais penais, parceiros e convidados presentes. Damos início à **solenidade de inauguração da nova oficina de qualificação profissional**.
+[2. COMPOSIÇÃO DO DISPOSITIVO DE HONRA]
+MC: Convidamos para compor o dispositivo solene:
+- **[Diretor(a) da Unidade Prisional]**
+
+
+- **[Autoridade Titular da CRSC]**
+
+
+- **[Representante da Empresa / Instituição Parceira]**
+[AGUARDAR AUTORIDADES SE POSICIONAREM]
+[3. EXECUÇÃO DO HINO NACIONAL BRASILEIRO]
+[EXECUÇÃO DO HINO NACIONAL]
+[4. PRONUNCIAMENTOS OFICIAIS]
+[PRONUNCIAMENTOS EM ORDEM CRESCENTE DE PRECEDÊNCIA]
+[5. DESCERRAMENTO DA PLACA E DEMONSTRAÇÃO DO MAQUINÁRIO]
+[DESCERRAMENTO DA PLACA INAUGURAL]
+[6. ENCERRAMENTO]`,
+    referenceFiles: [],
+  },
+
+  jornada_cidadania: {
+    id: 'jornada_cidadania',
+    title: 'Jornada da Cidadania e Empregabilidade',
+    subtitle: 'Mutirões de Direitos, Regularização e Saúde Prisional',
+    description: 'Protocolo de abertura da Jornada de Cidadania com ações integradas de documentação, exames e palestras.',
+    rules: `PROTOCOLO ESPECÍFICO - JORNADA DA CIDADANIA E EMPREGABILIDADE:
+- Mutirão multidisciplinar com emissão de documentos civis básicos, atendimentos jurídicos, saúde e orientação profissional.
+- Incluir entrega simbólica dos primeiros documentos emitidos aos reeducandos (sem expor nomes completos) e agradecimento aos órgãos parceiros.`,
+    legislation: DEFAULT_LEGISLACAO_GERAL,
+    examples: `ROTEIRO DO MESTRE DE CERIMÔNIAS
+Solenidade de Abertura da Jornada da Cidadania e Empregabilidade
+20 de agosto de 2026 – 9h
+
+[MESTRE DE CERIMÔNIAS AO MICROFONE - PÁTIO CENTRAL]
+[1. ABERTURA SOLENE]
+MC: Senhoras e senhores, declaramos aberta a solenidade da **Jornada da Cidadania e Empregabilidade**, iniciativa da **CRSC** em parceria com a **Polícia Penal** e instituições voluntárias.
+[2. DISPOSITIVO DE HONRA]
+MC: Convidamos para compor o dispositivo solene:
+- **[Diretor(a) da Unidade Prisional]**
+
+
+- **[Autoridade Titular da CRSC]**
+
+
+- **[Representante dos Órgãos Parceiros]**
+[AGUARDAR DISPOSITIVO FORMADO]
+[3. EXECUÇÃO DO HINO NACIONAL BRASILEIRO]
+[EXECUÇÃO DO HINO NACIONAL]
+[4. ENTREGA SIMBÓLICA DE DOCUMENTOS E PRONUNCIAMENTOS]
+[ENTREGA SIMBÓLICA - PRONUNCIAMENTOS OFICIAIS]
+[5. INÍCIO DOS ATENDIMENTOS E ENCERRAMENTO]`,
+    referenceFiles: [],
+  },
+
+  eventos_institucionais: {
+    id: 'eventos_institucionais',
+    title: 'Eventos Institucionais e Solenes',
+    subtitle: 'Posses, Formaturas de Cursos e Assinaturas de Acordos',
+    description: 'Protocolo de alta solenidade com mesa diretiva, precedência de autoridades estaduais e entrega de homenagens.',
+    rules: `PROTOCOLO ESPECÍFICO - EVENTOS INSTITUCIONAIS E SOLENES:
+- Mesa Diretiva com assentos predefinidos por ordem protocolar estrita (Decreto Federal nº 70.274/1972 e Decreto Estadual nº 52.888/1971).
+- Discursos oficiais em ordem rigorosamente crescente de precedência (do menor cargo ao maior cargo).`,
+    legislation: DEFAULT_LEGISLACAO_GERAL,
+    examples: `ROTEIRO DO MESTRE DE CERIMÔNIAS
+Solenidade Institucional de Formatura e Assinatura de Termo de Cooperação
+10 de setembro de 2026 – 14h
+
+[MESTRE DE CERIMÔNIAS AO PÚLPITO]
+[1. ABERTURA SOLENE]
+MC: Senhoras e senhores, sejam bem-vindos a esta **Solenidade Institucional** promovida pela **Coordenadoria de Reintegração Social e Cidadania (CRSC)**.
+[2. COMPOSIÇÃO DA MESA DIRETIVA]
+MC: Para compor a Mesa Diretiva de Honra, convidamos:
+- **[Autoridade de Maior Precedência]**
+
+
+- **[Autoridade Titular da CRSC]**
+
+
+- **[Demais Autoridades Convidadas]**
+[AGUARDAR AUTORIDADES TOMAREM ASSENTO]
+[3. EXECUÇÃO DO HINO NACIONAL BRASILEIRO]
+[EXECUÇÃO DO HINO NACIONAL]
+[4. ASSINATURA DO TERMO DE COOPERAÇÃO E PRONUNCIAMENTOS]
+[ASSINATURA - PRONUNCIAMENTOS EM ORDEM CRESCENTE]
+[5. ENCERRAMENTO]`,
+    referenceFiles: [],
+  },
+
+  outros: {
+    id: 'outros',
+    title: 'Outros / Cerimonial Personalizado',
+    subtitle: 'Cerimonial Flexível para Eventos Diversos',
+    description: 'Estrutura adaptável para celebrações especiais, inaugurações de espaços comunitários e visitas técnicas.',
+    rules: `PROTOCOLO FLEXÍVEL PARA EVENTOS ESPECIAIS:
+- Estrutura clara em blocos: Abertura, Dispositivo de Honra, Hino Nacional, Pronunciamentos e Encerramento.
+- Rubricas técnicas entre colchetes e em CAIXA ALTA; falas iniciadas por MC:.`,
+    legislation: DEFAULT_LEGISLACAO_GERAL,
+    examples: `ROTEIRO DO MESTRE DE CERIMÔNIAS
+Evento Institucional da CRSC
+Data e Horário conforme solicitação
+
+[1. ABERTURA]
+[2. DISPOSITIVO DE HONRA]
+[3. HINO NACIONAL BRASILEIRO]
+[4. PRONUNCIAMENTOS]
+[5. ENCERRAMENTO]`,
+    referenceFiles: [],
+  },
+};
+
+export const DEFAULT_CERIMONIAL_EXEMPLOS = DEFAULT_CERIMONIAL_SUBTYPES_CONFIG.inauguracao_unidade.examples;
+
+export const DEFAULT_AUTHORITIES_OFFICIAL = '';
+
+export const DEFAULT_AUTHORITIES_CRSC = '';
+
+export const DEFAULT_KNOWLEDGE_BASE: KnowledgeBase = {
+  manual_geral: DEFAULT_GENERAL_RULES,
+  generalRules: DEFAULT_GENERAL_RULES,
+
+  noticia_manual: DEFAULT_NOTICIA_MANUAL,
+  noticia_formatacao: DEFAULT_NOTICIA_FORMATACAO,
+  noticia_exemplos: DEFAULT_NOTICIA_EXEMPLOS,
+
+  release_manual: DEFAULT_RELEASE_MANUAL,
+  release_formatacao: DEFAULT_RELEASE_FORMATACAO,
+  release_exemplos: DEFAULT_RELEASE_EXEMPLOS,
+
+  cerimonial_manual: DEFAULT_CERIMONIAL_MANUAL,
+  cerimonial_formatacao: DEFAULT_CERIMONIAL_FORMATACAO,
+  cerimonial_exemplos: DEFAULT_CERIMONIAL_EXEMPLOS,
+
+  arte_manual: DEFAULT_ARTE_MANUAL,
+  arte_formatacao: DEFAULT_ARTE_FORMATACAO,
+  arte_decretos: DEFAULT_ARTE_FORMATACAO,
+  arte_exemplos: DEFAULT_ARTE_EXEMPLOS,
+
+  organograma_crsc: '',
   autoridades_crsc: serializeAuthorityEntries([]),
   autoridades_oficial: serializeAuthorityEntries([]),
+  authoritiesOfficial: '',
+  authoritiesCRSC: '',
+  legislacao_geral: DEFAULT_LEGISLACAO_GERAL,
+
+  gemini_key: '',
+  defaultEditorialModel: 'auto',
+  defaultAdminModel: 'auto',
+  noticia: {
+    rules: DEFAULT_NOTICIA_MANUAL,
+    formatting: DEFAULT_NOTICIA_FORMATACAO,
+    legislation: DEFAULT_LEGISLACAO_GERAL,
+    examples: DEFAULT_NOTICIA_EXEMPLOS,
+    referenceFiles: [],
+  },
+  release: {
+    rules: DEFAULT_RELEASE_MANUAL,
+    formatting: DEFAULT_RELEASE_FORMATACAO,
+    legislation: DEFAULT_LEGISLACAO_GERAL,
+    examples: DEFAULT_RELEASE_EXEMPLOS,
+    referenceFiles: [],
+  },
+  cerimonial: {
+    rules: DEFAULT_CERIMONIAL_MANUAL,
+    formatting: DEFAULT_CERIMONIAL_FORMATACAO,
+    legislation: DEFAULT_LEGISLACAO_GERAL,
+    examples: DEFAULT_CERIMONIAL_EXEMPLOS,
+    referenceFiles: [],
+  },
+  cerimonialSubtypesConfig: DEFAULT_CERIMONIAL_SUBTYPES_CONFIG,
   appsScriptUrl: DEFAULT_GAS_URL,
 };
 

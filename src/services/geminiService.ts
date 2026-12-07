@@ -26,15 +26,22 @@ export interface GenerateRequestPayload {
   extractedDocuments?: ExtractedDocumentInput[];
   rawInputText?: string;
   extraNotes?: string;
-  organogramaCrsc?: string;
+  // Camada 1: Manual Geral
+  manualGeral?: string;
   generalRules?: string;
-  authoritiesOfficial?: string;
-  authoritiesCRSC?: string;
+  // Camada 2: Especialidade (apenas do formato selecionado)
+  sectionConfig: KnowledgeBaseSection;
+  subtypeConfig?: KnowledgeBaseSection & { title?: string };
+  referenceFiles?: UploadedReferenceFile[];
+  // Camada 3: Bases Compartilhadas
+  organogramaCrsc?: string;
   autoridadesCrscRaw?: string;
   autoridadesOficialRaw?: string;
+  authoritiesCRSC?: string;
+  authoritiesOfficial?: string;
+  legislacaoGeral?: string;
+  // Camada 4 / Demanda e Opções
   cerimonialAuthoritiesText?: string;
-  sectionConfig: KnowledgeBaseSection;
-  referenceFiles?: UploadedReferenceFile[];
   generatePhotoCaptions?: boolean;
   // Exclusive Google Gemini Configuration
   modelSelection?: GeminiModelSelection;
@@ -169,36 +176,276 @@ export function readFileAsText(file: File): Promise<string> {
   });
 }
 
+function buildSharedBasesSection(params: {
+  organogramaCrsc?: string;
+  autoridadesCrscRaw?: string;
+  autoridadesOficialRaw?: string;
+  authoritiesCRSC?: string;
+  authoritiesOfficial?: string;
+  legislacaoGeral?: string;
+  fallbackLegislation?: string;
+}): string {
+  const parts: string[] = [];
+
+  const crscListEntries = parseAuthorityEntries(params.autoridadesCrscRaw);
+  const crscSubParts: string[] = [];
+  if (params.organogramaCrsc?.trim()) {
+    crscSubParts.push(
+      `[Estrutura Administrativa e Organograma da CRSC]:\n${params.organogramaCrsc.trim()}`
+    );
+  }
+  if (crscListEntries.length > 0) {
+    crscSubParts.push(
+      `[Quadro de Autoridades da CRSC]:\n${crscListEntries
+        .map((item) => `• ${formatAuthorityLine(item)}`)
+        .join('\n')}`
+    );
+  }
+  if (params.authoritiesCRSC?.trim()) {
+    crscSubParts.push(`[Notas Complementares — CRSC]:\n${params.authoritiesCRSC.trim()}`);
+  }
+  if (crscSubParts.length > 0) {
+    parts.push(`--- 3.1. AUTORIDADES E ESTRUTURA DA CRSC ---\n${crscSubParts.join('\n\n')}`);
+  }
+
+  const oficialListEntries = parseAuthorityEntries(params.autoridadesOficialRaw);
+  const extSubParts: string[] = [];
+  if (oficialListEntries.length > 0) {
+    extSubParts.push(
+      `[Quadro de Autoridades Externas (PPESP, SAP e Órgãos)]:\n${oficialListEntries
+        .map((item) => `• ${formatAuthorityLine(item)}`)
+        .join('\n')}`
+    );
+  }
+  if (params.authoritiesOfficial?.trim()) {
+    extSubParts.push(
+      `[Notas Complementares — Autoridades Externas]:\n${params.authoritiesOfficial.trim()}`
+    );
+  }
+  if (extSubParts.length > 0) {
+    parts.push(
+      `--- 3.2. AUTORIDADES EXTERNAS (PPESP, SAP E ÓRGÃOS) ---\n${extSubParts.join('\n\n')}`
+    );
+  }
+
+  const legislacaoText = params.legislacaoGeral?.trim() || params.fallbackLegislation?.trim();
+  if (legislacaoText) {
+    parts.push(`--- 3.3. LEGISLAÇÃO E NORMAS ---\n${legislacaoText}`);
+  }
+
+  parts.push(
+    `REGRA DE INTEGRIDADE DAS BASES COMPARTILHADAS: Utilize exclusivamente os nomes, cargos, siglas organizacionais e dispositivos legais constantes nestas Bases Compartilhadas ou informados explicitamente na demanda. NUNCA invente nomes, cargos, títulos ou normas ausentes.`
+  );
+
+  return parts.join('\n\n');
+}
+
+function resolveFormatLayerFields(
+  kb: Partial<KnowledgeBase>,
+  format: FormatType,
+  cerimonialSubtype?: CerimonialSubtype
+): {
+  manual: string;
+  formatting: string;
+  examples: string;
+  referenceFiles: UploadedReferenceFile[];
+} {
+  const baseSection = kb[format];
+  const subtypeCfg =
+    format === 'cerimonial' && cerimonialSubtype
+      ? kb.cerimonialSubtypesConfig?.[cerimonialSubtype]
+      : undefined;
+
+  let manual = '';
+  let formatting = '';
+  let examples = '';
+
+  if (format === 'noticia') {
+    manual = kb.noticia_manual?.trim() || baseSection?.rules?.trim() || '';
+    formatting = kb.noticia_formatacao?.trim() || baseSection?.formatting?.trim() || '';
+    examples = kb.noticia_exemplos?.trim() || baseSection?.examples?.trim() || '';
+  } else if (format === 'release') {
+    manual = kb.release_manual?.trim() || baseSection?.rules?.trim() || '';
+    formatting = kb.release_formatacao?.trim() || baseSection?.formatting?.trim() || '';
+    examples = kb.release_exemplos?.trim() || baseSection?.examples?.trim() || '';
+  } else {
+    const mainManual = kb.cerimonial_manual?.trim() || baseSection?.rules?.trim() || '';
+    const subManual = subtypeCfg?.rules?.trim();
+    manual =
+      subManual && subManual !== mainManual
+        ? `${mainManual}\n\n[PROTOCOLO ESPECÍFICO DA MODALIDADE: ${subtypeCfg?.title || cerimonialSubtype}]\n${subManual}`
+        : mainManual;
+
+    formatting = kb.cerimonial_formatacao?.trim() || baseSection?.formatting?.trim() || '';
+
+    const mainExamples = kb.cerimonial_exemplos?.trim() || baseSection?.examples?.trim() || '';
+    const subExamples = subtypeCfg?.examples?.trim();
+    examples =
+      subExamples && subExamples !== mainExamples
+        ? `${mainExamples}\n\n[EXEMPLO COMPLEMENTAR DA MODALIDADE: ${subtypeCfg?.title || cerimonialSubtype}]\n${subExamples}`
+        : mainExamples;
+  }
+
+  const refMap = new Map<string, UploadedReferenceFile>();
+  for (const f of baseSection?.referenceFiles || []) {
+    if (f.extractedText?.trim()) refMap.set(f.id, f);
+  }
+  for (const f of subtypeCfg?.referenceFiles || []) {
+    if (f.extractedText?.trim()) refMap.set(f.id, f);
+  }
+
+  return {
+    manual,
+    formatting,
+    examples,
+    referenceFiles: Array.from(refMap.values()),
+  };
+}
+
 /**
- * Builds systemInstruction and userPromptText strictly from locally extracted plain text.
- * Never sends base64 PDFs to any AI API.
+ * Builds systemInstruction and userPromptText strictly following the 4-layer hierarchy:
+ * Layer 1 (Base): Manual Geral de Redação Institucional
+ * Layer 2 (Specialty): Manual Específico + Formatação Padrão + Exemplos de Referência (ONLY selected format)
+ * Layer 3 (Shared Bases): Autoridades da CRSC + Autoridades Externas + Legislação e Normas
+ * Layer 4 (Demand): Extracted PDFs, form text, event authorities, complementary notes
  */
 function buildPrompts(payload: GenerateRequestPayload): {
   systemInstruction: string;
   userPromptText: string;
 } {
   const docs = (payload.extractedDocuments || []).filter((d) => d.text && d.text.trim());
+  const formatLabels: Record<FormatType, string> = {
+    noticia: 'Notícia Institucional',
+    release: 'Release para Imprensa',
+    cerimonial: 'Roteiro de Cerimonial',
+  };
 
-  let userPromptText = `PRODUÇÃO DE TEXTO INSTITUCIONAL:\nFormato: ${payload.formatType.toUpperCase()}\n`;
-  if (payload.formatType === 'cerimonial' && payload.cerimonialSubtype) {
-    userPromptText += `Modalidade / Subtipo de Cerimonial: ${payload.cerimonialSubtype}\n`;
+  // =========================================================================
+  // SYSTEM INSTRUCTION: CAMADAS 1, 2 E 3 EM ORDEM OBRIGATÓRIA DE CONSULTA
+  // =========================================================================
+  const systemParts: string[] = [
+    `Você é o Redator da Equipe de Comunicação (Ecom) da Coordenadoria de Reintegração Social e Cidadania (CRSC).`,
+    `ORDEM OBRIGATÓRIA DE CONSULTA E HIERARQUIA DE INSTRUÇÕES:\nAntes de redigir, consulte e obedeça rigorosamente às 4 camadas abaixo, nesta exata ordem:\n1) Camada 1 (Base): Manual Geral de Redação Institucional;\n2) Camada 2 (Especialidade): Manual Específico, Formatação Padrão e Exemplos apenas do formato selecionado (${formatLabels[payload.formatType]});\n3) Camada 3 (Bases Compartilhadas): Autoridades da CRSC, Autoridades Externas e Legislação e Normas;\n4) Camada 4 (Demanda): Dados extraídos do pedido, autoridades do evento e notas complementares.`,
+  ];
+
+  // CAMADA 1 (BASE): Manual Geral de Redação Institucional
+  const manualGeralText = payload.manualGeral?.trim() || payload.generalRules?.trim();
+  if (manualGeralText) {
+    systemParts.push(
+      `=== CAMADA 1 (BASE): MANUAL GERAL DE REDAÇÃO INSTITUCIONAL ===\n${manualGeralText}`
+    );
   }
-  userPromptText += `\n`;
+
+  // CAMADA 2 (ESPECIALIDADE): APENAS O FORMATO SELECIONADO
+  const layer2Parts: string[] = [];
+  const mainRules = payload.sectionConfig.rules?.trim();
+  const subRules = payload.subtypeConfig?.rules?.trim();
+  const combinedManual =
+    mainRules && subRules && subRules !== mainRules
+      ? `${mainRules}\n\n[PROTOCOLO DA MODALIDADE: ${payload.subtypeConfig?.title || payload.cerimonialSubtype}]\n${subRules}`
+      : mainRules || subRules || '';
+
+  if (combinedManual) {
+    layer2Parts.push(`[2.1. MANUAL ESPECÍFICO — ${formatLabels[payload.formatType].toUpperCase()}]\n${combinedManual}`);
+  }
+
+  const formatacaoPadrao = payload.sectionConfig.formatting?.trim();
+  if (formatacaoPadrao) {
+    layer2Parts.push(`[2.2. FORMATAÇÃO PADRÃO DO DOCUMENTO — ${formatLabels[payload.formatType].toUpperCase()}]\n${formatacaoPadrao}`);
+  }
+
+  // Regras técnicas inegociáveis para compatibilidade do exportador Word (.docx)
+  if (payload.formatType === 'cerimonial') {
+    layer2Parts.push(
+      `[REGRAS TÉCNICAS DE MARCAÇÃO PARA EXPORTAÇÃO WORD (.docx) — CERIMONIAL]\n` +
+        `- Não faça menção a Governo do Estado, SAP ou Polícia Penal no cabeçalho;\n` +
+        `- Inicie obrigatoriamente com 3 linhas de cabeçalho: (1) ROTEIRO DO MESTRE DE CERIMÔNIAS, (2) Nome do Evento extraído do pedido, (3) Data por extenso e horário (ex: 04 de dezembro de 2026 – 8h30), seguidas de 1 linha em branco;\n` +
+        `- Inicie cada fala do Mestre de Cerimônias com MC: (nunca use "MESTRE DE CERIMÔNIAS:" no corpo);\n` +
+        `- Rubricas e orientações técnicas devem vir em linha própria entre colchetes e em CAIXA ALTA (ex: [INÍCIO DA SOLENIDADE], [EXECUÇÃO DO HINO NACIONAL]);\n` +
+        `- Marque em **negrito** na locução todos os nomes e cargos de autoridades/pessoas e pontos importantes do evento (unidade/equipamento inaugurado, descerramento de placa, assinatura de termos, entregas simbólicas e alertas operacionais);\n` +
+        `- Na composição de mesa / chamada de autoridades, liste exatamente as autoridades informadas para o evento colocando cada autoridade em linha própria em **negrito** (- **Nome Completo – Cargo/Instituição**) com exatamente 2 linhas em branco entre uma autoridade e a próxima; no restante do roteiro, não insira linhas em branco extras.`
+    );
+  } else {
+    layer2Parts.push(
+      `[REGRAS TÉCNICAS DE MARCAÇÃO PARA EXPORTAÇÃO WORD (.docx) — ${payload.formatType.toUpperCase()}]\n` +
+        `- Não faça menção a Governo do Estado, SAP ou Polícia Penal nos cabeçalhos;\n` +
+        `- NÃO insira linhas em branco extras (Enter duplo / \\n\\n) entre parágrafos, títulos ou intertítulos; separe cada linha ou parágrafo por apenas UMA quebra de linha (\\n);\n` +
+        `- 1ª linha: # Título da Matéria;\n` +
+        `- 2ª linha: *Linha fina ou subtítulo completo em itálico*;\n` +
+        `- 3ª linha (assinatura institucional): **Equipe de Comunicação/CRSC**;\n` +
+        `- Intertítulos ao longo do texto (quando houver): ## Intertítulo da Seção;\n` +
+        `- Corpo do texto: parágrafos diretos sem negrito ou itálico desnecessário.`
+    );
+  }
+
+  const mainExamples = payload.sectionConfig.examples?.trim();
+  const subExamples = payload.subtypeConfig?.examples?.trim();
+  const combinedExamples =
+    mainExamples && subExamples && subExamples !== mainExamples
+      ? `${mainExamples}\n\n[EXEMPLO COMPLEMENTAR DA MODALIDADE]\n${subExamples}`
+      : mainExamples || subExamples || '';
+  if (combinedExamples) {
+    layer2Parts.push(`[2.3. EXEMPLOS DE REFERÊNCIA — ${formatLabels[payload.formatType].toUpperCase()}]\n${combinedExamples}`);
+  }
+
+  const refFiles = [
+    ...(payload.referenceFiles || payload.sectionConfig.referenceFiles || []),
+    ...(payload.subtypeConfig?.referenceFiles || []),
+  ];
+  const seenRefIds = new Set<string>();
+  const textExamples = refFiles
+    .filter((r) => {
+      if (!r.extractedText?.trim() || seenRefIds.has(r.id)) return false;
+      seenRefIds.add(r.id);
+      return true;
+    })
+    .map((r) => `[ARQUIVO MODELO ANEXO: ${r.name}]:\n${r.extractedText.trim()}`);
+  if (textExamples.length > 0) {
+    layer2Parts.push(`[2.4. ARQUIVOS MODELO DE REFERÊNCIA]\n${textExamples.join('\n\n---\n\n')}`);
+  }
+
+  if (layer2Parts.length > 0) {
+    systemParts.push(
+      `=== CAMADA 2 (ESPECIALIDADE — SOMENTE ${formatLabels[payload.formatType].toUpperCase()}) ===\n${layer2Parts.join('\n\n')}`
+    );
+  }
+
+  // CAMADA 3 (BASES COMPARTILHADAS)
+  systemParts.push(
+    `=== CAMADA 3 (BASES COMPARTILHADAS — FONTE OFICIAL DE CONSULTA) ===\n${buildSharedBasesSection({
+      organogramaCrsc: payload.organogramaCrsc,
+      autoridadesCrscRaw: payload.autoridadesCrscRaw,
+      autoridadesOficialRaw: payload.autoridadesOficialRaw,
+      authoritiesCRSC: payload.authoritiesCRSC,
+      authoritiesOfficial: payload.authoritiesOfficial,
+      legislacaoGeral: payload.legislacaoGeral,
+      fallbackLegislation: payload.sectionConfig.legislation,
+    })}`
+  );
+
+  const systemInstruction = systemParts.join('\n\n');
+
+  // =========================================================================
+  // USER PROMPT: CAMADA 4 (DEMANDA ATUAL)
+  // =========================================================================
+  let userPromptText = `=== CAMADA 4 (DEMANDA): DADOS DA SOLICITAÇÃO ATUAL ===\nFormato solicitado: ${formatLabels[payload.formatType]}`;
+  if (payload.formatType === 'cerimonial' && payload.cerimonialSubtype) {
+    userPromptText += `\nModalidade de Cerimonial: ${payload.subtypeConfig?.title || payload.cerimonialSubtype}`;
+  }
+  userPromptText += `\n\n`;
 
   if (docs.length > 1) {
-    userPromptText += `[DOCUMENTOS ANEXOS DA SOLICITAÇÃO - TEXTO EXTRAÍDO LOCALMENTE (${docs.length} ARQUIVOS)]:\n`;
-    userPromptText += `Realize o cruzamento detalhado de todos os fatos, nomes, locais, dados numéricos e objetivos de todos os documentos abaixo para compor uma peça institucional integrada e completa.\n\n`;
+    userPromptText += `[DOCUMENTOS ANEXOS DA SOLICITAÇÃO (${docs.length} ARQUIVOS EXTRAÍDOS LOCALMENTE)]:\n`;
+    userPromptText += `Realize o cruzamento detalhado de todos os fatos, nomes, locais, dados numéricos e objetivos abaixo:\n\n`;
     docs.forEach((doc, idx) => {
       userPromptText += `--- DOCUMENTO ${idx + 1}: ${doc.name} ---\n${doc.text.trim()}\n\n`;
     });
   } else if (docs.length === 1) {
-    userPromptText += `[DOCUMENTO ANEXO DA SOLICITAÇÃO - TEXTO EXTRAÍDO LOCALMENTE (${docs[0].name})]:\n`;
-    userPromptText += `O conteúdo abaixo foi extraído do Formulário Oficial de Solicitação de Comunicação preenchido pelo setor demandante. Extraia criteriosamente todos os fatos, nomes, datas, locais, números e objetivos contidos nele.\n\n`;
-    userPromptText += `${docs[0].text.trim()}\n\n`;
+    userPromptText += `[DOCUMENTO ANEXO DA SOLICITAÇÃO (${docs[0].name})]:\n${docs[0].text.trim()}\n\n`;
   }
 
   if (payload.rawInputText && payload.rawInputText.trim()) {
-    userPromptText += `[DADOS DO FORMULÁRIO / ENTRADA]:\n${payload.rawInputText.trim()}\n\n`;
+    userPromptText += `[DADOS DO FORMULÁRIO EM TEXTO]:\n${payload.rawInputText.trim()}\n\n`;
   }
 
   if (payload.extraNotes && payload.extraNotes.trim()) {
@@ -208,96 +455,19 @@ function buildPrompts(payload: GenerateRequestPayload): {
   if (payload.formatType === 'cerimonial') {
     const authoritiesListText = payload.cerimonialAuthoritiesText?.trim();
     if (authoritiesListText) {
-      userPromptText += `[AUTORIDADES PRESENTES / PREVISTAS NO CERIMONIAL - INCLUSÃO OBRIGATÓRIA]:\n`;
-      userPromptText += `As autoridades abaixo foram definidas pela equipe da CRSC para este evento e DEVEM constar exatamente na composição de mesa / chamada de autoridades do roteiro, respeitando a ordem e a grafia informadas:\n`;
+      userPromptText += `[AUTORIDADES SELECIONADAS PARA O EVENTO — INCLUSÃO OBRIGATÓRIA]:\n`;
+      userPromptText += `As autoridades abaixo foram definidas pela equipe da CRSC para este evento e DEVEM constar exatamente na composição de mesa / chamada de autoridades do roteiro, respeitando a ordem e a grafia informadas (com 2 linhas em branco entre cada autoridade):\n`;
       userPromptText += `${authoritiesListText}\n\n`;
     } else {
-      userPromptText += `[AUTORIDADES PRESENTES / PREVISTAS NO CERIMONIAL]:\n`;
-      userPromptText += `(Nenhuma lista avulsa preenchida no seletor; utilize as autoridades confirmadas no formulário/solicitação.)\n\n`;
+      userPromptText += `[AUTORIDADES SELECIONADAS PARA O EVENTO]:\n(Nenhuma lista avulsa informada no seletor; utilize estritamente as autoridades confirmadas no formulário/solicitação em conformidade com as Bases Compartilhadas.)\n\n`;
     }
   }
-
-  if (payload.formatType === 'noticia' || payload.formatType === 'release') {
-    userPromptText += `ESTRUTURA E MARCAÇÃO OBRIGATÓRIA DO TEXTO (${payload.formatType.toUpperCase()}):\n`;
-    userPromptText += `REGRAS DE PARSER PARA EXPORTAÇÃO WORD (.docx) — SIGA RIGOROSAMENTE E NÃO INSIRA LINHAS EM BRANCO EXTRAS (Enter duplo) ENTRE PARÁGRAFOS:\n`;
-    userPromptText += `- 1ª linha: # Título da Matéria\n`;
-    userPromptText += `- 2ª linha: *Linha fina ou subtítulo completo em itálico*\n`;
-    userPromptText += `- 3ª linha (assinatura institucional): **Equipe de Comunicação/CRSC**\n`;
-    userPromptText += `- Intertítulos ao longo do texto (quando houver): ## Intertítulo da Seção\n`;
-    userPromptText += `- Corpo do texto: Parágrafos diretos separados por apenas uma quebra de linha (\\n), sem negrito ou itálico desnecessário.\n`;
-    userPromptText += `IMPORTANTE: NÃO faça menção ao Governo do Estado, SAP ou Polícia Penal nos cabeçalhos. O texto deve começar direto na 1ª linha pelo título (# Título), sem linhas vazias antes ou entre blocos.\n`;
-  } else {
-    userPromptText += `ESTRUTURA E MARCAÇÃO OBRIGATÓRIA DO ROTEIRO DE CERIMONIAL:\n`;
-    userPromptText += `1. CABEÇALHO DO DOCUMENTO (exatamente as 3 primeiras linhas, sem cabeçalhos de Governo/SAP/Polícia Penal):\n`;
-    userPromptText += `   - 1ª linha: ROTEIRO DO MESTRE DE CERIMÔNIAS\n`;
-    userPromptText += `   - 2ª linha: Nome oficial do evento extraído da solicitação\n`;
-    userPromptText += `   - 3ª linha: Data por extenso e horário no padrão institucional (ex: 04 de dezembro de 2026 – 8h30 ou 8h)\n`;
-    userPromptText += `   - Separe o cabeçalho do início do roteiro com exatamente 1 linha em branco.\n`;
-    userPromptText += `2. MARCAÇÃO DAS FALAS E RUBRICAS:\n`;
-    userPromptText += `   - Início de cada fala do Mestre de Cerimônias: use exatamente a sigla MC: (ou MC –) antes da fala.\n`;
-    userPromptText += `   - Rubricas e orientações técnicas: sempre em linha própria ou bloco isolado entre colchetes e em CAIXA ALTA (ex: [INÍCIO DA SOLENIDADE], [EXECUÇÃO DO HINO NACIONAL]).\n`;
-    userPromptText += `   - Destaques em **negrito** na locução: marque obrigatoriamente em **negrito** TODOS os nomes e cargos de autoridades/pessoas mencionadas e TODOS os pontos importantes do evento (nome oficial do equipamento/unidade inaugurada, momento do descerramento da placa, assinatura de termos, entregas simbólicas e alertas operacionais).\n`;
-    userPromptText += `3. LISTAGEM DE COMPOSIÇÃO DE MESA / CHAMADA DE AUTORIDADES:\n`;
-    userPromptText += `   - Liste exatamente as autoridades informadas na seção [AUTORIDADES PRESENTES / PREVISTAS NO CERIMONIAL] (quando fornecida) na composição de mesa / chamada de autoridades.\n`;
-    userPromptText += `   - Coloque cada autoridade em sua própria linha iniciada por "- **" e terminada em "**" (ex: - **Nome Completo – Cargo/Instituição**), para renderização em **negrito (Arial 16)**, inserindo exatamente 2 linhas em branco entre uma autoridade e a próxima para anotações manuais durante o evento.\n`;
-    userPromptText += `   - No restante do texto corrido do roteiro, NÃO insira linhas em branco extras entre os parágrafos (use apenas 1 quebra de linha simples \\n).\n`;
-  }
-
-  userPromptText += `\nCITAÇÃO DE AUTORIDADES: Utilize exclusivamente os nomes e cargos informados na solicitação ou nas listas cadastradas na Base de Conhecimento / Organograma da CRSC. Não invente dados não constantes da solicitação.\n`;
 
   if (payload.generatePhotoCaptions && payload.formatType === 'noticia') {
-    userPromptText += `\nAo final da matéria, crie a seção "## Sugestões de Legendas para Fotos" com 3 a 5 legendas contextualizadoras (resumindo passagens do texto, ressaltando o impacto pedagógico ou institucional, e NÃO meramente descritivas da cena visual), sem linhas em branco extras.\n`;
+    userPromptText += `[INSTRUÇÃO ADICIONAL]: Ao final da matéria, crie a seção "## Sugestões de Legendas para Fotos" com 3 a 5 legendas contextualizadoras (resumindo passagens do texto e ressaltando o impacto pedagógico/social, nunca meramente descritivas), sem linhas em branco extras.\n\n`;
   }
 
-  let systemInstruction = `Você é o Redator da Equipe de Comunicação (Ecom) da Coordenadoria de Reintegração Social e Cidadania (CRSC).\n`;
-  systemInstruction += `Sua missão é redigir peças de comunicação institucional, notícias, releases e cerimoniais de alto padrão para a CRSC.\n`;
-  if (payload.formatType === 'cerimonial') {
-    systemInstruction += `OBRIGAÇÕES DE ESTRUTURA E FORMATAÇÃO (CERIMONIAL):\n- Não faça menção a Governo do Estado, SAP ou Polícia Penal no cabeçalho;\n- Inicie obrigatoriamente com 3 linhas de cabeçalho: (1) ROTEIRO DO MESTRE DE CERIMÔNIAS, (2) Nome do Evento extraído do pedido, (3) Data por extenso e horário (ex: 04 de dezembro de 2026 – 8h30), seguidas de 1 linha em branco;\n- Inicie as falas do Mestre de Cerimônias com MC: (nunca use "MESTRE DE CERIMÔNIAS:" no corpo);\n- Rubricas e orientações técnicas devem vir em linha própria entre colchetes e em CAIXA ALTA (ex: [INÍCIO DA SOLENIDADE], [EXECUÇÃO DO HINO NACIONAL]);\n- Marque em **negrito** na locução todos os nomes e cargos de autoridades/pessoas e os pontos importantes do evento (unidade/equipamento inaugurado, descerramento de placa, assinatura de termos, entregas simbólicas e alertas operacionais);\n- Na lista de composição de mesa / chamada de autoridades, utilize exatamente as autoridades informadas em [AUTORIDADES PRESENTES / PREVISTAS NO CERIMONIAL] (quando presentes), colocando cada autoridade em linha própria em **negrito** (- **Nome Completo – Cargo/Instituição**) com exatamente 2 linhas em branco entre uma autoridade e a próxima; no restante do roteiro, não insira linhas em branco extras.\n\n`;
-  } else {
-    systemInstruction += `OBRIGAÇÕES DE ESTRUTURA E FORMATAÇÃO (${payload.formatType.toUpperCase()}):\n- Não faça menção a Governo do Estado, SAP ou Polícia Penal nos cabeçalhos;\n- NÃO insira linhas em branco extras (Enter duplo / \\n\\n) entre parágrafos, títulos ou intertítulos; separe cada linha ou parágrafo por apenas UMA quebra de linha (\\n);\n- 1ª linha: # Título da Matéria;\n- 2ª linha: *Linha fina ou subtítulo completo em itálico*;\n- Assinatura institucional: **Equipe de Comunicação/CRSC**;\n- Intertítulos ao longo do texto: ## Intertítulo da Seção;\n- Corpo do texto: parágrafos diretos sem negrito ou itálico desnecessário.\n\n`;
-  }
-
-  if (payload.organogramaCrsc && payload.organogramaCrsc.trim()) {
-    systemInstruction += `=== ESTRUTURA ADMINISTRATIVA E ORGANOGRAMA DA CRSC (HIERARQUIA, NOMENCLATURAS E REGRAS DE SEGURANÇA OBRIGATÓRIAS) ===\nOriente-se rigorosamente pela estrutura administrativa abaixo para todos os formatos, respeitando exatamente a hierarquia, nomenclaturas oficiais e regras de segurança descritas:\n${payload.organogramaCrsc.trim()}\n\n`;
-  }
-  if (payload.generalRules && payload.generalRules.trim()) {
-    systemInstruction += `=== MANUAL GERAL DE REDAÇÃO INSTITUCIONAL (COMUM A TODOS OS FORMATOS) ===\n${payload.generalRules.trim()}\n\n`;
-  }
-
-  const crscListEntries = parseAuthorityEntries(payload.autoridadesCrscRaw);
-  if (crscListEntries.length > 0) {
-    systemInstruction += `=== AUTORIDADES DA CRSC (CADASTRO ATUAL) ===\n${crscListEntries.map((item) => `• ${formatAuthorityLine(item)}`).join('\n')}\n\n`;
-  }
-  const oficialListEntries = parseAuthorityEntries(payload.autoridadesOficialRaw);
-  if (oficialListEntries.length > 0) {
-    systemInstruction += `=== AUTORIDADES PPESP E SAP (CADASTRO ATUAL) ===\n${oficialListEntries.map((item) => `• ${formatAuthorityLine(item)}`).join('\n')}\n\n`;
-  }
-
-  if (payload.authoritiesCRSC && payload.authoritiesCRSC.trim()) {
-    systemInstruction += `=== AUTORIDADES DA CRSC (REFERÊNCIA COMPLEMENTAR) ===\n${payload.authoritiesCRSC.trim()}\n\n`;
-  }
-  if (payload.authoritiesOfficial && payload.authoritiesOfficial.trim()) {
-    systemInstruction += `=== AUTORIDADES PPESP E SAP (REFERÊNCIA COMPLEMENTAR) ===\n${payload.authoritiesOfficial.trim()}\n\n`;
-  }
-  if (payload.sectionConfig.rules?.trim()) {
-    systemInstruction += `=== REGRAS ESPECÍFICAS PARA ${payload.formatType.toUpperCase()} ===\n${payload.sectionConfig.rules.trim()}\n\n`;
-  }
-  if (payload.sectionConfig.legislation?.trim()) {
-    systemInstruction += `=== LEGISLAÇÃO E PROTOCOLOS ===\n${payload.sectionConfig.legislation.trim()}\n\n`;
-  }
-  if (payload.sectionConfig.examples?.trim()) {
-    systemInstruction += `=== EXEMPLOS DE REFERÊNCIA (MODELO A SEGUIR) ===\n${payload.sectionConfig.examples.trim()}\n\n`;
-  }
-
-  const refFiles = payload.referenceFiles || payload.sectionConfig.referenceFiles || [];
-  if (Array.isArray(refFiles) && refFiles.length > 0) {
-    const textExamples = refFiles
-      .filter((r) => r.extractedText && r.extractedText.trim())
-      .map((r) => `[ARQUIVO DE REFERÊNCIA HOMOLOGADO: ${r.name}]:\n${r.extractedText}`);
-    if (textExamples.length > 0) {
-      systemInstruction += `=== EXEMPLOS EM ARQUIVOS HOMOLOGADOS ===\n${textExamples.join('\n\n---\n\n')}\n\n`;
-    }
-  }
+  userPromptText += `Entregue apenas o texto final pronto para revisão e exportação, obedecendo integralmente às Camadas 1, 2 e 3 acima e sem inventar nenhum nome, cargo ou norma ausente.`;
 
   return { systemInstruction, userPromptText };
 }
@@ -309,23 +479,16 @@ export interface WebChatPromptParams {
   extractedDocuments: ExtractedDocumentInput[];
   rawInputText?: string;
   extraNotes?: string;
-  knowledgeBase: {
-    organograma_crsc?: string;
-    generalRules?: string;
-    authoritiesOfficial?: string;
-    authoritiesCRSC?: string;
-    autoridades_crsc?: string;
-    autoridades_oficial?: string;
+  knowledgeBase: Partial<KnowledgeBase> & {
     noticia: KnowledgeBaseSection;
     release: KnowledgeBaseSection;
     cerimonial: KnowledgeBaseSection;
-    cerimonialSubtypesConfig?: Record<CerimonialSubtype, KnowledgeBaseSection & { title?: string }>;
   };
   generatePhotoCaptions: boolean;
 }
 
 /**
- * Combines all Knowledge Base rules, authorities, format examples, and locally extracted PDF text
+ * Combines all Knowledge Base layers in the mandatory 4-layer hierarchy
  * into a single self-contained prompt ready to paste into a Web Chat.
  */
 export function buildCompleteWebChatPrompt(params: WebChatPromptParams): string {
@@ -351,89 +514,72 @@ export function buildCompleteWebChatPrompt(params: WebChatPromptParams): string 
 
   sections.push(
     `Você é o Redator da Equipe de Comunicação (Ecom) da Coordenadoria de Reintegração Social e Cidadania (CRSC).\n` +
-      `Sua missão é redigir peças de comunicação institucional de alto padrão para a CRSC.\n\n` +
       `FORMATOS SOLICITADOS NESTE PEDIDO: ${selectedFormats.map((f) => formatLabels[f]).join(' + ')}` +
       (selectedFormats.includes('cerimonial') && cerimonialSubtype
         ? ` (Modalidade de Cerimonial: ${
             knowledgeBase.cerimonialSubtypesConfig?.[cerimonialSubtype]?.title || cerimonialSubtype
           })`
-        : '')
+        : '') +
+      `\n\nORDEM OBRIGATÓRIA DE CONSULTA:\n` +
+      `Antes de redigir, consulte e obedeça estritamente às 4 camadas abaixo nesta exata sequência: Camada 1 (Manual Geral) -> Camada 2 (Especialidade apenas dos formatos selecionados) -> Camada 3 (Bases Compartilhadas) -> Camada 4 (Demanda atual).`
   );
 
-  if (knowledgeBase.organograma_crsc?.trim()) {
+  // CAMADA 1 (BASE): Manual Geral de Redação Institucional
+  const manualGeral =
+    knowledgeBase.manual_geral?.trim() || knowledgeBase.generalRules?.trim();
+  if (manualGeral) {
     sections.push(
-      `=== ESTRUTURA ADMINISTRATIVA E ORGANOGRAMA DA CRSC (HIERARQUIA, NOMENCLATURAS E REGRAS DE SEGURANÇA OBRIGATÓRIAS) ===\nOriente-se rigorosamente pela estrutura administrativa abaixo para todos os formatos:\n${knowledgeBase.organograma_crsc.trim()}`
+      `=== CAMADA 1 (BASE): MANUAL GERAL DE REDAÇÃO INSTITUCIONAL (100% DAS GERAÇÕES) ===\n${manualGeral}`
     );
   }
 
-  if (knowledgeBase.generalRules?.trim()) {
-    sections.push(
-      `=== 1. MANUAL GERAL DE REDAÇÃO INSTITUCIONAL (APLICÁVEL A TODOS OS FORMATOS) ===\n${knowledgeBase.generalRules.trim()}`
-    );
-  }
-
-  const authoritiesBlock: string[] = [];
-  const crscListEntries = parseAuthorityEntries(knowledgeBase.autoridades_crsc);
-  if (crscListEntries.length > 0) {
-    authoritiesBlock.push(
-      `[AUTORIDADES DA CRSC]\n${crscListEntries.map((item) => `• ${formatAuthorityLine(item)}`).join('\n')}`
-    );
-  }
-  const oficialListEntries = parseAuthorityEntries(knowledgeBase.autoridades_oficial);
-  if (oficialListEntries.length > 0) {
-    authoritiesBlock.push(
-      `[AUTORIDADES PPESP E SAP]\n${oficialListEntries.map((item) => `• ${formatAuthorityLine(item)}`).join('\n')}`
-    );
-  }
-  if (knowledgeBase.authoritiesCRSC?.trim()) {
-    authoritiesBlock.push(
-      `[AUTORIDADES DA CRSC - REFERÊNCIA COMPLEMENTAR]\n${knowledgeBase.authoritiesCRSC.trim()}`
-    );
-  }
-  if (knowledgeBase.authoritiesOfficial?.trim()) {
-    authoritiesBlock.push(
-      `[AUTORIDADES PPESP E SAP - REFERÊNCIA COMPLEMENTAR]\n${knowledgeBase.authoritiesOfficial.trim()}`
-    );
-  }
-  if (authoritiesBlock.length > 0) {
-    sections.push(
-      `=== 2. AUTORIDADES E PRECEDÊNCIA ===\n${authoritiesBlock.join('\n\n')}`
-    );
-  }
-
-  // Format-specific rules, legislation, examples, and reference files
+  // CAMADA 2 (ESPECIALIDADE): APENAS OS FORMATOS SELECIONADOS
   const formatBlocks: string[] = [];
   for (const fmt of selectedFormats) {
-    const sectionCfg =
-      fmt === 'cerimonial' && cerimonialSubtype && knowledgeBase.cerimonialSubtypesConfig?.[cerimonialSubtype]
-        ? knowledgeBase.cerimonialSubtypesConfig[cerimonialSubtype]
-        : knowledgeBase[fmt];
+    const resolved = resolveFormatLayerFields(knowledgeBase, fmt, cerimonialSubtype);
+    const parts: string[] = [`--- FORMATO SELECIONADO: ${formatLabels[fmt].toUpperCase()} ---`];
 
-    const parts: string[] = [`--- REGRAS E REFERÊNCIAS: ${formatLabels[fmt].toUpperCase()} ---`];
-    if (sectionCfg.rules?.trim()) {
-      parts.push(`[REGRAS ESPECÍFICAS]\n${sectionCfg.rules.trim()}`);
+    if (resolved.manual) {
+      parts.push(`[Manual Específico de Redação]\n${resolved.manual}`);
     }
-    if (sectionCfg.legislation?.trim()) {
-      parts.push(`[LEGISLAÇÃO E PROTOCOLOS]\n${sectionCfg.legislation.trim()}`);
+    if (resolved.formatting) {
+      parts.push(`[Formatação Padrão do Documento]\n${resolved.formatting}`);
     }
-    if (sectionCfg.examples?.trim()) {
-      parts.push(`[EXEMPLO DE REFERÊNCIA APROVADO]\n${sectionCfg.examples.trim()}`);
+    if (resolved.examples) {
+      parts.push(`[Exemplos de Referência]\n${resolved.examples}`);
     }
-    const refFiles = sectionCfg.referenceFiles || [];
-    const refTexts = refFiles
-      .filter((r) => r.extractedText && r.extractedText.trim())
-      .map((r) => `[ARQUIVO DE REFERÊNCIA HOMOLOGADO: ${r.name}]\n${r.extractedText.trim()}`);
-    if (refTexts.length > 0) {
-      parts.push(`[ARQUIVOS DE REFERÊNCIA ANEXOS]\n${refTexts.join('\n\n')}`);
+    if (resolved.referenceFiles.length > 0) {
+      const refTexts = resolved.referenceFiles.map(
+        (r) => `[Arquivo Modelo Anexo: ${r.name}]\n${r.extractedText.trim()}`
+      );
+      parts.push(`[Arquivos Modelo Anexos]\n${refTexts.join('\n\n')}`);
     }
     formatBlocks.push(parts.join('\n\n'));
   }
 
   if (formatBlocks.length > 0) {
-    sections.push(`=== 3. DIRETRIZES E MODELOS POR FORMATO SOLICITADO ===\n${formatBlocks.join('\n\n')}`);
+    sections.push(
+      `=== CAMADA 2 (ESPECIALIDADE — APENAS FORMATOS SELECIONADOS) ===\n${formatBlocks.join('\n\n')}`
+    );
   }
 
-  // Request data (extracted PDFs + raw text + complementary notes)
+  // CAMADA 3 (BASES COMPARTILHADAS)
+  sections.push(
+    `=== CAMADA 3 (BASES COMPARTILHADAS — FONTE OFICIAL DE CONSULTA) ===\n${buildSharedBasesSection({
+      organogramaCrsc: knowledgeBase.organograma_crsc,
+      autoridadesCrscRaw: knowledgeBase.autoridades_crsc,
+      autoridadesOficialRaw: knowledgeBase.autoridades_oficial,
+      authoritiesCRSC: knowledgeBase.authoritiesCRSC,
+      authoritiesOfficial: knowledgeBase.authoritiesOfficial,
+      legislacaoGeral: knowledgeBase.legislacao_geral,
+      fallbackLegislation:
+        knowledgeBase.cerimonial?.legislation ||
+        knowledgeBase.noticia?.legislation ||
+        knowledgeBase.release?.legislation,
+    })}`
+  );
+
+  // CAMADA 4 (DEMANDA)
   const inputBlocks: string[] = [];
   if (docs.length > 0) {
     docs.forEach((doc, idx) => {
@@ -452,25 +598,25 @@ export function buildCompleteWebChatPrompt(params: WebChatPromptParams): string 
     const cleanCerimonialAuth = cerimonialAuthoritiesText?.trim();
     if (cleanCerimonialAuth) {
       inputBlocks.push(
-        `[AUTORIDADES PRESENTES / PREVISTAS NO CERIMONIAL (USO OBRIGATÓRIO NA COMPOSIÇÃO DE MESA / CHAMADA)]\n` +
+        `[AUTORIDADES SELECIONADAS PARA O EVENTO (USO OBRIGATÓRIO NA COMPOSIÇÃO DE MESA / CHAMADA)]\n` +
           `As autoridades listadas abaixo DEVEM constar exatamente na composição de mesa / chamada de autoridades do roteiro, em negrito (Arial 16) e separadas por 2 linhas em branco:\n` +
           cleanCerimonialAuth
       );
     } else {
       inputBlocks.push(
-        `[AUTORIDADES PRESENTES / PREVISTAS NO CERIMONIAL]\n` +
-          `(Nenhuma autoridade específica inserida no seletor; utilizar as autoridades constantes da solicitação.)`
+        `[AUTORIDADES SELECIONADAS PARA O EVENTO]\n` +
+          `(Nenhuma autoridade específica inserida no seletor; utilizar estritamente as autoridades constantes da solicitação em conformidade com as Bases Compartilhadas.)`
       );
     }
   }
 
   sections.push(
-    `=== 4. DADOS DA SOLICITAÇÃO ATUAL ===\n${
+    `=== CAMADA 4 (DEMANDA): DADOS DA SOLICITAÇÃO ATUAL ===\n${
       inputBlocks.length > 0 ? inputBlocks.join('\n\n') : '(Nenhum texto adicional fornecido.)'
     }`
   );
 
-  // Output formatting rules
+  // REGRAS FINAIS DE SAÍDA E MARCAÇÃO
   const delimiterMap: Record<FormatType, string> = {
     noticia: '=== NOTÍCIA ===',
     release: '=== RELEASE ===',
@@ -478,7 +624,7 @@ export function buildCompleteWebChatPrompt(params: WebChatPromptParams): string 
   };
 
   const outputInstructions: string[] = [
-    `=== 5. INSTRUÇÕES FINAIS DE ENTREGA ===`,
+    `=== INSTRUÇÕES FINAIS DE ENTREGA ===`,
     `- Produza na íntegra: ${selectedFormats.map((f) => formatLabels[f]).join(', ')}.`,
   ];
 
@@ -514,9 +660,9 @@ export function buildCompleteWebChatPrompt(params: WebChatPromptParams): string 
         `  2. Corpo do roteiro:\n` +
         `     • Início das falas do Mestre de Cerimônias com a marcação exata: MC: (ou MC –).\n` +
         `     • Rubricas e orientações técnicas sempre em linha própria ou bloco isolado entre colchetes e em CAIXA ALTA (ex: [INÍCIO DA SOLENIDADE], [EXECUÇÃO DO HINO NACIONAL]).\n` +
-        `     • Marque em **negrito** na locução todos os nomes e cargos de autoridades/pessoas mencionadas e pontos importantes do evento (unidade/equipamento inaugurado, descerramento de placa, assinatura de termos, entregas simbólicas e alertas operacionais).\n` +
+        `     • Marque em **negrito** na locução todos os nomes e cargos de autoridades/pessoas mencionadas e pontos importantes do evento.\n` +
         `  3. Listagem de composição de mesa / chamada de autoridades:\n` +
-        `     • Liste exatamente as autoridades informadas na seção [AUTORIDADES PRESENTES / PREVISTAS NO CERIMONIAL] (quando preenchida), respeitando a ordem e a grafia.\n` +
+        `     • Liste exatamente as autoridades informadas na seção [AUTORIDADES SELECIONADAS PARA O EVENTO] (quando preenchida), respeitando a ordem e a grafia.\n` +
         `     • Coloque cada autoridade em linha própria em **negrito** (- **Nome Completo – Cargo/Instituição**), para renderização em Arial 16 negrito, com exatamente 2 linhas em branco entre uma autoridade e a próxima para anotações manuais no evento.\n` +
         `     • No restante do texto corrido do roteiro, não insira linhas em branco extras entre os parágrafos.`
     );
@@ -529,7 +675,7 @@ export function buildCompleteWebChatPrompt(params: WebChatPromptParams): string 
   }
 
   outputInstructions.push(
-    `- Utilize exclusivamente os nomes e cargos informados na solicitação ou nas listas cadastradas na Base de Conhecimento / Organograma da CRSC. Não invente dados ausentes na solicitação.`
+    `- Utilize exclusivamente os nomes, cargos e dispositivos legais constantes nas Bases Compartilhadas (Camada 3) ou nos dados da Demanda (Camada 4). Nunca invente informações ausentes.`
   );
 
   sections.push(outputInstructions.join('\n'));
@@ -959,23 +1105,51 @@ export function buildIndividualReportWebChatPrompt(params: {
   headerType: IndividualReportHeaderType;
   reportIdCode: string;
   rawTopics: string;
+  knowledgeBase?: KnowledgeBase;
 }): string {
-  const { goal, action, headerType, reportIdCode, rawTopics } = params;
-  return (
-    `Você é o redator administrativo oficial da Equipe de Comunicação (Ecom) da Coordenadoria de Reintegração Social e Cidadania (CRSC).\n\n` +
-    `TAREFA: Redigir um ${headerType} formal, impessoal, objetivo e fiel aos fatos, seguindo o padrão oficial da administração pública paulista para prestação de contas institucional e arquivamento de metas.\n\n` +
-    `DADOS DA META VINCULADA:\n` +
-    `- Tipo de Documento: ${headerType}\n` +
-    `- Identificador: ${reportIdCode || '0001'}\n` +
-    `- ${goal.number}: ${goal.title}\n` +
-    `- ${action.code}: ${action.title} (Prazo: ${action.deadlineLabel})\n\n` +
-    `APONTAMENTOS / TÓPICOS BRUTOS FORNECIDOS PELO SERVIDOR:\n${rawTopics.trim()}\n\n` +
-    `REGRAS DE REDAÇÃO:\n` +
-    `- Utilize linguagem administrativa formal, impessoal (3ª pessoa ou voz passiva analítica), clara e objetiva.\n` +
-    `- NÃO invente datas, nomes, valores ou números ausentes dos apontamentos.\n` +
-    `- NÃO insira cabeçalhos de outros órgãos (Governo do Estado, SAP, Polícia Penal etc.) nem bloco de assinatura no corpo do texto, pois o sistema já monta o cabeçalho e a assinatura na exportação.\n` +
-    `- Entregue apenas os parágrafos do corpo do relatório prontos para revisão.`
+  const { goal, action, headerType, reportIdCode, rawTopics, knowledgeBase } = params;
+  const manualGeral =
+    knowledgeBase?.manual_geral?.trim() || knowledgeBase?.generalRules?.trim();
+  const sharedBases = knowledgeBase
+    ? buildSharedBasesSection({
+        organogramaCrsc: knowledgeBase.organograma_crsc,
+        autoridadesCrscRaw: knowledgeBase.autoridades_crsc,
+        autoridadesOficialRaw: knowledgeBase.autoridades_oficial,
+        authoritiesCRSC: knowledgeBase.authoritiesCRSC,
+        authoritiesOfficial: knowledgeBase.authoritiesOfficial,
+        legislacaoGeral: knowledgeBase.legislacao_geral,
+      })
+    : '';
+
+  const parts: string[] = [
+    `Você é o redator administrativo oficial da Equipe de Comunicação (Ecom) da Coordenadoria de Reintegração Social e Cidadania (CRSC).`,
+    `TAREFA: Redigir um ${headerType} formal, impessoal, objetivo e fiel aos fatos, seguindo o padrão oficial da administração pública paulista para prestação de contas institucional e arquivamento de metas.`,
+  ];
+
+  if (manualGeral) {
+    parts.push(
+      `=== CAMADA 1 (BASE): MANUAL GERAL DE REDAÇÃO INSTITUCIONAL ===\n${manualGeral}`
+    );
+  }
+  if (sharedBases) {
+    parts.push(`=== CAMADA 3 (BASES COMPARTILHADAS) ===\n${sharedBases}`);
+  }
+
+  parts.push(
+    `=== CAMADA 4 (DEMANDA): DADOS DA META E APONTAMENTOS ===\n` +
+      `- Tipo de Documento: ${headerType}\n` +
+      `- Identificador: ${reportIdCode || '0001'}\n` +
+      `- ${goal.number}: ${goal.title}\n` +
+      `- ${action.code}: ${action.title} (Prazo: ${action.deadlineLabel})\n\n` +
+      `APONTAMENTOS / TÓPICOS BRUTOS FORNECIDOS PELO SERVIDOR:\n${rawTopics.trim()}\n\n` +
+      `REGRAS DE REDAÇÃO:\n` +
+      `- Utilize linguagem administrativa formal, impessoal (3ª pessoa ou voz passiva analítica), clara e objetiva.\n` +
+      `- NÃO invente datas, nomes, valores, cargos ou dispositivos legais ausentes dos apontamentos ou das Bases Compartilhadas.\n` +
+      `- NÃO insira cabeçalhos de outros órgãos (Governo do Estado, SAP, Polícia Penal etc.) nem bloco de assinatura no corpo do texto, pois o sistema já monta o cabeçalho e a assinatura na exportação.\n` +
+      `- Entregue apenas os parágrafos do corpo do relatório prontos para revisão.`
   );
+
+  return parts.join('\n\n');
 }
 
 /**
@@ -993,16 +1167,41 @@ export async function draftIndividualActionReportWithAI(params: {
   modelSelection?: GeminiModelSelection;
   onFallbackNotice?: (msg: string) => void;
 }): Promise<GenerateTextResult> {
-  const systemInstruction =
+  const manualGeral =
+    params.knowledgeBase.manual_geral?.trim() || params.knowledgeBase.generalRules?.trim();
+  const systemParts = [
     'Você é especialista em redação oficial da administração pública (Manual de Redação da Presidência / Padrão Administrativo CRSC). ' +
-    'Escreva de forma estritamente impessoal, formal, concisa e objetiva, sem inventar fatos e sem incluir cabeçalhos externos ou assinaturas.';
+      'Escreva de forma estritamente impessoal, formal, concisa e objetiva, sem inventar fatos e sem incluir cabeçalhos externos ou assinaturas.',
+  ];
+  if (manualGeral) {
+    systemParts.push(
+      `=== CAMADA 1 (BASE): MANUAL GERAL DE REDAÇÃO INSTITUCIONAL ===\n${manualGeral}`
+    );
+  }
+  systemParts.push(
+    `=== CAMADA 3 (BASES COMPARTILHADAS) ===\n${buildSharedBasesSection({
+      organogramaCrsc: params.knowledgeBase.organograma_crsc,
+      autoridadesCrscRaw: params.knowledgeBase.autoridades_crsc,
+      autoridadesOficialRaw: params.knowledgeBase.autoridades_oficial,
+      authoritiesCRSC: params.knowledgeBase.authoritiesCRSC,
+      authoritiesOfficial: params.knowledgeBase.authoritiesOfficial,
+      legislacaoGeral: params.knowledgeBase.legislacao_geral,
+    })}`
+  );
 
-  const userPromptText = buildIndividualReportWebChatPrompt(params);
+  const userPromptText =
+    `=== CAMADA 4 (DEMANDA): DADOS DA META E APONTAMENTOS ===\n` +
+    `- Tipo de Documento: ${params.headerType}\n` +
+    `- Identificador: ${params.reportIdCode || '0001'}\n` +
+    `- ${params.goal.number}: ${params.goal.title}\n` +
+    `- ${params.action.code}: ${params.action.title} (Prazo: ${params.action.deadlineLabel})\n\n` +
+    `APONTAMENTOS / TÓPICOS BRUTOS FORNECIDOS PELO SERVIDOR:\n${params.rawTopics.trim()}\n\n` +
+    `Entregue apenas os parágrafos do corpo do relatório prontos para revisão.`;
 
   return runGeminiWithCascade({
     context: 'administrative',
     modelSelection: params.modelSelection || params.knowledgeBase.defaultAdminModel || 'auto',
-    systemInstruction,
+    systemInstruction: systemParts.join('\n\n'),
     userPromptText,
     geminiKey: params.knowledgeBase.gemini_key,
     serverHasEnvKey: params.serverHasEnvKey,
@@ -1025,41 +1224,57 @@ function buildDesignStudioPrompts(params: {
 }): { systemInstruction: string; userPromptText: string } {
   const { briefingText, knowledgeBase } = params;
 
-  const organograma = knowledgeBase.organograma_crsc?.trim();
+  const manualGeral =
+    knowledgeBase.manual_geral?.trim() || knowledgeBase.generalRules?.trim();
   const arteManual = knowledgeBase.arte_manual?.trim();
-  const arteDecretos = knowledgeBase.arte_decretos?.trim();
+  const arteFormatacao =
+    knowledgeBase.arte_formatacao?.trim() || knowledgeBase.arte_decretos?.trim();
   const arteExemplos = knowledgeBase.arte_exemplos?.trim();
 
-  const systemParts = [
+  const systemParts: string[] = [
     'Você é o Diretor de Arte Sênior e Estrategista de Design Institucional da Equipe de Comunicação (Ecom) da Coordenadoria de Reintegração Social e Cidadania (CRSC), vinculada à Polícia Penal e à Secretaria da Administração Penitenciária (SAP) do Governo do Estado de São Paulo.',
     'Sua missão é transformar pedidos e briefings de comunicação em um guia prático, estruturado e pronto para o designer operacionalizar no Adobe Photoshop, Adobe Illustrator ou Canva.',
-    'REGRAS VISUAIS E DE LINGUAGEM INEGOCIÁVEIS:',
-    '- Evite clichês estigmatizantes (NUNCA sugira grades, algemas, correntes, celas escuras ou estereótipos prisionais). Priorize humanização, cidadania, trabalho, qualificação profissional, educação, acolhimento e dignidade.',
-    '- Não invente datas, horários, endereços, links, nomes de palestrantes ou parceiros ausentes no briefing. Quando algum dado estiver ausente (ex: QR Code/link ou palestrantes), indique explicitamente de forma objetiva.',
-    '- Nos prompts do Adobe Firefly, escreva obrigatoriamente em INGLÊS, com estética fotográfica/vetorial institucional limpa, profissional e humanizada.',
-    '- Responda ESTRITAMENTE com um objeto JSON válido (sem markdown extra fora do JSON, sem comentários) seguindo exatamente o esquema especificado.',
+    'ORDEM OBRIGATÓRIA DE CONSULTA:\n1) Camada 1 (Base): Manual Geral de Redação Institucional;\n2) Camada 2 (Especialidade — Artes / Design): Manual Específico de Criação, Formatação Padrão / Régua de Logos e Exemplos de Referência;\n3) Camada 3 (Bases Compartilhadas): Autoridades da CRSC, Autoridades Externas e Legislação e Normas;\n4) Camada 4 (Demanda): Dados do briefing recebido.',
+    'REGRAS VISUAIS E DE LINGUAGEM INEGOCIÁVEIS:\n- Evite clichês estigmatizantes (NUNCA sugira grades, algemas, correntes, celas escuras ou estereótipos prisionais). Priorize humanização, cidadania, trabalho, qualificação profissional, educação, acolhimento e dignidade.\n- Não invente datas, horários, endereços, links, nomes de palestrantes, cargos ou normas ausentes no briefing e nas Bases Compartilhadas.\n- Nos prompts do Adobe Firefly, escreva obrigatoriamente em INGLÊS, com estética fotográfica/vetorial institucional limpa, profissional e humanizada.\n- Responda ESTRITAMENTE com um objeto JSON válido (sem markdown extra fora do JSON, sem comentários) seguindo exatamente o esquema especificado.',
   ];
 
-  if (organograma) {
+  // CAMADA 1 (BASE)
+  if (manualGeral) {
     systemParts.push(
-      `\n=== ESTRUTURA ADMINISTRATIVA E ORGANOGRAMA DA CRSC (REFERÊNCIA OBRIGATÓRIA) ===\n${organograma}`
+      `=== CAMADA 1 (BASE): MANUAL GERAL DE REDAÇÃO INSTITUCIONAL ===\n${manualGeral}`
     );
   }
+
+  // CAMADA 2 (ESPECIALIDADE: ARTES / DESIGN)
+  const layer2DesignParts: string[] = [];
   if (arteManual) {
-    systemParts.push(
-      `\n=== MANUAL DE IDENTIDADE VISUAL E DIRETRIZES GRÁFICAS ===\n${arteManual}`
-    );
+    layer2DesignParts.push(`[2.1. MANUAL ESPECÍFICO DE CRIAÇÃO — ARTES / DESIGN]\n${arteManual}`);
   }
-  if (arteDecretos) {
-    systemParts.push(
-      `\n=== REGRAS DE APLICAÇÃO DE MARCAS E RÉGUA DE LOGOS ===\n${arteDecretos}`
+  if (arteFormatacao) {
+    layer2DesignParts.push(
+      `[2.2. FORMATAÇÃO PADRÃO DO DOCUMENTO — RÉGUA DE LOGOS E SAÍDA GRÁFICA]\n${arteFormatacao}`
     );
   }
   if (arteExemplos) {
+    layer2DesignParts.push(`[2.3. EXEMPLOS DE REFERÊNCIA — ARTES / DESIGN]\n${arteExemplos}`);
+  }
+  if (layer2DesignParts.length > 0) {
     systemParts.push(
-      `\n=== EXEMPLOS DE BRIEFINGS E LEGENDAS APROVADAS ===\n${arteExemplos}`
+      `=== CAMADA 2 (ESPECIALIDADE — SOMENTE ARTES / DESIGN) ===\n${layer2DesignParts.join('\n\n')}`
     );
   }
+
+  // CAMADA 3 (BASES COMPARTILHADAS)
+  systemParts.push(
+    `=== CAMADA 3 (BASES COMPARTILHADAS — FONTE OFICIAL DE CONSULTA) ===\n${buildSharedBasesSection({
+      organogramaCrsc: knowledgeBase.organograma_crsc,
+      autoridadesCrscRaw: knowledgeBase.autoridades_crsc,
+      autoridadesOficialRaw: knowledgeBase.autoridades_oficial,
+      authoritiesCRSC: knowledgeBase.authoritiesCRSC,
+      authoritiesOfficial: knowledgeBase.authoritiesOfficial,
+      legislacaoGeral: knowledgeBase.legislacao_geral,
+    })}`
+  );
 
   const schemaSpec = `{
   "copyLayers": {
@@ -1110,10 +1325,10 @@ function buildDesignStudioPrompts(params: {
 }`;
 
   const userPromptText =
-    `BRIEFING / SOLICITAÇÃO DE ARTE RECEBIDA:\n` +
+    `=== CAMADA 4 (DEMANDA): BRIEFING / SOLICITAÇÃO DE ARTE RECEBIDA ===\n` +
     `"""\n${briefingText.trim()}\n"""\n\n` +
     `TAREFA:\n` +
-    `Analise o briefing acima cruzando com as diretrizes da Base de Conhecimento (Artes / Design) e o Organograma da CRSC.\n` +
+    `Analise o briefing acima obedecendo à ordem das Camadas 1, 2 e 3 (Manual Geral, Artes/Design e Bases Compartilhadas).\n` +
     `Identifique as mídias solicitadas (Cartaz A3, Folheto, E-flyer, Post Instagram, Banner, Convite, etc.).\n` +
     `- Para peças impressas, recomende Illustrator, CMYK, 300 DPI, sangria (3mm-5mm) e PDF/X-1a.\n` +
     `- Para peças digitais, recomende Photoshop / Illustrator / Canva, RGB, dimensões exatas em pixels (como 1080x1350px para Feed Instagram e 1080x1920px para E-flyer/Stories) e margem de segurança.\n` +
@@ -1121,7 +1336,7 @@ function buildDesignStudioPrompts(params: {
     `Retorne ESTRITAMENTE um JSON válido seguindo este esquema:\n${schemaSpec}`;
 
   return {
-    systemInstruction: systemParts.join('\n'),
+    systemInstruction: systemParts.join('\n\n'),
     userPromptText,
   };
 }

@@ -45,6 +45,7 @@ interface SettingsPageProps {
   solicitacoesArquivadas?: PendingRequestItem[];
   serverHasEnvKey: boolean;
   isSyncingSheets: boolean;
+  isCloudLoaded: boolean;
   onUpdateKnowledgeBase: (kb: KnowledgeBase) => void;
   onUpdateHistory: (items: DraftHistoryItem[]) => void;
   onUpdateGoals2027: (goals: Goal2027[]) => void;
@@ -66,6 +67,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   solicitacoesArquivadas,
   serverHasEnvKey,
   isSyncingSheets,
+  isCloudLoaded,
   onUpdateKnowledgeBase,
   onUpdateHistory,
   onUpdateGoals2027,
@@ -277,20 +279,24 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           <button
             type="button"
             onClick={handlePushSheets}
-            disabled={isSyncingSheets || !knowledgeBase.appsScriptUrl?.trim()}
+            disabled={!isCloudLoaded || isSyncingSheets || !(knowledgeBase.appsScriptUrl?.trim() || DEFAULT_GAS_URL)}
             className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-xs font-semibold bg-[#4C1D24] hover:bg-[#632630] text-white transition-colors disabled:opacity-45 cursor-pointer"
           >
             <RefreshCw
               className={`w-3.5 h-3.5 ${isSyncingSheets ? 'animate-spin' : ''}`}
               strokeWidth={1.75}
             />
-            <span>Forçar Sincronização para Planilha</span>
+            <span>
+              {!isCloudLoaded
+                ? 'Aguardando leitura inicial da nuvem...'
+                : 'Forçar Sincronização para Planilha'}
+            </span>
           </button>
 
           <button
             type="button"
             onClick={handlePullSheets}
-            disabled={isSyncingSheets || !knowledgeBase.appsScriptUrl?.trim()}
+            disabled={isSyncingSheets || !(knowledgeBase.appsScriptUrl?.trim() || DEFAULT_GAS_URL)}
             className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-xs font-semibold bg-white hover:bg-[#F8F7F6] text-[#4C1D24] border border-[#854D0E] transition-colors disabled:opacity-45 cursor-pointer"
           >
             <Download className="w-3.5 h-3.5" strokeWidth={1.75} />

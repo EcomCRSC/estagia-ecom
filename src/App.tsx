@@ -60,6 +60,7 @@ import {
 import { extractMonthFromRecord } from './utils/dateUtils';
 import { checkServerStatus, ServerStatus } from './services/geminiService';
 import {
+  DEFAULT_GAS_URL,
   pullAllFromSheets,
   pushAllToSheets,
 } from './services/sheetsSyncService';
@@ -128,11 +129,12 @@ export default function App() {
   );
   const [isRefreshingSolicitacoes, setIsRefreshingSolicitacoes] = useState<boolean>(false);
   const [isSyncingSheets, setIsSyncingSheets] = useState<boolean>(false);
+  const [isCloudLoaded, setIsCloudLoaded] = useState<boolean>(false);
+  const isCloudLoadedRef = useRef<boolean>(false);
   const [cloudSyncStatus, setCloudSyncStatus] = useState<CloudSyncStatus>(() => {
     const initialKb = loadKnowledgeBase();
-    return initialKb.appsScriptUrl?.trim().startsWith('https://')
-      ? 'synced'
-      : 'unconfigured';
+    const url = (initialKb.appsScriptUrl?.trim() || DEFAULT_GAS_URL).trim();
+    return url.startsWith('https://') ? 'syncing' : 'unconfigured';
   });
   const [cloudSyncError, setCloudSyncError] = useState<string | null>(null);
 
@@ -197,8 +199,13 @@ export default function App() {
   }, []);
 
   const performCloudPush = useCallback(async (seqAtDispatch?: number) => {
+    // Regra "Ler Antes de Salvar": proibição estrita de POST antes de concluir o GET inicial
+    if (!isCloudLoadedRef.current) {
+      return;
+    }
+
     const snapshot = latestDataRef.current;
-    const url = snapshot.knowledgeBase.appsScriptUrl?.trim() || '';
+    const url = (snapshot.knowledgeBase.appsScriptUrl?.trim() || DEFAULT_GAS_URL).trim();
     if (!url || !url.startsWith('https://')) {
       setCloudSyncStatus('unconfigured');
       return;
@@ -221,6 +228,7 @@ export default function App() {
       setKnowledgeBase((prev) => {
         const next = { ...prev, lastSyncAt: syncedAt };
         saveKnowledgeBase(next);
+        latestDataRef.current = { ...latestDataRef.current, knowledgeBase: next };
         return next;
       });
       if (seqAtDispatch === undefined || syncSeqRef.current === seqAtDispatch) {
@@ -239,15 +247,20 @@ export default function App() {
 
   const scheduleAutoSync = useCallback(
     (overrideAppsScriptUrl?: string) => {
+      // Proibição estrita: nunca disparar auto-sync (POST) enquanto isCloudLoaded for false
+      if (!isCloudLoadedRef.current) {
+        return;
+      }
+
       if (autoSyncTimerRef.current !== null) {
         window.clearTimeout(autoSyncTimerRef.current);
       }
 
-      const targetUrl = (
+      const rawOverride =
         overrideAppsScriptUrl !== undefined
-          ? overrideAppsScriptUrl
-          : latestDataRef.current.knowledgeBase.appsScriptUrl || ''
-      ).trim();
+          ? overrideAppsScriptUrl.trim()
+          : latestDataRef.current.knowledgeBase.appsScriptUrl?.trim() || '';
+      const targetUrl = rawOverride || DEFAULT_GAS_URL;
 
       if (!targetUrl || !targetUrl.startsWith('https://')) {
         setCloudSyncStatus('unconfigured');
@@ -262,6 +275,9 @@ export default function App() {
 
       autoSyncTimerRef.current = window.setTimeout(() => {
         autoSyncTimerRef.current = null;
+        if (!isCloudLoadedRef.current) {
+          return;
+        }
         performCloudPush(currentSeq).catch(() => {
           // Error state already captured in performCloudPush
         });
@@ -387,12 +403,106 @@ export default function App() {
     scheduleAutoSync();
   };
 
-  const handleRefreshSolicitacoesFromSheets = useCallback(async () => {
-    // Avoid overwriting local pending deletions/archives that haven't pushed yet
-    if (autoSyncTimerRef.current !== null || isSyncingSheetsRef.current) {
+  const applyCloudPayloadToState = useCallback(
+    (pulled: Awaited<ReturnType<typeof pullAllFromSheets>>, activeUrl: string) => {
+      if (pulled.knowledgeBase) {
+        const merged = mergeKnowledgeBaseWithDefaults({
+          ...pulled.knowledgeBase,
+          appsScriptUrl: activeUrl,
+          lastSyncAt: pulled.syncedAt || new Date().toISOString(),
+        });
+        setKnowledgeBase(merged);
+        saveKnowledgeBase(merged);
+        latestDataRef.current = { ...latestDataRef.current, knowledgeBase: merged };
+      } else {
+        const updated = mergeKnowledgeBaseWithDefaults({
+          ...latestDataRef.current.knowledgeBase,
+          appsScriptUrl: activeUrl,
+          lastSyncAt: pulled.syncedAt || new Date().toISOString(),
+        });
+        setKnowledgeBase(updated);
+        saveKnowledgeBase(updated);
+        latestDataRef.current = { ...latestDataRef.current, knowledgeBase: updated };
+      }
+
+      if (pulled.goals2027 && pulled.goals2027.length > 0) {
+        const normalizedGoals = normalizeGoals2027(pulled.goals2027);
+        setGoals2027(normalizedGoals);
+        saveGoals2027(normalizedGoals);
+        latestDataRef.current = { ...latestDataRef.current, goals2027: normalizedGoals };
+      }
+
+      if (pulled.registros2027) {
+        const nextReg = normalizeRegistros2027(pulled.registros2027);
+        setRegistros2027(nextReg);
+        saveRegistros2027(nextReg);
+        latestDataRef.current = { ...latestDataRef.current, registros2027: nextReg };
+      }
+
+      if (pulled.apontamentos !== undefined) {
+        const nextApont = normalizeApontamentos(pulled.apontamentos);
+        setApontamentos(nextApont);
+        saveApontamentos(nextApont);
+        latestDataRef.current = { ...latestDataRef.current, apontamentos: nextApont };
+      }
+
+      if (pulled.solicitacoes !== undefined) {
+        const nextSol = normalizeSolicitacoes(pulled.solicitacoes);
+        setSolicitacoes(nextSol);
+        saveSolicitacoes(nextSol);
+        latestDataRef.current = { ...latestDataRef.current, solicitacoes: nextSol };
+      }
+
+      if (pulled.solicitacoesArquivadas !== undefined) {
+        const nextArch = normalizeSolicitacoes(pulled.solicitacoesArquivadas);
+        setSolicitacoesArquivadas(nextArch);
+        saveSolicitacoesArquivadas(nextArch);
+        latestDataRef.current = {
+          ...latestDataRef.current,
+          solicitacoesArquivadas: nextArch,
+        };
+      }
+    },
+    []
+  );
+
+  const loadInitialCloudData = useCallback(async () => {
+    const url = (latestDataRef.current.knowledgeBase.appsScriptUrl?.trim() || DEFAULT_GAS_URL).trim();
+    if (!url || !url.startsWith('https://')) {
+      setCloudSyncStatus('unconfigured');
       return;
     }
-    const url = latestDataRef.current.knowledgeBase.appsScriptUrl?.trim() || '';
+
+    setIsSyncingSheets(true);
+    setIsRefreshingSolicitacoes(true);
+    setCloudSyncStatus('syncing');
+    setCloudSyncError(null);
+
+    try {
+      const pulled = await pullAllFromSheets(url);
+      applyCloudPayloadToState(pulled, url);
+      isCloudLoadedRef.current = true;
+      setIsCloudLoaded(true);
+      setCloudSyncStatus('synced');
+    } catch (err: any) {
+      // Mantém isCloudLoaded = false para impedir qualquer sobrescrita (POST) na planilha
+      setCloudSyncStatus('error');
+      setCloudSyncError(
+        err?.message ||
+          'Falha ao carregar dados iniciais da planilha. Salvamento automático bloqueado por segurança.'
+      );
+    } finally {
+      setIsSyncingSheets(false);
+      setIsRefreshingSolicitacoes(false);
+    }
+  }, [applyCloudPayloadToState]);
+
+  const handleRefreshSolicitacoesFromSheets = useCallback(async () => {
+    // Só atualiza demandas pendentes após o carregamento inicial e sem mutação local pendente
+    if (!isCloudLoadedRef.current || autoSyncTimerRef.current !== null || isSyncingSheetsRef.current) {
+      return;
+    }
+    const url = (latestDataRef.current.knowledgeBase.appsScriptUrl?.trim() || DEFAULT_GAS_URL).trim();
     if (!url || !url.startsWith('https://')) {
       return;
     }
@@ -400,7 +510,6 @@ export default function App() {
     setIsRefreshingSolicitacoes(true);
     try {
       const pulled = await pullAllFromSheets(url);
-      // Only apply if no local mutation happened while fetching
       if (seqBefore === syncSeqRef.current && autoSyncTimerRef.current === null) {
         if (pulled.solicitacoes !== undefined) {
           const normalized = normalizeSolicitacoes(pulled.solicitacoes);
@@ -426,8 +535,8 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    handleRefreshSolicitacoesFromSheets();
-  }, [handleRefreshSolicitacoesFromSheets]);
+    loadInitialCloudData();
+  }, [loadInitialCloudData]);
 
   // Activity & Goal linkage handlers
   const handleAddActivityRecord = (record: ActivityRecord2027) => {
@@ -781,6 +890,11 @@ export default function App() {
 
   // Manual / Force Google Sheets Sync Actions
   const handlePushAllToSheets = async () => {
+    if (!isCloudLoadedRef.current) {
+      throw new Error(
+        'Aguarde ou conclua o carregamento inicial da planilha antes de enviar alterações.'
+      );
+    }
     if (autoSyncTimerRef.current !== null) {
       window.clearTimeout(autoSyncTimerRef.current);
       autoSyncTimerRef.current = null;
@@ -794,53 +908,15 @@ export default function App() {
       window.clearTimeout(autoSyncTimerRef.current);
       autoSyncTimerRef.current = null;
     }
-    const url = knowledgeBase.appsScriptUrl?.trim() || '';
+    const url = (knowledgeBase.appsScriptUrl?.trim() || DEFAULT_GAS_URL).trim();
     setIsSyncingSheets(true);
     setCloudSyncStatus('syncing');
     setCloudSyncError(null);
     try {
       const pulled = await pullAllFromSheets(url);
-      if (pulled.knowledgeBase) {
-        const merged = mergeKnowledgeBaseWithDefaults({
-          ...pulled.knowledgeBase,
-          appsScriptUrl: url,
-          lastSyncAt: pulled.syncedAt || new Date().toISOString(),
-        });
-        setKnowledgeBase(merged);
-        saveKnowledgeBase(merged);
-      } else {
-        const updated = {
-          ...knowledgeBase,
-          lastSyncAt: pulled.syncedAt || new Date().toISOString(),
-        };
-        setKnowledgeBase(updated);
-        saveKnowledgeBase(updated);
-      }
-      if (pulled.goals2027 && pulled.goals2027.length > 0) {
-        const normalizedGoals = normalizeGoals2027(pulled.goals2027);
-        setGoals2027(normalizedGoals);
-        saveGoals2027(normalizedGoals);
-      }
-      if (pulled.registros2027) {
-        const nextReg = normalizeRegistros2027(pulled.registros2027);
-        setRegistros2027(nextReg);
-        saveRegistros2027(nextReg);
-      }
-      if (pulled.apontamentos) {
-        const nextApont = normalizeApontamentos(pulled.apontamentos);
-        setApontamentos(nextApont);
-        saveApontamentos(nextApont);
-      }
-      if (pulled.solicitacoes !== undefined) {
-        const nextSol = normalizeSolicitacoes(pulled.solicitacoes);
-        setSolicitacoes(nextSol);
-        saveSolicitacoes(nextSol);
-      }
-      if (pulled.solicitacoesArquivadas !== undefined) {
-        const nextArch = normalizeSolicitacoes(pulled.solicitacoesArquivadas);
-        setSolicitacoesArquivadas(nextArch);
-        saveSolicitacoesArquivadas(nextArch);
-      }
+      applyCloudPayloadToState(pulled, url);
+      isCloudLoadedRef.current = true;
+      setIsCloudLoaded(true);
       setCloudSyncStatus('synced');
     } catch (err: any) {
       setCloudSyncStatus('error');
@@ -909,7 +985,9 @@ export default function App() {
     knowledgeBase.gemini_key?.trim() || serverStatus.hasEnvKey
   );
 
-  const hasAppsScriptConfigured = Boolean(knowledgeBase.appsScriptUrl?.trim());
+  const hasAppsScriptConfigured = Boolean(
+    knowledgeBase.appsScriptUrl?.trim() || DEFAULT_GAS_URL
+  );
 
   return (
     <div className="min-h-screen bg-[#F8F7F6] text-[#1C1917] font-sans selection:bg-[#4C1D24] selection:text-white flex">
@@ -938,11 +1016,15 @@ export default function App() {
         pendingSupportCount={apontamentos.filter((a) => a.status !== 'Concluído').length}
         hasAppsScriptConfigured={hasAppsScriptConfigured}
         hasAnyAiConfigured={hasAnyAiConfigured}
+        isCloudLoaded={isCloudLoaded}
         cloudSyncStatus={cloudSyncStatus}
         cloudSyncError={cloudSyncError}
         lastSyncAt={knowledgeBase.lastSyncAt}
         onForceSync={() => {
           handlePushAllToSheets().catch(() => {});
+        }}
+        onRetryCloudLoad={() => {
+          loadInitialCloudData().catch(() => {});
         }}
         mobileOpen={mobileSidebarOpen}
         onCloseMobile={() => setMobileSidebarOpen(false)}
@@ -1089,6 +1171,7 @@ export default function App() {
               onUpdateKnowledgeBase={handleUpdateKnowledgeBase}
               hasAppsScriptUrl={hasAppsScriptConfigured}
               isSyncingSheets={isSyncingSheets}
+              isCloudLoaded={isCloudLoaded}
               onSyncConfigToSheets={handleSyncConfigToSheets}
             />
           )}
@@ -1215,6 +1298,7 @@ export default function App() {
               solicitacoesArquivadas={solicitacoesArquivadas}
               serverHasEnvKey={serverStatus.hasEnvKey}
               isSyncingSheets={isSyncingSheets}
+              isCloudLoaded={isCloudLoaded}
               onUpdateKnowledgeBase={handleUpdateKnowledgeBase}
               onUpdateHistory={setDraftHistory}
               onUpdateGoals2027={handleUpdateGoals2027}

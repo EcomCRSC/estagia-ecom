@@ -380,13 +380,29 @@ export const ProductionPage: React.FC<ProductionPageProps> = ({
   };
 
   const getSectionConfigForFormat = (fmt: FormatType) => {
-    if (fmt === 'cerimonial') {
-      return (
-        knowledgeBase.cerimonialSubtypesConfig?.[cerimonialSubtype] ||
-        knowledgeBase.cerimonial
-      );
+    const base = knowledgeBase[fmt];
+    if (fmt === 'noticia') {
+      return {
+        ...base,
+        rules: knowledgeBase.noticia_manual || base.rules,
+        formatting: knowledgeBase.noticia_formatacao || base.formatting,
+        examples: knowledgeBase.noticia_exemplos || base.examples,
+      };
     }
-    return knowledgeBase[fmt];
+    if (fmt === 'release') {
+      return {
+        ...base,
+        rules: knowledgeBase.release_manual || base.rules,
+        formatting: knowledgeBase.release_formatacao || base.formatting,
+        examples: knowledgeBase.release_exemplos || base.examples,
+      };
+    }
+    return {
+      ...base,
+      rules: knowledgeBase.cerimonial_manual || base.rules,
+      formatting: knowledgeBase.cerimonial_formatacao || base.formatting,
+      examples: knowledgeBase.cerimonial_exemplos || base.examples,
+    };
   };
 
   const handleSelectAuthority = (e: React.ChangeEvent<HTMLSelectElement>) => {
@@ -471,6 +487,10 @@ export const ProductionPage: React.FC<ProductionPageProps> = ({
         targets.map(async (fmt) => {
           try {
             const sectionConfig = getSectionConfigForFormat(fmt);
+            const subtypeConfig =
+              fmt === 'cerimonial'
+                ? knowledgeBase.cerimonialSubtypesConfig?.[cerimonialSubtype]
+                : undefined;
             const result = await generateInstitutionalText({
               formatType: fmt,
               cerimonialSubtype: fmt === 'cerimonial' ? cerimonialSubtype : undefined,
@@ -479,13 +499,16 @@ export const ProductionPage: React.FC<ProductionPageProps> = ({
               extractedDocuments: validExtractedDocs,
               rawInputText,
               extraNotes,
-              organogramaCrsc: knowledgeBase.organograma_crsc,
+              manualGeral: knowledgeBase.manual_geral || knowledgeBase.generalRules,
               generalRules: knowledgeBase.generalRules,
+              organogramaCrsc: knowledgeBase.organograma_crsc,
               authoritiesOfficial: knowledgeBase.authoritiesOfficial,
               authoritiesCRSC: knowledgeBase.authoritiesCRSC,
               autoridadesCrscRaw: knowledgeBase.autoridades_crsc,
               autoridadesOficialRaw: knowledgeBase.autoridades_oficial,
+              legislacaoGeral: knowledgeBase.legislacao_geral,
               sectionConfig,
+              subtypeConfig,
               referenceFiles: sectionConfig.referenceFiles || [],
               generatePhotoCaptions: fmt === 'noticia' ? generatePhotoCaptions : false,
               modelSelection: selectedModel,

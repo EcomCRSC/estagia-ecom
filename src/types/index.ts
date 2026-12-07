@@ -52,6 +52,7 @@ export interface UploadedReferenceFile {
 
 export interface KnowledgeBaseSection {
   rules: string;
+  formatting?: string;
   legislation: string;
   examples: string;
   referenceFiles?: UploadedReferenceFile[];
@@ -75,20 +76,39 @@ export interface AuthorityEntry {
 }
 
 export interface KnowledgeBase {
-  organograma_crsc?: string;
+  // Bloco 1: Manual Geral de Redação Institucional
+  manual_geral?: string;
   generalRules: string;
-  authoritiesOfficial: string;
-  authoritiesCRSC: string;
+
+  // Bloco 2: Manuais Específicos, Formatação Padrão e Exemplos (chaves diretas para Google Sheets)
+  noticia_manual?: string;
+  noticia_formatacao?: string;
+  noticia_exemplos?: string;
+  release_manual?: string;
+  release_formatacao?: string;
+  release_exemplos?: string;
+  cerimonial_manual?: string;
+  cerimonial_formatacao?: string;
+  cerimonial_exemplos?: string;
+  arte_manual?: string;
+  arte_formatacao?: string;
+  arte_decretos?: string;
+  arte_exemplos?: string;
+
+  // Bloco 3: Bases Compartilhadas (Autoridades CRSC, Externas e Legislação)
+  organograma_crsc?: string;
   autoridades_crsc?: string;
   autoridades_oficial?: string;
+  authoritiesOfficial: string;
+  authoritiesCRSC: string;
+  legislacao_geral?: string;
+
+  // Estruturas internas por formato (anexos e modalidades)
   noticia: KnowledgeBaseSection;
   release: KnowledgeBaseSection;
   cerimonial: KnowledgeBaseSection;
   cerimonialSubtypesConfig: Record<CerimonialSubtype, CerimonialSubtypeConfig>;
-  // Base de Conhecimento: Artes / Design
-  arte_manual?: string;
-  arte_decretos?: string;
-  arte_exemplos?: string;
+
   // Google Gemini Exclusive Configuration (synced as config.gemini_key)
   gemini_key?: string;
   defaultEditorialModel: GeminiModelSelection;

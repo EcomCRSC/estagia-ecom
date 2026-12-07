@@ -439,6 +439,7 @@ export const PlanningReportsPage: React.FC<PlanningReportsPageProps> = ({
       headerType,
       reportIdCode,
       rawTopics,
+      knowledgeBase,
     });
     await navigator.clipboard.writeText(prompt);
     setCopiedPrompt(true);
