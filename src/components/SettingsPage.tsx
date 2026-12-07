@@ -42,6 +42,7 @@ interface SettingsPageProps {
   registros2027: PlanningRegistros2027;
   apontamentos?: SupportRecord[];
   solicitacoes?: PendingRequestItem[];
+  solicitacoesArquivadas?: PendingRequestItem[];
   serverHasEnvKey: boolean;
   isSyncingSheets: boolean;
   onUpdateKnowledgeBase: (kb: KnowledgeBase) => void;
@@ -50,6 +51,7 @@ interface SettingsPageProps {
   onUpdateRegistros2027: (reg: PlanningRegistros2027) => void;
   onUpdateApontamentos?: (items: SupportRecord[]) => void;
   onUpdateSolicitacoes?: (items: PendingRequestItem[]) => void;
+  onUpdateSolicitacoesArquivadas?: (items: PendingRequestItem[]) => void;
   onPushAllToSheets: () => Promise<void>;
   onPullAllFromSheets: () => Promise<void>;
 }
@@ -61,6 +63,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   registros2027,
   apontamentos,
   solicitacoes,
+  solicitacoesArquivadas,
   serverHasEnvKey,
   isSyncingSheets,
   onUpdateKnowledgeBase,
@@ -69,6 +72,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   onUpdateRegistros2027,
   onUpdateApontamentos,
   onUpdateSolicitacoes,
+  onUpdateSolicitacoesArquivadas,
   onPushAllToSheets,
   onPullAllFromSheets,
 }) => {
@@ -131,7 +135,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       goals2027,
       registros2027,
       apontamentos,
-      solicitacoes
+      solicitacoes,
+      solicitacoesArquivadas
     );
     notifyStatus('success', 'Backup completo (.json) exportado com sucesso.');
   };
@@ -157,6 +162,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       }
       if (imported.solicitacoes && onUpdateSolicitacoes) {
         onUpdateSolicitacoes(imported.solicitacoes);
+      }
+      if (imported.solicitacoesArquivadas && onUpdateSolicitacoesArquivadas) {
+        onUpdateSolicitacoesArquivadas(imported.solicitacoesArquivadas);
       }
       notifyStatus(
         'success',
@@ -233,8 +241,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             <p className="text-xs text-[#57534E] mt-1">
               Sincronize as abas <span className="font-mono text-[#1C1917]">Configuracoes</span>,{' '}
               <span className="font-mono text-[#1C1917]">Metas_2027</span>,{' '}
-              <span className="font-mono text-[#1C1917]">Registros_2027</span> e{' '}
-              <span className="font-mono text-[#1C1917]">Solicitacoes_Pendentes</span> na planilha compartilhada da Ecom.
+              <span className="font-mono text-[#1C1917]">Registros_2027</span>,{' '}
+              <span className="font-mono text-[#1C1917]">Solicitacoes_Pendentes</span> e{' '}
+              <span className="font-mono text-[#1C1917]">Solicitacoes_Arquivadas</span> na planilha compartilhada da Ecom.
             </p>
           </div>
           {knowledgeBase.lastSyncAt && (

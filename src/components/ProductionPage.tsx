@@ -30,6 +30,8 @@ import {
   PenTool,
   Info,
   X,
+  CheckCircle2,
+  Archive,
 } from 'lucide-react';
 import {
   FormatType,
@@ -54,6 +56,7 @@ import {
   getGeminiModelLabel,
 } from '../services/geminiService';
 import { exportToDocx, exportBatchToZip } from '../services/docxService';
+import { exportPendingRequestPdf } from '../services/pdfExportService';
 import { FormattedContentPreview } from './FormattedContentPreview';
 import { ManageAuthoritiesModal } from './ManageAuthoritiesModal';
 import {
@@ -98,7 +101,10 @@ interface ProductionPageProps {
   onGoToSettings: () => void;
   onRegisterInPlanning: (params: { title: string; formatType: FormatType }) => void;
   pendingRequests?: PendingRequestItem[];
+  archivedRequests?: PendingRequestItem[];
+  onArchivePendingRequest?: (id: string) => void;
   onDeletePendingRequest?: (id: string) => void;
+  onDeleteArchivedRequest?: (id: string) => void;
   onRefreshPendingRequests?: () => Promise<void>;
   isRefreshingPendingRequests?: boolean;
   hasAppsScriptUrl?: boolean;
@@ -175,10 +181,15 @@ function getPendingTypeBadgeClasses(type: PendingRequestType): string {
       return 'bg-[#4C1D24]/10 text-[#4C1D24] border-[#4C1D24]/30';
     case 'Evento':
       return 'bg-[#FBF7EE] text-[#854D0E] border-[#854D0E]/35';
-    case 'Notícia':
+    case 'Sugestão de pauta':
     default:
       return 'bg-sky-50 text-sky-900 border-sky-200';
   }
+}
+
+function getDefaultFormatsForRequestType(type: PendingRequestType): FormatType[] {
+  if (type === 'Sugestão de pauta') return ['noticia'];
+  return ['release', 'cerimonial'];
 }
 
 export const ProductionPage: React.FC<ProductionPageProps> = ({
@@ -199,7 +210,10 @@ export const ProductionPage: React.FC<ProductionPageProps> = ({
   onGoToSettings,
   onRegisterInPlanning,
   pendingRequests = [],
+  archivedRequests = [],
+  onArchivePendingRequest,
   onDeletePendingRequest,
+  onDeleteArchivedRequest,
   onRefreshPendingRequests,
   isRefreshingPendingRequests = false,
   hasAppsScriptUrl = false,
@@ -208,7 +222,14 @@ export const ProductionPage: React.FC<ProductionPageProps> = ({
   const [activeModuleTab, setActiveModuleTab] = useState<'editor' | 'pending'>('editor');
   const [pendingTypeFilter, setPendingTypeFilter] = useState<'all' | PendingRequestType>('all');
   const [expandedRequestIds, setExpandedRequestIds] = useState<Record<string, boolean>>({});
+  const [selectedFormatsByRequest, setSelectedFormatsByRequest] = useState<
+    Record<string, FormatType[]>
+  >({});
+  const [copiedRequestId, setCopiedRequestId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [showArchivedAccordion, setShowArchivedAccordion] = useState<boolean>(false);
+  const [expandedArchivedIds, setExpandedArchivedIds] = useState<Record<string, boolean>>({});
+  const [confirmDeleteArchivedId, setConfirmDeleteArchivedId] = useState<string | null>(null);
   const [inauguracaoNotice, setInauguracaoNotice] = useState<string | null>(null);
   const [loadedRequestLabel, setLoadedRequestLabel] = useState<string | null>(null);
 
@@ -278,7 +299,40 @@ export const ProductionPage: React.FC<ProductionPageProps> = ({
     }
   };
 
+  const getFormatsForRequest = (item: PendingRequestItem): FormatType[] => {
+    const custom = selectedFormatsByRequest[item.id];
+    if (custom) return custom;
+    return getDefaultFormatsForRequestType(item.type);
+  };
+
+  const handleToggleRequestFormat = (item: PendingRequestItem, fmt: FormatType) => {
+    const current = getFormatsForRequest(item);
+    const next = current.includes(fmt)
+      ? current.filter((f) => f !== fmt)
+      : FORMAT_ORDER.filter((f) => current.includes(f) || f === fmt);
+    setSelectedFormatsByRequest((prev) => ({
+      ...prev,
+      [item.id]: next,
+    }));
+  };
+
+  const handleCopyRequestContent = async (item: PendingRequestItem) => {
+    if (!item.content.trim()) return;
+    try {
+      await navigator.clipboard.writeText(item.content.trim());
+      setCopiedRequestId(item.id);
+      setTimeout(() => setCopiedRequestId((prev) => (prev === item.id ? null : prev)), 2000);
+    } catch {
+      // Clipboard blocked silently
+    }
+  };
+
   const handleStartProductionFromRequest = (item: PendingRequestItem) => {
+    const chosenFormats = FORMAT_ORDER.filter((f) => getFormatsForRequest(item).includes(f));
+    if (chosenFormats.length === 0) {
+      return;
+    }
+
     const formattedDate = formatRequestDateTime(item.receivedAt);
     const fullFormText = [
       `SOLICITAÇÃO: ${item.subject}`,
@@ -298,23 +352,23 @@ export const ProductionPage: React.FC<ProductionPageProps> = ({
     setErrorMessage(null);
     setFallbackNotice(null);
 
-    if (item.type === 'Notícia') {
-      onChangeSelectedFormats(['noticia']);
-      onChangeActiveEditorFormat('noticia');
-      setInauguracaoNotice(null);
-    } else if (item.type === 'Evento') {
-      onChangeSelectedFormats(['release', 'cerimonial']);
-      onChangeActiveEditorFormat('release');
-      setCerimonialSubtype('eventos_institucionais');
-      setInauguracaoNotice(null);
-    } else {
-      // Inauguração
-      onChangeSelectedFormats(['release', 'cerimonial']);
-      onChangeActiveEditorFormat('release');
-      setCerimonialSubtype('inauguracao_unidade');
+    onChangeSelectedFormats(chosenFormats);
+    onChangeActiveEditorFormat(chosenFormats[0]);
+
+    if (chosenFormats.includes('cerimonial')) {
+      if (item.type === 'Inauguração') {
+        setCerimonialSubtype('inauguracao_unidade');
+      } else if (item.type === 'Evento') {
+        setCerimonialSubtype('eventos_institucionais');
+      }
+    }
+
+    if (item.type === 'Inauguração') {
       setInauguracaoNotice(
         'Solicitação de Inauguração (Meta 05): lembre-se de providenciar e conferir a diagramação das placas de inauguração e dos convites institucionais.'
       );
+    } else {
+      setInauguracaoNotice(null);
     }
 
     setActiveModuleTab('editor');
@@ -825,8 +879,8 @@ export const ProductionPage: React.FC<ProductionPageProps> = ({
                 [
                   { id: 'all', label: `Todas (${pendingRequests.length})` },
                   {
-                    id: 'Notícia',
-                    label: `Notícia (${pendingRequests.filter((r) => r.type === 'Notícia').length})`,
+                    id: 'Sugestão de pauta',
+                    label: `Sugestão de pauta (${pendingRequests.filter((r) => r.type === 'Sugestão de pauta').length})`,
                   },
                   {
                     id: 'Evento',
@@ -857,7 +911,7 @@ export const ProductionPage: React.FC<ProductionPageProps> = ({
             </div>
           )}
 
-          {/* List or Empty State */}
+          {/* Compact List or Empty State */}
           {filteredPendingRequests.length === 0 ? (
             <div className="bg-white rounded-xl border border-[#E7E5E4] p-10 text-center space-y-2.5">
               <div className="w-11 h-11 mx-auto rounded-lg bg-[#F8F7F6] border border-[#E7E5E4] flex items-center justify-center text-[#854D0E]">
@@ -875,136 +929,346 @@ export const ProductionPage: React.FC<ProductionPageProps> = ({
               </p>
             </div>
           ) : (
-            <div className="space-y-4">
+            <div className="space-y-3">
               {filteredPendingRequests.map((item) => {
                 const isExpanded = Boolean(expandedRequestIds[item.id]);
-                const normalizedContent = item.content.trim();
-                const isLongContent =
-                  normalizedContent.length > 260 || normalizedContent.split('\n').length > 4;
-                const displayContent =
-                  isExpanded || !isLongContent
-                    ? normalizedContent
-                    : `${normalizedContent.slice(0, 260).trimEnd()}...`;
+                const chosenFormats = getFormatsForRequest(item);
                 const isConfirmingDelete = confirmDeleteId === item.id;
+                const isCopied = copiedRequestId === item.id;
 
                 return (
                   <article
                     key={item.id}
-                    className="bg-white rounded-xl border border-[#E7E5E4] p-5 space-y-3.5 hover:border-[#854D0E]/50 transition-colors"
+                    className="bg-white rounded-xl border border-[#E7E5E4] overflow-hidden hover:border-[#854D0E]/50 transition-colors"
                   >
-                    {/* Card Header: Type Badge + Received Date */}
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex flex-wrap items-center gap-2">
+                    {/* Compact Clickable Header Row (Accordion Trigger) */}
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setExpandedRequestIds((prev) => ({
+                          ...prev,
+                          [item.id]: !prev[item.id],
+                        }))
+                      }
+                      aria-expanded={isExpanded}
+                      className="w-full px-5 py-3.5 text-left flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 hover:bg-[#F8F7F6]/60 transition-colors cursor-pointer"
+                    >
+                      <div className="flex flex-wrap items-center gap-2.5 min-w-0 flex-1">
                         <span
-                          className={`inline-flex items-center px-2.5 py-0.5 rounded-md border text-xs font-semibold ${getPendingTypeBadgeClasses(
+                          className={`inline-flex items-center px-2.5 py-0.5 rounded-md border text-xs font-semibold shrink-0 ${getPendingTypeBadgeClasses(
                             item.type
                           )}`}
                         >
                           {item.type}
                         </span>
+
+                        <h3 className="text-sm font-semibold text-[#1C1917] leading-snug truncate">
+                          {item.subject}
+                        </h3>
+
                         {item.requester && (
-                          <span className="text-xs text-[#57534E] truncate max-w-xs sm:max-w-md">
-                            {item.requester}
+                          <span className="text-xs text-[#57534E] truncate hidden md:inline">
+                            · {item.requester}
                           </span>
                         )}
                       </div>
 
-                      <span className="inline-flex items-center gap-1.5 text-xs text-[#57534E] font-mono tabular-nums">
-                        <Calendar
-                          className="w-3.5 h-3.5 text-[#854D0E] shrink-0"
-                          strokeWidth={1.75}
-                        />
-                        <span>{formatRequestDateTime(item.receivedAt)}</span>
-                      </span>
-                    </div>
+                      <div className="flex items-center gap-3 shrink-0">
+                        <span className="inline-flex items-center gap-1.5 text-xs text-[#57534E] font-mono tabular-nums">
+                          <Calendar
+                            className="w-3.5 h-3.5 text-[#854D0E] shrink-0"
+                            strokeWidth={1.75}
+                          />
+                          <span>{formatRequestDateTime(item.receivedAt)}</span>
+                        </span>
 
-                    {/* Subject / Title */}
-                    <h3 className="text-sm sm:text-base font-semibold text-[#1C1917] leading-snug">
-                      {item.subject}
-                    </h3>
+                        <span className="text-[#57534E]">
+                          {isExpanded ? (
+                            <ChevronUp className="w-4 h-4" strokeWidth={1.75} />
+                          ) : (
+                            <ChevronDown className="w-4 h-4" strokeWidth={1.75} />
+                          )}
+                        </span>
+                      </div>
+                    </button>
 
-                    {/* Extracted Form Content Preview / Expandable */}
-                    <div className="space-y-2">
-                      <div className="p-3.5 rounded-lg bg-[#F8F7F6] border border-[#E7E5E4] text-xs text-[#1C1917] whitespace-pre-wrap break-words leading-relaxed">
-                        {displayContent || '(Sem conteúdo textual informado no formulário)'}
+                    {/* Expanded Clean Selectable Content Box */}
+                    {isExpanded && (
+                      <div className="px-5 pb-4 pt-1 border-t border-[#E7E5E4] bg-[#F8F7F6]/40 space-y-2.5">
+                        <div className="flex items-center justify-between gap-2 pt-2">
+                          <span className="text-[11px] font-semibold uppercase tracking-wider text-[#57534E]">
+                            Conteúdo Completo do Formulário
+                          </span>
+                          {item.content.trim().length > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => handleCopyRequestContent(item)}
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-[#E7E5E4] bg-white hover:bg-[#F8F7F6] text-[11px] font-medium text-[#1C1917] transition-colors cursor-pointer"
+                            >
+                              {isCopied ? (
+                                <>
+                                  <Check className="w-3 h-3 text-[#854D0E]" strokeWidth={1.75} />
+                                  <span>Copiado</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Copy className="w-3 h-3" strokeWidth={1.75} />
+                                  <span>Copiar texto</span>
+                                </>
+                              )}
+                            </button>
+                          )}
+                        </div>
+
+                        <div className="p-3.5 rounded-lg bg-white border border-[#E7E5E4] text-xs text-[#1C1917] whitespace-pre-wrap break-words leading-relaxed select-text max-h-80 overflow-y-auto">
+                          {item.content.trim() || '(Sem conteúdo textual informado no formulário)'}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Compact Toolbar: Customizable Format Selector + Flow Action Buttons */}
+                    <div className="px-5 py-3 border-t border-[#E7E5E4] bg-[#F8F7F6]/70 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                      {/* Multi-choice Format Checkboxes */}
+                      <div className="flex flex-wrap items-center gap-3">
+                        <span className="text-[11px] font-semibold text-[#57534E]">
+                          Formatos:
+                        </span>
+                        <div className="flex flex-wrap items-center gap-2">
+                          {FORMAT_CARDS.map((fmt) => {
+                            const checked = chosenFormats.includes(fmt.id);
+                            return (
+                              <label
+                                key={fmt.id}
+                                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-xs font-medium transition-colors cursor-pointer select-none ${
+                                  checked
+                                    ? 'bg-white border-[#4C1D24]/45 text-[#4C1D24] font-semibold'
+                                    : 'bg-white/60 border-[#E7E5E4] text-[#57534E] hover:border-[#854D0E]/50'
+                                }`}
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  onChange={() => handleToggleRequestFormat(item, fmt.id)}
+                                  className="w-3.5 h-3.5 rounded border-[#D6D3D1] accent-[#4C1D24] cursor-pointer"
+                                />
+                                <span>{fmt.label}</span>
+                              </label>
+                            );
+                          })}
+                        </div>
+                        {chosenFormats.length === 0 && (
+                          <span className="text-[11px] font-medium text-[#991B1B]">
+                            Selecione ao menos 1 formato
+                          </span>
+                        )}
                       </div>
 
-                      {isLongContent && (
+                      {/* Flow Buttons: Iniciar Produção | Concluído | Exportar PDF | Excluir */}
+                      <div className="flex flex-wrap items-center gap-2">
                         <button
                           type="button"
-                          onClick={() =>
-                            setExpandedRequestIds((prev) => ({
-                              ...prev,
-                              [item.id]: !prev[item.id],
-                            }))
-                          }
-                          className="inline-flex items-center gap-1 text-xs font-medium text-[#4C1D24] hover:text-[#632630] cursor-pointer"
+                          onClick={() => handleStartProductionFromRequest(item)}
+                          disabled={chosenFormats.length === 0}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-[#4C1D24] hover:bg-[#632630] text-white transition-colors disabled:opacity-45 cursor-pointer"
                         >
-                          {isExpanded ? (
-                            <>
-                              <ChevronUp className="w-3.5 h-3.5" strokeWidth={1.75} />
-                              <span>Recolher texto completo</span>
-                            </>
-                          ) : (
-                            <>
-                              <ChevronDown className="w-3.5 h-3.5" strokeWidth={1.75} />
-                              <span>Ler texto completo do solicitante</span>
-                            </>
-                          )}
+                          <Play className="w-3.5 h-3.5" strokeWidth={1.75} />
+                          <span>Iniciar Produção</span>
                         </button>
-                      )}
-                    </div>
 
-                    {/* Card Action Buttons */}
-                    <div className="pt-2 border-t border-[#E7E5E4] flex flex-wrap items-center justify-between gap-3">
-                      <button
-                        type="button"
-                        onClick={() => handleStartProductionFromRequest(item)}
-                        className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold bg-[#4C1D24] hover:bg-[#632630] text-white transition-colors cursor-pointer"
-                      >
-                        <Play className="w-3.5 h-3.5" strokeWidth={1.75} />
-                        <span>Iniciar Produção</span>
-                      </button>
-
-                      {isConfirmingDelete ? (
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-xs font-medium text-[#991B1B]">
-                            Excluir esta solicitação?
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              onDeletePendingRequest?.(item.id);
-                              setConfirmDeleteId(null);
-                            }}
-                            className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#991B1B] hover:bg-red-900 text-white transition-colors cursor-pointer"
-                          >
-                            Confirmar
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setConfirmDeleteId(null)}
-                            className="px-3 py-1.5 rounded-lg text-xs font-medium text-[#57534E] hover:text-[#1C1917] border border-[#E7E5E4] bg-white transition-colors cursor-pointer"
-                          >
-                            Cancelar
-                          </button>
-                        </div>
-                      ) : (
                         <button
                           type="button"
-                          onClick={() => setConfirmDeleteId(item.id)}
-                          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium text-[#57534E] hover:text-[#991B1B] hover:bg-red-50 border border-[#E7E5E4] hover:border-red-200 transition-colors cursor-pointer"
+                          onClick={() => onArchivePendingRequest?.(item.id)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-200 transition-colors cursor-pointer"
                         >
-                          <Trash2 className="w-3.5 h-3.5" strokeWidth={1.75} />
-                          <span>Excluir</span>
+                          <CheckCircle2 className="w-3.5 h-3.5" strokeWidth={1.75} />
+                          <span>Concluído</span>
                         </button>
-                      )}
+
+                        <button
+                          type="button"
+                          onClick={() => exportPendingRequestPdf(item)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-white hover:bg-[#F8F7F6] text-[#1C1917] border border-[#E7E5E4] hover:border-[#854D0E] transition-colors cursor-pointer"
+                        >
+                          <FileDown className="w-3.5 h-3.5 text-[#854D0E]" strokeWidth={1.75} />
+                          <span>Exportar PDF</span>
+                        </button>
+
+                        {isConfirmingDelete ? (
+                          <div className="flex flex-wrap items-center gap-1.5 pl-1">
+                            <span className="text-[11px] font-semibold text-[#991B1B]">
+                              Excluir?
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onDeletePendingRequest?.(item.id);
+                                setConfirmDeleteId(null);
+                              }}
+                              className="px-2.5 py-1 rounded-md text-[11px] font-semibold bg-[#991B1B] hover:bg-red-900 text-white transition-colors cursor-pointer"
+                            >
+                              Confirmar
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteId(null)}
+                              className="px-2.5 py-1 rounded-md text-[11px] font-medium text-[#57534E] hover:text-[#1C1917] border border-[#E7E5E4] bg-white transition-colors cursor-pointer"
+                            >
+                              Cancelar
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteId(item.id)}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-[#57534E] hover:text-[#991B1B] hover:bg-red-50 border border-[#E7E5E4] hover:border-red-200 transition-colors cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" strokeWidth={1.75} />
+                            <span>Excluir</span>
+                          </button>
+                        )}
+                      </div>
                     </div>
                   </article>
                 );
               })}
             </div>
           )}
+
+          {/* Collapsed Footer Accordion: Solicitações Arquivadas */}
+          <div className="bg-white rounded-xl border border-[#E7E5E4] overflow-hidden">
+            <button
+              type="button"
+              onClick={() => setShowArchivedAccordion((prev) => !prev)}
+              aria-expanded={showArchivedAccordion}
+              className="w-full px-5 py-3.5 bg-[#F8F7F6] hover:bg-[#F1EFEA] flex items-center justify-between gap-3 text-left transition-colors cursor-pointer"
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <Archive className="w-4 h-4 text-[#4C1D24] shrink-0" strokeWidth={1.75} />
+                <span className="text-xs sm:text-sm font-semibold text-[#1C1917]">
+                  Solicitações Arquivadas ({archivedRequests.length})
+                </span>
+                <span className="text-[11px] text-[#57534E] hidden sm:inline">
+                  · Sincronizado com a aba Solicitacoes_Arquivadas
+                </span>
+              </div>
+
+              <span className="text-[#57534E] shrink-0">
+                {showArchivedAccordion ? (
+                  <ChevronUp className="w-4 h-4" strokeWidth={1.75} />
+                ) : (
+                  <ChevronDown className="w-4 h-4" strokeWidth={1.75} />
+                )}
+              </span>
+            </button>
+
+            {showArchivedAccordion && (
+              <div className="p-4 border-t border-[#E7E5E4] space-y-3">
+                {archivedRequests.length === 0 ? (
+                  <p className="text-xs text-[#57534E] text-center py-4">
+                    Nenhuma solicitação arquivada até o momento. Clique em &ldquo;Concluído&rdquo; em uma demanda pendente para movê-la para o arquivo.
+                  </p>
+                ) : (
+                  archivedRequests.map((arch) => {
+                    const isArchExpanded = Boolean(expandedArchivedIds[arch.id]);
+                    const isConfirmingArchDelete = confirmDeleteArchivedId === arch.id;
+
+                    return (
+                      <article
+                        key={arch.id}
+                        className="rounded-lg border border-[#E7E5E4] bg-[#F8F7F6]/40 overflow-hidden"
+                      >
+                        <div className="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setExpandedArchivedIds((prev) => ({
+                                ...prev,
+                                [arch.id]: !prev[arch.id],
+                              }))
+                            }
+                            className="flex flex-wrap items-center gap-2 min-w-0 flex-1 text-left cursor-pointer"
+                          >
+                            <span
+                              className={`inline-flex items-center px-2 py-0.5 rounded border text-[11px] font-semibold shrink-0 ${getPendingTypeBadgeClasses(
+                                arch.type
+                              )}`}
+                            >
+                              {arch.type}
+                            </span>
+                            <span className="text-xs font-semibold text-[#1C1917] truncate">
+                              {arch.subject}
+                            </span>
+                            <span className="text-[11px] text-[#57534E] font-mono tabular-nums shrink-0">
+                              {formatRequestDateTime(arch.receivedAt)}
+                            </span>
+                            {isArchExpanded ? (
+                              <ChevronUp className="w-3.5 h-3.5 text-[#57534E]" strokeWidth={1.75} />
+                            ) : (
+                              <ChevronDown className="w-3.5 h-3.5 text-[#57534E]" strokeWidth={1.75} />
+                            )}
+                          </button>
+
+                          <div className="flex flex-wrap items-center gap-2 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => exportPendingRequestPdf(arch)}
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-medium bg-white hover:bg-[#F8F7F6] text-[#1C1917] border border-[#E7E5E4] hover:border-[#854D0E] transition-colors cursor-pointer"
+                            >
+                              <FileDown
+                                className="w-3 h-3 text-[#854D0E]"
+                                strokeWidth={1.75}
+                              />
+                              <span>Exportar PDF</span>
+                            </button>
+
+                            {onDeleteArchivedRequest &&
+                              (isConfirmingArchDelete ? (
+                                <div className="flex items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      onDeleteArchivedRequest(arch.id);
+                                      setConfirmDeleteArchivedId(null);
+                                    }}
+                                    className="px-2 py-1 rounded text-[11px] font-semibold bg-[#991B1B] text-white cursor-pointer"
+                                  >
+                                    Confirmar
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setConfirmDeleteArchivedId(null)}
+                                    className="px-2 py-1 rounded text-[11px] font-medium text-[#57534E] border border-[#E7E5E4] bg-white cursor-pointer"
+                                  >
+                                    Cancelar
+                                  </button>
+                                </div>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmDeleteArchivedId(arch.id)}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-medium text-[#57534E] hover:text-[#991B1B] hover:bg-red-50 border border-[#E7E5E4] transition-colors cursor-pointer"
+                                >
+                                  <Trash2 className="w-3 h-3" strokeWidth={1.75} />
+                                  <span>Excluir</span>
+                                </button>
+                              ))}
+                          </div>
+                        </div>
+
+                        {isArchExpanded && (
+                          <div className="px-4 pb-3 pt-2 border-t border-[#E7E5E4] bg-white">
+                            <div className="text-xs text-[#1C1917] whitespace-pre-wrap break-words leading-relaxed select-text max-h-64 overflow-y-auto">
+                              {arch.content.trim() || '(Sem conteúdo textual informado)'}
+                            </div>
+                          </div>
+                        )}
+                      </article>
+                    );
+                  })
+                )}
+              </div>
+            )}
+          </div>
         </section>
       ) : (
         <>

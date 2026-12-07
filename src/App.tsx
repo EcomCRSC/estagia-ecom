@@ -51,6 +51,8 @@ import {
   normalizeApontamentos,
   loadSolicitacoes,
   saveSolicitacoes,
+  loadSolicitacoesArquivadas,
+  saveSolicitacoesArquivadas,
   normalizeSolicitacoes,
   getTodayBrDate,
 } from './services/storageService';
@@ -116,6 +118,9 @@ export default function App() {
     useState<PlanningRegistros2027>(loadRegistros2027);
   const [apontamentos, setApontamentos] = useState<SupportRecord[]>(loadApontamentos);
   const [solicitacoes, setSolicitacoes] = useState<PendingRequestItem[]>(loadSolicitacoes);
+  const [solicitacoesArquivadas, setSolicitacoesArquivadas] = useState<PendingRequestItem[]>(
+    loadSolicitacoesArquivadas
+  );
   const [isRefreshingSolicitacoes, setIsRefreshingSolicitacoes] = useState<boolean>(false);
   const [isSyncingSheets, setIsSyncingSheets] = useState<boolean>(false);
   const [cloudSyncStatus, setCloudSyncStatus] = useState<CloudSyncStatus>(() => {
@@ -132,6 +137,7 @@ export default function App() {
     registros2027,
     apontamentos,
     solicitacoes,
+    solicitacoesArquivadas,
   });
   latestDataRef.current = {
     knowledgeBase,
@@ -139,6 +145,7 @@ export default function App() {
     registros2027,
     apontamentos,
     solicitacoes,
+    solicitacoesArquivadas,
   };
   const autoSyncTimerRef = useRef<number | null>(null);
   const syncSeqRef = useRef<number>(0);
@@ -203,6 +210,7 @@ export default function App() {
         registros2027: snapshot.registros2027,
         apontamentos: snapshot.apontamentos,
         solicitacoes: snapshot.solicitacoes,
+        solicitacoesArquivadas: snapshot.solicitacoesArquivadas,
       });
       const syncedAt = new Date().toISOString();
       setKnowledgeBase((prev) => {
@@ -309,12 +317,50 @@ export default function App() {
     scheduleAutoSync();
   };
 
+  const handleUpdateSolicitacoesArquivadas = (updatedArchived: PendingRequestItem[]) => {
+    const normalized = normalizeSolicitacoes(updatedArchived);
+    setSolicitacoesArquivadas(normalized);
+    saveSolicitacoesArquivadas(normalized);
+    latestDataRef.current = { ...latestDataRef.current, solicitacoesArquivadas: normalized };
+    scheduleAutoSync();
+  };
+
   const handleDeleteSolicitacao = (id: string) => {
     handleUpdateSolicitacoes(solicitacoes.filter((item) => item.id !== id));
   };
 
+  const handleDeleteSolicitacaoArquivada = (id: string) => {
+    handleUpdateSolicitacoesArquivadas(solicitacoesArquivadas.filter((item) => item.id !== id));
+  };
+
+  const handleArchiveSolicitacao = (id: string) => {
+    const target = solicitacoes.find((item) => item.id === id);
+    if (!target) return;
+
+    const nextPending = normalizeSolicitacoes(solicitacoes.filter((item) => item.id !== id));
+    const archivedItem: PendingRequestItem = {
+      ...target,
+      archivedAt: new Date().toISOString(),
+    };
+    const nextArchived = normalizeSolicitacoes([
+      archivedItem,
+      ...solicitacoesArquivadas.filter((item) => item.id !== id),
+    ]);
+
+    setSolicitacoes(nextPending);
+    saveSolicitacoes(nextPending);
+    setSolicitacoesArquivadas(nextArchived);
+    saveSolicitacoesArquivadas(nextArchived);
+    latestDataRef.current = {
+      ...latestDataRef.current,
+      solicitacoes: nextPending,
+      solicitacoesArquivadas: nextArchived,
+    };
+    scheduleAutoSync();
+  };
+
   const handleRefreshSolicitacoesFromSheets = useCallback(async () => {
-    // Avoid overwriting local pending deletions that haven't pushed yet
+    // Avoid overwriting local pending deletions/archives that haven't pushed yet
     if (autoSyncTimerRef.current !== null || isSyncingSheetsRef.current) {
       return;
     }
@@ -327,15 +373,22 @@ export default function App() {
     try {
       const pulled = await pullAllFromSheets(url);
       // Only apply if no local mutation happened while fetching
-      if (
-        seqBefore === syncSeqRef.current &&
-        autoSyncTimerRef.current === null &&
-        pulled.solicitacoes !== undefined
-      ) {
-        const normalized = normalizeSolicitacoes(pulled.solicitacoes);
-        setSolicitacoes(normalized);
-        saveSolicitacoes(normalized);
-        latestDataRef.current = { ...latestDataRef.current, solicitacoes: normalized };
+      if (seqBefore === syncSeqRef.current && autoSyncTimerRef.current === null) {
+        if (pulled.solicitacoes !== undefined) {
+          const normalized = normalizeSolicitacoes(pulled.solicitacoes);
+          setSolicitacoes(normalized);
+          saveSolicitacoes(normalized);
+          latestDataRef.current = { ...latestDataRef.current, solicitacoes: normalized };
+        }
+        if (pulled.solicitacoesArquivadas !== undefined) {
+          const normalizedArch = normalizeSolicitacoes(pulled.solicitacoesArquivadas);
+          setSolicitacoesArquivadas(normalizedArch);
+          saveSolicitacoesArquivadas(normalizedArch);
+          latestDataRef.current = {
+            ...latestDataRef.current,
+            solicitacoesArquivadas: normalizedArch,
+          };
+        }
       }
     } catch (err) {
       console.warn('Falha ao atualizar fila de solicitações pendentes do Google Sheets:', err);
@@ -755,6 +808,11 @@ export default function App() {
         setSolicitacoes(nextSol);
         saveSolicitacoes(nextSol);
       }
+      if (pulled.solicitacoesArquivadas !== undefined) {
+        const nextArch = normalizeSolicitacoes(pulled.solicitacoesArquivadas);
+        setSolicitacoesArquivadas(nextArch);
+        saveSolicitacoesArquivadas(nextArch);
+      }
       setCloudSyncStatus('synced');
     } catch (err: any) {
       setCloudSyncStatus('error');
@@ -844,6 +902,7 @@ export default function App() {
           setActivePage(page);
           window.scrollTo(0, 0);
         }}
+        pendingRequestsCount={solicitacoes.length}
         historyCount={draftHistory.length}
         pendingDiaryCount={registros2027.quickDiary.length}
         pendingSupportCount={apontamentos.filter((a) => a.status !== 'Concluído').length}
@@ -907,7 +966,10 @@ export default function App() {
               onSaveToHistory={handleSaveToHistory}
               onGoToSettings={() => setActivePage('settings')}
               pendingRequests={solicitacoes}
+              archivedRequests={solicitacoesArquivadas}
+              onArchivePendingRequest={handleArchiveSolicitacao}
               onDeletePendingRequest={handleDeleteSolicitacao}
+              onDeleteArchivedRequest={handleDeleteSolicitacaoArquivada}
               onRefreshPendingRequests={handleRefreshSolicitacoesFromSheets}
               isRefreshingPendingRequests={isRefreshingSolicitacoes}
               hasAppsScriptUrl={hasAppsScriptConfigured}
@@ -1063,6 +1125,7 @@ export default function App() {
               registros2027={registros2027}
               apontamentos={apontamentos}
               solicitacoes={solicitacoes}
+              solicitacoesArquivadas={solicitacoesArquivadas}
               serverHasEnvKey={serverStatus.hasEnvKey}
               isSyncingSheets={isSyncingSheets}
               onUpdateKnowledgeBase={handleUpdateKnowledgeBase}
@@ -1071,6 +1134,7 @@ export default function App() {
               onUpdateRegistros2027={handleUpdateRegistros2027}
               onUpdateApontamentos={handleUpdateApontamentos}
               onUpdateSolicitacoes={handleUpdateSolicitacoes}
+              onUpdateSolicitacoesArquivadas={handleUpdateSolicitacoesArquivadas}
               onPushAllToSheets={handlePushAllToSheets}
               onPullAllFromSheets={handlePullAllFromSheets}
             />

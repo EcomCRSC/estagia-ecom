@@ -21,6 +21,7 @@ import { NavPage, CloudSyncStatus } from '../types';
 interface SidebarProps {
   activePage: NavPage;
   onSelectPage: (page: NavPage) => void;
+  pendingRequestsCount?: number;
   historyCount: number;
   pendingDiaryCount: number;
   pendingSupportCount?: number;
@@ -37,6 +38,7 @@ interface SidebarProps {
 export const Sidebar: React.FC<SidebarProps> = ({
   activePage,
   onSelectPage,
+  pendingRequestsCount = 0,
   historyCount,
   pendingDiaryCount,
   pendingSupportCount = 0,
@@ -54,8 +56,15 @@ export const Sidebar: React.FC<SidebarProps> = ({
     label: string;
     icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
     count?: number;
+    isHighlightBadge?: boolean;
   }> = [
-    { id: 'production', label: 'Redação e Produção', icon: PenTool },
+    {
+      id: 'production',
+      label: 'Redação e Produção',
+      icon: PenTool,
+      count: pendingRequestsCount,
+      isHighlightBadge: true,
+    },
     { id: 'knowledge', label: 'Base de Conhecimento', icon: BookOpen },
     { id: 'history', label: 'Histórico de Rascunhos', icon: History, count: historyCount },
   ];
@@ -87,6 +96,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     label: string;
     icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
     count?: number;
+    isHighlightBadge?: boolean;
   }) => {
     const Icon = item.icon;
     const isActive = activePage === item.id;
@@ -110,11 +120,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
           />
           <span className="truncate">{item.label}</span>
         </span>
-        {typeof item.count === 'number' && item.count > 0 && (
-          <span className="text-[11px] font-mono tabular-nums text-[#E7E5E4]/80 shrink-0">
-            {item.count}
-          </span>
-        )}
+        {typeof item.count === 'number' &&
+          item.count > 0 &&
+          (item.isHighlightBadge ? (
+            <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold font-mono tabular-nums bg-[#854D0E] text-[#FDE68A] border border-[#FDE68A]/35 shrink-0">
+              {item.count}
+            </span>
+          ) : (
+            <span className="text-[11px] font-mono tabular-nums text-[#E7E5E4]/80 shrink-0">
+              {item.count}
+            </span>
+          ))}
       </button>
     );
   };

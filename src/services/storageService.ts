@@ -37,6 +37,7 @@ const REGISTROS_STORAGE_KEY = 'estagia_ecom_registros_2027_v1';
 const REPORT_SIGNATURE_STORAGE_KEY = 'estagia_ecom_report_signature_v1';
 const APONTAMENTOS_STORAGE_KEY = 'estagia_ecom_apontamentos_v1';
 const SOLICITACOES_STORAGE_KEY = 'estagia_ecom_solicitacoes_pendentes_v1';
+const SOLICITACOES_ARQUIVADAS_STORAGE_KEY = 'estagia_ecom_solicitacoes_arquivadas_v1';
 const MAX_HISTORY_ITEMS = 20;
 
 function sanitizeReferenceFiles(files: any[] | undefined) {
@@ -439,7 +440,7 @@ export function normalizePendingRequestType(rawType: unknown): PendingRequestTyp
     .toLowerCase();
   if (val.includes('inaugur')) return 'Inauguração';
   if (val.includes('event') || val.includes('solenid') || val.includes('cerimon')) return 'Evento';
-  return 'Notícia';
+  return 'Sugestão de pauta';
 }
 
 export function parsePendingRequestTimestamp(value?: string): number {
@@ -504,13 +505,14 @@ export function normalizeSolicitacoes(raw: unknown): PendingRequestItem[] {
         content,
         requester: requester || undefined,
         createdAt: item.createdAt ? String(item.createdAt) : receivedAt,
+        archivedAt: item.archivedAt ? String(item.archivedAt) : undefined,
       };
     })
     .filter((item) => item.content.length > 0 || item.subject !== 'Solicitação sem assunto');
 
   return items.sort((a, b) => {
-    const timeB = parsePendingRequestTimestamp(b.receivedAt || b.createdAt);
-    const timeA = parsePendingRequestTimestamp(a.receivedAt || a.createdAt);
+    const timeB = parsePendingRequestTimestamp(b.archivedAt || b.receivedAt || b.createdAt);
+    const timeA = parsePendingRequestTimestamp(a.archivedAt || a.receivedAt || a.createdAt);
     return timeB - timeA;
   });
 }
@@ -534,6 +536,25 @@ export function saveSolicitacoes(items: PendingRequestItem[]): void {
   }
 }
 
+export function loadSolicitacoesArquivadas(): PendingRequestItem[] {
+  try {
+    const raw = localStorage.getItem(SOLICITACOES_ARQUIVADAS_STORAGE_KEY);
+    if (!raw) return [];
+    return normalizeSolicitacoes(JSON.parse(raw));
+  } catch (err) {
+    console.error('Falha ao carregar solicitações arquivadas:', err);
+    return [];
+  }
+}
+
+export function saveSolicitacoesArquivadas(items: PendingRequestItem[]): void {
+  try {
+    localStorage.setItem(SOLICITACOES_ARQUIVADAS_STORAGE_KEY, JSON.stringify(items));
+  } catch (err) {
+    console.error('Falha ao salvar solicitações arquivadas:', err);
+  }
+}
+
 // ============================================================================
 // BACKUP COMPLETO (.JSON)
 // ============================================================================
@@ -544,7 +565,8 @@ export function exportFullBackupJson(
   goals2027?: Goal2027[],
   registros2027?: PlanningRegistros2027,
   apontamentos?: SupportRecord[],
-  solicitacoes?: PendingRequestItem[]
+  solicitacoes?: PendingRequestItem[],
+  solicitacoesArquivadas?: PendingRequestItem[]
 ): void {
   const date = new Date().toISOString().slice(0, 10);
   const payload = {
@@ -556,6 +578,7 @@ export function exportFullBackupJson(
     registros2027: registros2027 || loadRegistros2027(),
     apontamentos: apontamentos || loadApontamentos(),
     solicitacoes: solicitacoes || loadSolicitacoes(),
+    solicitacoesArquivadas: solicitacoesArquivadas || loadSolicitacoesArquivadas(),
   };
   const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
   saveAs(blob, `backup_estagia_ecom_${date}.json`);
@@ -568,6 +591,7 @@ export function importFullBackupJson(file: File): Promise<{
   registros2027?: PlanningRegistros2027;
   apontamentos?: SupportRecord[];
   solicitacoes?: PendingRequestItem[];
+  solicitacoesArquivadas?: PendingRequestItem[];
 }> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -605,6 +629,10 @@ export function importFullBackupJson(file: File): Promise<{
           ? normalizeSolicitacoes(parsed.solicitacoes)
           : undefined;
 
+        const importedSolicitacoesArquivadas = Array.isArray(parsed.solicitacoesArquivadas)
+          ? normalizeSolicitacoes(parsed.solicitacoesArquivadas)
+          : undefined;
+
         resolve({
           knowledgeBase: mergedKb,
           draftHistory: importedHistory,
@@ -612,6 +640,7 @@ export function importFullBackupJson(file: File): Promise<{
           registros2027: importedRegistros,
           apontamentos: importedApontamentos,
           solicitacoes: importedSolicitacoes,
+          solicitacoesArquivadas: importedSolicitacoesArquivadas,
         });
       } catch (err) {
         reject(err);

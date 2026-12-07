@@ -122,7 +122,7 @@ export interface DraftHistoryItem {
   modelUsed?: string;
 }
 
-export type PendingRequestType = 'Notícia' | 'Evento' | 'Inauguração';
+export type PendingRequestType = 'Sugestão de pauta' | 'Evento' | 'Inauguração';
 
 export interface PendingRequestItem {
   id: string;
@@ -132,6 +132,7 @@ export interface PendingRequestItem {
   content: string;
   requester?: string;
   createdAt?: string;
+  archivedAt?: string;
 }
 
 // ============================================================================
