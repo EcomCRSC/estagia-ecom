@@ -1,4 +1,3 @@
-import { GoogleGenAI } from '@google/genai';
 import {
   FormatType,
   KnowledgeBaseSection,
@@ -753,50 +752,11 @@ async function callSingleGeminiModel(params: {
   model: GeminiModelId;
   systemInstruction: string;
   userPromptText: string;
-  geminiKey?: string;
-  serverHasEnvKey?: boolean;
   metadata?: {
     formatType?: FormatType;
     cerimonialSubtype?: CerimonialSubtype;
   };
 }): Promise<GenerateTextResult> {
-  const clientKey = params.geminiKey?.trim();
-
-  if (clientKey) {
-    try {
-      const ai = new GoogleGenAI({ apiKey: clientKey });
-      const response = await ai.models.generateContent({
-        model: params.model,
-        contents: [{ text: params.userPromptText }],
-        config: {
-          systemInstruction: params.systemInstruction,
-        },
-      });
-
-      const generatedText = response.text || '';
-      if (!generatedText) {
-        throw new GeminiCallError(500, 'A API Gemini retornou uma resposta sem texto.');
-      }
-
-      return {
-        text: generatedText,
-        modelUsed: params.model,
-      };
-    } catch (err: any) {
-      if (err instanceof GeminiCallError) throw err;
-      const status = extractHttpStatus(err) || 500;
-      const msg = String(err?.message || 'Erro ao chamar a API do Google Gemini.');
-      throw new GeminiCallError(status, msg);
-    }
-  }
-
-  if (!params.serverHasEnvKey) {
-    throw new GeminiCallError(
-      401,
-      'Chave de API do Google Gemini não configurada. Acesse "Configurações e Sincronização" para informar sua chave (padrão AQ. ou AIza).'
-    );
-  }
-
   const response = await fetch('/api/gemini/generate', {
     method: 'POST',
     headers: {
@@ -836,7 +796,7 @@ async function callSingleGeminiModel(params: {
     parsed?.error ||
     (isJson
       ? `Erro ${response.status} na API Gemini.`
-      : 'Servidor Gemini indisponível no modo estático. Configure sua chave Gemini em Configurações.');
+      : 'Não foi possível conectar ao servidor Gemini (/api/gemini/generate).');
   throw new GeminiCallError(response.status || 500, errMsg);
 }
 
@@ -845,21 +805,12 @@ async function runGeminiWithCascade(params: {
   modelSelection?: GeminiModelSelection;
   systemInstruction: string;
   userPromptText: string;
-  geminiKey?: string;
-  serverHasEnvKey?: boolean;
   onFallbackNotice?: (message: string) => void;
   metadata?: {
     formatType?: FormatType;
     cerimonialSubtype?: CerimonialSubtype;
   };
 }): Promise<GenerateTextResult> {
-  const hasGemini = Boolean(params.geminiKey?.trim() || params.serverHasEnvKey);
-  if (!hasGemini) {
-    throw new Error(
-      'Nenhuma chave de API do Google Gemini configurada. Acesse "Configurações e Sincronização" para inserir sua chave.'
-    );
-  }
-
   const modelsToTry = resolveGeminiModelsToTry(params.context, params.modelSelection);
   let lastError: unknown = null;
 
@@ -872,8 +823,6 @@ async function runGeminiWithCascade(params: {
         model: currentModel,
         systemInstruction: params.systemInstruction,
         userPromptText: params.userPromptText,
-        geminiKey: params.geminiKey,
-        serverHasEnvKey: params.serverHasEnvKey,
         metadata: params.metadata,
       });
     } catch (err: any) {
@@ -897,7 +846,7 @@ async function runGeminiWithCascade(params: {
 
 /**
  * Module 1 Editorial Generation (Notícias, Releases e Roteiros de Cerimonial).
- * In 'auto' mode, starts at gemini-4-hydrogen and cascades down to gemini-3.5-flash-lite.
+ * In 'auto' mode, starts at gemini-3.5-flash-lite and cascades up to gemini-4-hydrogen.
  */
 export async function generateInstitutionalText(
   payload: GenerateRequestPayload
@@ -908,8 +857,6 @@ export async function generateInstitutionalText(
     modelSelection: payload.modelSelection || 'gemini-3.5-flash-lite',
     systemInstruction,
     userPromptText,
-    geminiKey: payload.geminiKey,
-    serverHasEnvKey: payload.serverHasEnvKey,
     onFallbackNotice: payload.onFallbackNotice,
     metadata: {
       formatType: payload.formatType,
@@ -963,8 +910,6 @@ export async function classifyDiaryEntryWithAI(params: {
     modelSelection: modelSelection || knowledgeBase.defaultAdminModel || 'gemini-3.5-flash-lite',
     systemInstruction,
     userPromptText,
-    geminiKey: knowledgeBase.gemini_key,
-    serverHasEnvKey,
     onFallbackNotice,
   });
 
@@ -1063,8 +1008,6 @@ export async function classifyDiaryBatchWithAI(params: {
     modelSelection: modelSelection || knowledgeBase.defaultAdminModel || 'gemini-3.5-flash-lite',
     systemInstruction,
     userPromptText,
-    geminiKey: knowledgeBase.gemini_key,
-    serverHasEnvKey,
     onFallbackNotice,
   });
 
@@ -1203,8 +1146,6 @@ export async function draftIndividualActionReportWithAI(params: {
     modelSelection: params.modelSelection || params.knowledgeBase.defaultAdminModel || 'gemini-3.5-flash-lite',
     systemInstruction: systemParts.join('\n\n'),
     userPromptText,
-    geminiKey: params.knowledgeBase.gemini_key,
-    serverHasEnvKey: params.serverHasEnvKey,
     onFallbackNotice: params.onFallbackNotice,
   });
 }
@@ -1498,8 +1439,6 @@ export async function generateDesignStudioBriefing(params: {
     modelSelection: modelSelection || knowledgeBase.defaultEditorialModel || 'gemini-3.5-flash-lite',
     systemInstruction,
     userPromptText,
-    geminiKey: knowledgeBase.gemini_key,
-    serverHasEnvKey,
     onFallbackNotice,
   });
 

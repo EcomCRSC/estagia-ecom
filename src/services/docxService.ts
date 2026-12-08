@@ -5,8 +5,6 @@ import {
   TextRun,
   AlignmentType,
   HeadingLevel,
-  Header,
-  Footer,
   Table,
   TableRow,
   TableCell,
@@ -31,104 +29,14 @@ import {
 } from './pdfExportService';
 import { parseCerimonialDocument } from '../utils/cerimonialParser';
 import {
+  buildOfficialDocxStyles,
+  createOfficialDocxHeaderAndFooter,
   fetchOfficialLetterhead,
-  fitDimensionsProportional,
   LetterheadImageData,
-  OFFICIAL_FOOTER_LINES,
+  OFFICIAL_DOCX_FONT,
+  OFFICIAL_DOCX_MARGINS_REPORT,
+  OFFICIAL_DOCX_MARGINS_STANDARD,
 } from '../utils/letterheadUtils';
-
-const OFFICIAL_DOCX_FONT = 'Arial';
-const OFFICIAL_FOOTER_FONT = 'Verdana';
-
-const OFFICIAL_DOCX_MARGINS_STANDARD = {
-  top: 1500,
-  bottom: 1300,
-  left: 1440,
-  right: 1440,
-  header: 400,
-  footer: 400,
-};
-
-const OFFICIAL_DOCX_MARGINS_REPORT = {
-  top: 1500,
-  bottom: 1300,
-  left: 1134,
-  right: 1134,
-  header: 400,
-  footer: 400,
-};
-
-function buildOfficialDocumentStyles(paragraphSpacing?: { line?: number; after?: number }) {
-  return {
-    default: {
-      document: {
-        run: {
-          font: OFFICIAL_DOCX_FONT,
-          size: 24, // 12pt
-          color: '000000',
-        },
-        ...(paragraphSpacing ? { paragraph: { spacing: paragraphSpacing } } : {}),
-      },
-    },
-  };
-}
-
-function buildOfficialHeader(letterhead: LetterheadImageData | null): Header {
-  if (!letterhead) {
-    return new Header({ children: [] });
-  }
-
-  const dims = fitDimensionsProportional(letterhead.width, letterhead.height, 540, 68);
-
-  return new Header({
-    children: [
-      new Paragraph({
-        alignment: AlignmentType.CENTER,
-        spacing: { before: 0, after: 0 },
-        children: [
-          new ImageRun({
-            type: letterhead.docxType,
-            data: letterhead.bytes,
-            transformation: {
-              width: Math.max(1, Math.round(dims.width)),
-              height: Math.max(1, Math.round(dims.height)),
-            },
-          }),
-        ],
-      }),
-    ],
-  });
-}
-
-function buildOfficialFooter(): Footer {
-  return new Footer({
-    children: [
-      new Paragraph({
-        alignment: AlignmentType.CENTER,
-        spacing: { before: 0, after: 0, line: 200 },
-        border: {
-          top: {
-            style: BorderStyle.SINGLE,
-            size: 4,
-            color: 'D1D5DB',
-            space: 4,
-          },
-        },
-        children: OFFICIAL_FOOTER_LINES.map(
-          (line, idx) =>
-            new TextRun({
-              text: line.text,
-              font: OFFICIAL_FOOTER_FONT,
-              size: 16, // 8pt
-              color: '000000',
-              bold: line.bold,
-              break: idx > 0 ? 1 : undefined,
-            })
-        ),
-      }),
-    ],
-  });
-}
 
 /**
  * Parses inline markdown (**bold**, *italic*) into Word TextRuns
@@ -738,7 +646,7 @@ export async function createDocxBlob(
   }
 
   const doc = new Document({
-    styles: buildOfficialDocumentStyles({
+    styles: buildOfficialDocxStyles({
       line: lineSpacingTwips,
       after: defaultAfterTwips,
     }),
@@ -749,12 +657,7 @@ export async function createDocxBlob(
             margin: OFFICIAL_DOCX_MARGINS_STANDARD,
           },
         },
-        headers: {
-          default: buildOfficialHeader(letterhead),
-        },
-        footers: {
-          default: buildOfficialFooter(),
-        },
+        ...createOfficialDocxHeaderAndFooter(letterhead),
         children: paragraphs,
       },
     ],
@@ -1270,7 +1173,7 @@ export async function exportManagementReportDocx(
   }
 
   const doc = new Document({
-    styles: buildOfficialDocumentStyles(),
+    styles: buildOfficialDocxStyles(),
     sections: [
       {
         properties: {
@@ -1278,12 +1181,7 @@ export async function exportManagementReportDocx(
             margin: OFFICIAL_DOCX_MARGINS_REPORT,
           },
         },
-        headers: {
-          default: buildOfficialHeader(letterhead),
-        },
-        footers: {
-          default: buildOfficialFooter(),
-        },
+        ...createOfficialDocxHeaderAndFooter(letterhead),
         children,
       },
     ],
@@ -1343,7 +1241,7 @@ export async function exportIndividualReportDocx(
       spacing: { after: 60 },
       children: [
         new TextRun({
-          text: 'Coordenadoria de Reintegração Social e Cidadania (CRSC) · Equipe de Comunicação (Ecom)',
+          text: 'Coordenadoria de Reintegração Social e Cidadania · Equipe de Comunicação',
           font,
           size: 24, // 12pt
           color: '000000',
@@ -1538,7 +1436,7 @@ export async function exportIndividualReportDocx(
   );
 
   const doc = new Document({
-    styles: buildOfficialDocumentStyles({
+    styles: buildOfficialDocxStyles({
       line: lineSpacingTwips,
       after: 140,
     }),
@@ -1549,12 +1447,7 @@ export async function exportIndividualReportDocx(
             margin: OFFICIAL_DOCX_MARGINS_STANDARD,
           },
         },
-        headers: {
-          default: buildOfficialHeader(letterhead),
-        },
-        footers: {
-          default: buildOfficialFooter(),
-        },
+        ...createOfficialDocxHeaderAndFooter(letterhead),
         children,
       },
     ],

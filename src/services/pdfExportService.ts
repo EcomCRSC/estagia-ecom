@@ -8,10 +8,9 @@ import {
   PendingRequestItem,
 } from '../types';
 import {
+  applyOfficialPdfLetterhead,
   fetchOfficialLetterhead,
-  fitDimensionsProportional,
-  LetterheadImageData,
-  OFFICIAL_FOOTER_LINES,
+  OFFICIAL_PDF_SAFE_MARGINS,
 } from '../utils/letterheadUtils';
 
 export interface IndividualReportExportParams {
@@ -24,66 +23,8 @@ export interface IndividualReportExportParams {
   signature: ReportSignatureConfig;
 }
 
-const PDF_TOP_START_Y_MM = 29;
-const PDF_BOTTOM_SAFE_LIMIT_OFFSET_MM = 27;
-
-/**
- * Draws the official letterhead header image and native 5-line institutional footer
- * on every page of a jsPDF A4 document without overlapping body content.
- */
-function applyOfficialPdfLetterhead(
-  doc: jsPDF,
-  letterhead: LetterheadImageData | null,
-  marginX: number
-): void {
-  const pageWidth = doc.internal.pageSize.getWidth();
-  const pageHeight = doc.internal.pageSize.getHeight();
-  const contentWidth = pageWidth - marginX * 2;
-  const totalPages = doc.getNumberOfPages();
-
-  const headerDims = letterhead
-    ? fitDimensionsProportional(letterhead.width, letterhead.height, contentWidth, 18)
-    : null;
-
-  const footerLineY = pageHeight - 23;
-
-  for (let p = 1; p <= totalPages; p++) {
-    doc.setPage(p);
-
-    // Top centered header image (if loaded)
-    if (letterhead && headerDims) {
-      try {
-        const xCentered = (pageWidth - headerDims.width) / 2;
-        doc.addImage(
-          letterhead.dataUrl,
-          letterhead.pdfFormat,
-          xCentered,
-          6.5,
-          headerDims.width,
-          headerDims.height
-        );
-      } catch {
-        // Preventive fallback: skip corrupted image silently
-      }
-    }
-
-    // Thin light-gray top divider above institutional footer
-    doc.setDrawColor(209, 213, 219);
-    doc.setLineWidth(0.3);
-    doc.line(marginX, footerLineY, pageWidth - marginX, footerLineY);
-
-    // 5-line native institutional footer (8pt solid black, centered)
-    doc.setTextColor(0, 0, 0);
-    doc.setFontSize(8);
-
-    let lineY = footerLineY + 4;
-    for (const line of OFFICIAL_FOOTER_LINES) {
-      doc.setFont('helvetica', line.bold ? 'bold' : 'normal');
-      doc.text(line.text, pageWidth / 2, lineY, { align: 'center' });
-      lineY += 3.4;
-    }
-  }
-}
+const PDF_TOP_START_Y_MM = OFFICIAL_PDF_SAFE_MARGINS.top;
+const PDF_BOTTOM_SAFE_LIMIT_OFFSET_MM = OFFICIAL_PDF_SAFE_MARGINS.bottom;
 
 /**
  * Generates the mandatory exact filename base:
@@ -148,13 +89,15 @@ export async function exportIndividualReportPdf(
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(12);
   doc.setTextColor(0, 0, 0);
-  doc.text(
-    'Coordenadoria de Reintegração Social e Cidadania (CRSC) · Equipe de Comunicação (Ecom)',
-    pageWidth / 2,
-    y,
-    { align: 'center', maxWidth: contentWidth }
-  );
-  y += 6;
+  const subtitleText =
+    'Coordenadoria de Reintegração Social e Cidadania · Equipe de Comunicação';
+  const subtitleMaxWidth = pageWidth - 20; // 190mm full useful A4 width
+  const subtitleLines = doc.splitTextToSize(subtitleText, subtitleMaxWidth) as string[];
+  doc.text(subtitleLines, pageWidth / 2, y, {
+    align: 'center',
+    maxWidth: subtitleMaxWidth,
+  });
+  y += (subtitleLines.length - 1) * 5.2 + 6;
 
   doc.setFont('helvetica', 'italic');
   doc.setFontSize(11);

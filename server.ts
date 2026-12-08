@@ -50,19 +50,17 @@ app.post('/api/gemini/generate', async (req, res) => {
       generatePhotoCaptions,
       model,
       disableServerFallback,
-      clientKey,
       systemInstruction: prebuiltSystemInstruction,
       userPromptText: prebuiltUserPromptText,
     } = req.body;
 
     const rawEnvKey = process.env.GEMINI_API_KEY?.trim() || '';
-    const validEnvKey = rawEnvKey && rawEnvKey !== 'MY_GEMINI_API_KEY' ? rawEnvKey : '';
-    const apiKey = clientKey?.trim() || validEnvKey;
+    const apiKey = rawEnvKey && rawEnvKey !== 'MY_GEMINI_API_KEY' ? rawEnvKey : '';
 
     if (!apiKey) {
       return res.status(401).json({
         error:
-          'Chave de API do Gemini não configurada. Por favor, insira sua chave de API nas configurações no topo da página.',
+          'Chave de API do Google Gemini não configurada no servidor. Verifique a variável GEMINI_API_KEY em Settings > Secrets.',
       });
     }
 
@@ -173,14 +171,14 @@ app.post('/api/gemini/generate', async (req, res) => {
       'gemini-3.5-flash-lite',
     ]);
     const chosenModel =
-      model && ALLOWED_GEMINI_MODELS.has(model) ? model : 'gemini-4-hydrogen';
+      model && ALLOWED_GEMINI_MODELS.has(model) ? model : 'gemini-3.5-flash-lite';
     const modelsToTry = disableServerFallback
       ? [chosenModel]
       : [
           chosenModel,
-          'gemini-4-hydrogen',
-          'gemini-3.8-flash',
           'gemini-3.5-flash-lite',
+          'gemini-3.8-flash',
+          'gemini-4-hydrogen',
         ].filter((m, i, arr) => arr.indexOf(m) === i);
 
     let lastError: any = null;
@@ -290,7 +288,7 @@ app.post('/api/gemini/generate', async (req, res) => {
       rawMsg.includes('authentication scopes')
     ) {
       userMsg =
-        'Chave de API do Gemini não autorizada ou inválida para este modelo. Verifique a chave nas configurações.';
+        'Chave de API do Gemini não autorizada ou inválida para este modelo. Verifique a chave configurada em Settings > Secrets.';
     } else if (httpStatus === 404 || rawMsg.includes('is no longer available')) {
       userMsg =
         'O modelo Gemini selecionado não está disponível na API para esta chave.';

@@ -1,3 +1,14 @@
+import {
+  AlignmentType,
+  BorderStyle,
+  Footer,
+  Header,
+  ImageRun,
+  Paragraph,
+  TextRun,
+} from 'docx';
+import { jsPDF } from 'jspdf';
+
 export interface LetterheadImageData {
   bytes: Uint8Array;
   dataUrl: string;
@@ -7,6 +18,37 @@ export interface LetterheadImageData {
   width: number;
   height: number;
 }
+
+export const OFFICIAL_DOCX_FONT = 'Arial';
+export const OFFICIAL_FOOTER_TEXT_COLOR = '000000'; // Preto sólido #000000
+export const OFFICIAL_PDF_FOOTER_RGB: readonly [number, number, number] = [0, 0, 0];
+
+export const OFFICIAL_DOCX_HEADER_MAX_HEIGHT_PX = 42;
+export const OFFICIAL_DOCX_HEADER_MAX_WIDTH_PX = 540;
+export const OFFICIAL_PDF_HEADER_MAX_HEIGHT_MM = 11;
+
+export const OFFICIAL_DOCX_MARGINS_STANDARD = {
+  top: 1400,
+  bottom: 1300,
+  left: 1440,
+  right: 1440,
+  header: 400,
+  footer: 400,
+};
+
+export const OFFICIAL_DOCX_MARGINS_REPORT = {
+  top: 1400,
+  bottom: 1300,
+  left: 1134,
+  right: 1134,
+  header: 400,
+  footer: 400,
+};
+
+export const OFFICIAL_PDF_SAFE_MARGINS = {
+  top: 28, // 28mm
+  bottom: 25, // 25mm
+};
 
 export const OFFICIAL_FOOTER_LINES: ReadonlyArray<{ text: string; bold: boolean }> = [
   { text: 'Secretaria da Administração Penitenciária', bold: false },
@@ -54,7 +96,6 @@ function parseJpegDimensions(bytes: Uint8Array): { width: number; height: number
       continue;
     }
     const marker = bytes[offset + 1];
-    // SOF0..SOF3, SOF5..SOF7, SOF9..SOF11, SOF13..SOF15
     if (
       (marker >= 0xc0 && marker <= 0xc3) ||
       (marker >= 0xc5 && marker <= 0xc7) ||
@@ -108,6 +149,11 @@ function loadDimensionsViaBrowserImage(
   });
 }
 
+/**
+ * Calculates exact proportional width from a fixed maximum height
+ * using `width = height * (naturalWidth / naturalHeight)`, capping
+ * proportionally only if the resulting width exceeds `maxWidth`.
+ */
 export function fitDimensionsProportional(
   naturalWidth: number,
   naturalHeight: number,
@@ -118,19 +164,18 @@ export function fitDimensionsProportional(
     return { width: maxWidth, height: maxHeight };
   }
   const ratio = naturalWidth / naturalHeight;
-  let width = maxWidth;
-  let height = width / ratio;
-  if (height > maxHeight) {
-    height = maxHeight;
-    width = height * ratio;
+  let height = maxHeight;
+  let width = height * ratio;
+  if (width > maxWidth) {
+    width = maxWidth;
+    height = width / ratio;
   }
   return { width, height };
 }
 
 /**
- * Loads the official letterhead header image from `${import.meta.env.BASE_URL}timbrado-topo.png`.
- * Protected by preventive try/catch and magic-byte validation so exports never fail
- * if the image is unavailable or returns an SPA HTML fallback.
+ * Loads the official letterhead image from `${import.meta.env.BASE_URL}timbrado-topo.png`
+ * and reads its real natural dimensions via in-memory `new Image()` (with binary header fallback).
  */
 export async function fetchOfficialLetterhead(): Promise<LetterheadImageData | null> {
   try {
@@ -159,9 +204,10 @@ export async function fetchOfficialLetterhead(): Promise<LetterheadImageData | n
     const base64 = uint8ArrayToBase64(bytes);
     const dataUrl = `data:${mimeType};base64,${base64}`;
 
-    let dims = isPng ? parsePngDimensions(bytes) : parseJpegDimensions(bytes);
+    // Primary measurement via in-memory Image element (`naturalWidth` & `naturalHeight`)
+    let dims = await loadDimensionsViaBrowserImage(dataUrl);
     if (!dims) {
-      dims = await loadDimensionsViaBrowserImage(dataUrl);
+      dims = isPng ? parsePngDimensions(bytes) : parseJpegDimensions(bytes);
     }
     if (!dims) return null;
 
@@ -176,5 +222,173 @@ export async function fetchOfficialLetterhead(): Promise<LetterheadImageData | n
     };
   } catch {
     return null;
+  }
+}
+
+/**
+ * Centralized global Word document styles (`Arial`, `12pt`, solid black `#000000`).
+ */
+export function buildOfficialDocxStyles(paragraphSpacing?: { line?: number; after?: number }) {
+  return {
+    default: {
+      document: {
+        run: {
+          font: OFFICIAL_DOCX_FONT,
+          size: 24, // 12pt
+          color: '000000',
+        },
+        ...(paragraphSpacing ? { paragraph: { spacing: paragraphSpacing } } : {}),
+      },
+    },
+  };
+}
+
+/**
+ * Centralized Word header (`timbrado-topo.png` right-aligned, max height 42px, 100% proportional).
+ */
+export function createOfficialDocxHeader(letterhead: LetterheadImageData | null): Header {
+  if (!letterhead) {
+    return new Header({ children: [] });
+  }
+
+  const dims = fitDimensionsProportional(
+    letterhead.width,
+    letterhead.height,
+    OFFICIAL_DOCX_HEADER_MAX_WIDTH_PX,
+    OFFICIAL_DOCX_HEADER_MAX_HEIGHT_PX
+  );
+
+  return new Header({
+    children: [
+      new Paragraph({
+        alignment: AlignmentType.RIGHT,
+        spacing: { before: 0, after: 0 },
+        children: [
+          new ImageRun({
+            type: letterhead.docxType,
+            data: letterhead.bytes,
+            transformation: {
+              width: Math.max(1, Math.round(dims.width)),
+              height: Math.max(1, Math.round(dims.height)),
+            },
+          }),
+        ],
+      }),
+    ],
+  });
+}
+
+/**
+ * Centralized Word footer (native editable text, right-aligned, thin light-gray top border,
+ * Arial 8pt, solid black #000000, strictly single line spacing 1.0).
+ */
+export function createOfficialDocxFooter(): Footer {
+  return new Footer({
+    children: [
+      new Paragraph({
+        alignment: AlignmentType.RIGHT,
+        spacing: { line: 240, before: 0, after: 0 },
+        border: {
+          top: {
+            style: BorderStyle.SINGLE,
+            size: 4,
+            color: 'D1D5DB',
+            space: 4,
+          },
+        },
+        children: OFFICIAL_FOOTER_LINES.map(
+          (line, idx) =>
+            new TextRun({
+              text: line.text,
+              font: OFFICIAL_DOCX_FONT,
+              size: 16, // 8pt
+              color: OFFICIAL_FOOTER_TEXT_COLOR,
+              bold: line.bold,
+              break: idx > 0 ? 1 : undefined,
+            })
+        ),
+      }),
+    ],
+  });
+}
+
+/**
+ * Single centralized Word header + footer bundle for 100% of exported .docx documents.
+ */
+export function createOfficialDocxHeaderAndFooter(letterhead: LetterheadImageData | null): {
+  headers: { default: Header };
+  footers: { default: Footer };
+} {
+  return {
+    headers: { default: createOfficialDocxHeader(letterhead) },
+    footers: { default: createOfficialDocxFooter() },
+  };
+}
+
+/**
+ * Single centralized PDF header + footer applier across all pages of a jsPDF A4 document:
+ * - Header image flush right (`pageWidth - marginRight - imgWidthMm`), max height 11mm, exact aspect ratio
+ * - Native right-aligned 5-line institutional footer (`Arial`/`helvetica` 8pt, `#000000`, single spacing 1.0) with light-gray top rule
+ */
+export function applyOfficialPdfLetterhead(
+  doc: jsPDF,
+  letterhead: LetterheadImageData | null,
+  marginHorizontalMm: number
+): void {
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
+  const contentWidth = pageWidth - marginHorizontalMm * 2;
+  const totalPages = doc.getNumberOfPages();
+
+  const headerDims = letterhead
+    ? fitDimensionsProportional(
+        letterhead.width,
+        letterhead.height,
+        contentWidth,
+        OFFICIAL_PDF_HEADER_MAX_HEIGHT_MM
+      )
+    : null;
+
+  const footerLineY = pageHeight - 22;
+
+  for (let p = 1; p <= totalPages; p++) {
+    doc.setPage(p);
+
+    // Top right-aligned header image (if loaded)
+    if (letterhead && headerDims) {
+      try {
+        const xRight = pageWidth - marginHorizontalMm - headerDims.width;
+        doc.addImage(
+          letterhead.dataUrl,
+          letterhead.pdfFormat,
+          xRight,
+          7,
+          headerDims.width,
+          headerDims.height
+        );
+      } catch {
+        // Preventive fallback: skip corrupted image silently
+      }
+    }
+
+    // Thin light-gray top divider above institutional footer
+    doc.setDrawColor(209, 213, 219);
+    doc.setLineWidth(0.3);
+    doc.line(marginHorizontalMm, footerLineY, pageWidth - marginHorizontalMm, footerLineY);
+
+    // 5-line native institutional footer (8pt solid black #000000, right-aligned, single spacing 1.0)
+    doc.setTextColor(
+      OFFICIAL_PDF_FOOTER_RGB[0],
+      OFFICIAL_PDF_FOOTER_RGB[1],
+      OFFICIAL_PDF_FOOTER_RGB[2]
+    );
+    doc.setFontSize(8);
+
+    let lineY = footerLineY + 3.2;
+    for (const line of OFFICIAL_FOOTER_LINES) {
+      doc.setFont('helvetica', line.bold ? 'bold' : 'normal');
+      doc.text(line.text, pageWidth - marginHorizontalMm, lineY, { align: 'right' });
+      lineY += 2.85;
+    }
   }
 }
