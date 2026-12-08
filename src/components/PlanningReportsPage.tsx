@@ -1212,7 +1212,7 @@ export const PlanningReportsPage: React.FC<PlanningReportsPageProps> = ({
               </div>
               <div className="font-bold text-[#4C1D24]">{headerType}</div>
               <div className="font-bold text-[#1C1917]">
-                {selectedIndGoal.number} - {selectedIndGoal.title}
+                {selectedIndGoal.number} – {selectedIndGoal.title}
               </div>
               <div className="font-semibold text-[#1C1917]">
                 {selectedIndAction.code.toUpperCase()} – {selectedIndAction.title}

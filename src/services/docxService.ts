@@ -589,11 +589,19 @@ export async function createDocxBlob(
       continue;
     }
 
-    // 4. Assinatura institucional: Equipe de Comunicação/CRSC em negrito
-    if (
+    // 4. Assinatura / autoria em negrito (Equipe de Comunicação/CRSC ou Nome do autor na 3ª linha)
+    const isAuthorSignatureLine =
       trimmed.includes('Equipe de Comunicação/CRSC') ||
-      trimmed.includes('Equipe de Comunicação / CRSC')
-    ) {
+      trimmed.includes('Equipe de Comunicação / CRSC') ||
+      (i === 2 &&
+        !trimmed.startsWith('#') &&
+        !trimmed.startsWith('•') &&
+        !trimmed.startsWith('- ') &&
+        !trimmed.startsWith('* ') &&
+        trimmed.length <= 100 &&
+        !/[.!?:]$/.test(trimmed));
+
+    if (isAuthorSignatureLine) {
       const cleanSig = trimmed.replace(/^\*\*|\*\*$/g, '').trim();
       paragraphs.push(
         new Paragraph({
@@ -1270,7 +1278,7 @@ export async function exportIndividualReportDocx(
       spacing: { before: 80, after: 80, line: lineSpacingTwips },
       children: [
         new TextRun({
-          text: `${goal.number} - ${goal.title}`,
+          text: `${goal.number} – ${goal.title}`,
           font,
           size: bodySizeHalfPt,
           bold: true,

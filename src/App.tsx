@@ -553,6 +553,29 @@ export default function App() {
     scheduleAutoSync();
   };
 
+  const handleUpdateSolicitacao = (updatedItem: PendingRequestItem) => {
+    const stamp = getActionStamp();
+    const nextPending = normalizeSolicitacoes(
+      solicitacoes.map((item) =>
+        item.id === updatedItem.id
+          ? {
+              ...item,
+              type: updatedItem.type,
+              subject: updatedItem.subject,
+              dataRecebimento: updatedItem.dataRecebimento,
+              requester: updatedItem.requester,
+              content: updatedItem.content,
+              ...stamp,
+            }
+          : item
+      )
+    );
+    setSolicitacoes(nextPending);
+    saveSolicitacoes(nextPending);
+    latestDataRef.current = { ...latestDataRef.current, solicitacoes: nextPending };
+    scheduleAutoSync();
+  };
+
   const handleDeleteSolicitacao = (id: string) => {
     const target = solicitacoes.find((item) => item.id === id);
     const nextList = normalizeSolicitacoes(solicitacoes.filter((item) => item.id !== id));
@@ -709,6 +732,7 @@ export default function App() {
     usuario: string;
     senha: string;
     nomeCompleto: string;
+    nomeCreditos?: string;
     cargo: string;
     setor: string;
   }): { ok: boolean; error?: string } => {
@@ -722,6 +746,7 @@ export default function App() {
 
     const cleanLogin = input.usuario.trim().toLowerCase();
     const cleanName = input.nomeCompleto.trim();
+    const cleanCredit = input.nomeCreditos?.trim();
     const cleanCargo = input.cargo.trim();
     const cleanSetor = input.setor.trim() || 'Equipe de Comunicação CRSC';
 
@@ -751,6 +776,7 @@ export default function App() {
       usuario: cleanLogin,
       senhaHash: hashUserPassword(input.senha),
       nomeCompleto: cleanName,
+      ...(cleanCredit ? { nomeCreditos: cleanCredit } : {}),
       cargo: cleanCargo,
       setor: cleanSetor,
       perfil: 'membro',
@@ -775,6 +801,7 @@ export default function App() {
     usuario: string;
     senha: string;
     nomeCompleto: string;
+    nomeCreditos?: string;
     cargo: string;
     setor: string;
     perfil: UserProfileRole;
@@ -800,11 +827,13 @@ export default function App() {
       return { ok: false, error: `Já existe um usuário com o login "${cleanLogin}".` };
     }
 
+    const cleanCredit = input.nomeCreditos?.trim();
     const newUser: SystemUser = {
       id: `usr_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       usuario: cleanLogin,
       senhaHash: hashUserPassword(input.senha),
       nomeCompleto: input.nomeCompleto.trim(),
+      ...(cleanCredit ? { nomeCreditos: cleanCredit } : {}),
       cargo: input.cargo.trim(),
       setor: input.setor.trim() || 'Equipe de Comunicação CRSC',
       perfil: isMasterUser(callerPerfil) ? input.perfil : 'membro',
@@ -828,6 +857,7 @@ export default function App() {
     usuario: string;
     novaSenha?: string;
     nomeCompleto: string;
+    nomeCreditos?: string;
     cargo: string;
     setor: string;
     perfil: UserProfileRole;
@@ -879,6 +909,7 @@ export default function App() {
       }
     }
 
+    const cleanCredit = input.nomeCreditos?.trim();
     const updatedUser: SystemUser = {
       ...target,
       usuario: cleanLogin,
@@ -889,6 +920,11 @@ export default function App() {
       perfil: callerIsMaster ? input.perfil : target.perfil,
       updatedAt: new Date().toISOString(),
     };
+    if (cleanCredit) {
+      updatedUser.nomeCreditos = cleanCredit;
+    } else {
+      delete updatedUser.nomeCreditos;
+    }
     delete updatedUser.senha;
 
     const nextUsers = usuarios.map((u) => (u.id === input.id ? updatedUser : u));
@@ -989,6 +1025,7 @@ export default function App() {
     usuario: string;
     novaSenha?: string;
     nomeCompleto: string;
+    nomeCreditos?: string;
     cargo: string;
     setor: string;
   }): { ok: boolean; error?: string } => {
@@ -1007,6 +1044,7 @@ export default function App() {
 
     const cleanLogin = input.usuario.trim().toLowerCase();
     const cleanName = input.nomeCompleto.trim();
+    const cleanCredit = input.nomeCreditos?.trim();
     const cleanCargo = input.cargo.trim();
     const cleanSetor = input.setor.trim() || 'Equipe de Comunicação CRSC';
 
@@ -1038,6 +1076,11 @@ export default function App() {
       status: target.status,
       updatedAt: new Date().toISOString(),
     };
+    if (cleanCredit) {
+      updatedUser.nomeCreditos = cleanCredit;
+    } else {
+      delete updatedUser.nomeCreditos;
+    }
     delete updatedUser.senha;
 
     const nextUsers = usuarios.map((u) => (u.id === target.id ? updatedUser : u));
@@ -1429,6 +1472,7 @@ export default function App() {
               refreshedSession.id !== activeSession.id ||
               refreshedSession.usuario !== activeSession.usuario ||
               refreshedSession.nomeCompleto !== activeSession.nomeCompleto ||
+              (refreshedSession.nomeCreditos || '') !== (activeSession.nomeCreditos || '') ||
               refreshedSession.cargo !== activeSession.cargo ||
               refreshedSession.setor !== activeSession.setor ||
               refreshedSession.perfil !== activeSession.perfil;
@@ -2261,6 +2305,7 @@ export default function App() {
               isRefreshingPendingRequests={isRefreshingSolicitacoes}
               onRefreshPendingRequests={handleRefreshSolicitacoesFromSheets}
               onAddManualPendingRequest={handleAddManualSolicitacao}
+              onUpdatePendingRequest={handleUpdateSolicitacao}
               onArchivePendingRequest={handleArchiveSolicitacao}
               onRestoreArchivedRequest={handleRestoreSolicitacao}
               onDeletePendingRequest={handleDeleteSolicitacao}
@@ -2317,6 +2362,7 @@ export default function App() {
 
           {activePage === 'production' && (
             <ProductionPage
+              currentUser={currentUser}
               knowledgeBase={knowledgeBase}
               onUpdateKnowledgeBase={handleUpdateKnowledgeBase}
               cerimonialAuthoritiesText={cerimonialAuthoritiesText}

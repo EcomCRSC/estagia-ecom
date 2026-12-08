@@ -11,6 +11,7 @@ interface ProfileModalProps {
     usuario: string;
     novaSenha?: string;
     nomeCompleto: string;
+    nomeCreditos?: string;
     cargo: string;
     setor: string;
   }) => { ok: boolean; error?: string };
@@ -26,6 +27,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   const [novaSenha, setNovaSenha] = useState('');
   const [showSenha, setShowSenha] = useState(false);
   const [nomeCompleto, setNomeCompleto] = useState(currentUser.nomeCompleto);
+  const [nomeCreditos, setNomeCreditos] = useState(currentUser.nomeCreditos || '');
   const [cargo, setCargo] = useState(currentUser.cargo);
   const [setor, setSetor] = useState(currentUser.setor || 'Equipe de Comunicação CRSC');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -37,6 +39,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
     setNovaSenha('');
     setShowSenha(false);
     setNomeCompleto(currentUser.nomeCompleto);
+    setNomeCreditos(currentUser.nomeCreditos || '');
     setCargo(currentUser.cargo);
     setSetor(currentUser.setor || 'Equipe de Comunicação CRSC');
     setErrorMsg(null);
@@ -68,6 +71,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
       usuario: cleanLogin,
       novaSenha: novaSenha || undefined,
       nomeCompleto: nomeCompleto.trim(),
+      nomeCreditos: nomeCreditos.trim() || undefined,
       cargo: cargo.trim(),
       setor: setor.trim() || 'Equipe de Comunicação CRSC',
     });
@@ -180,7 +184,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
 
           <div className="space-y-1.5">
             <label className="block text-xs font-semibold text-[#1C1917]">
-              Nome Completo <span className="text-[#991B1B]">*</span>
+              Nome Completo (Oficial) <span className="text-[#991B1B]">*</span>
             </label>
             <input
               type="text"
@@ -190,9 +194,25 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                 setNomeCompleto(e.target.value);
                 if (errorMsg) setErrorMsg(null);
               }}
-              placeholder="Nome completo do servidor"
+              placeholder="Nome civil completo (usado em relatórios oficiais)"
               className="w-full px-3 py-2 text-xs text-[#1C1917] bg-[#F8F7F6]/60 border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E]"
             />
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="block text-xs font-semibold text-[#1C1917]">
+              Nome para Créditos <span className="font-normal text-[#57534E]">(opcional)</span>
+            </label>
+            <input
+              type="text"
+              value={nomeCreditos}
+              onChange={(e) => setNomeCreditos(e.target.value)}
+              placeholder="Ex: Nome Sobrenome (usado para assinar notícias)"
+              className="w-full px-3 py-2 text-xs text-[#1C1917] bg-[#F8F7F6]/60 border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E]"
+            />
+            <p className="text-[11px] text-[#57534E]">
+              Diferente do Nome Completo oficial: quando preenchido, assina a autoria das notícias geradas; se vazio, usa o Nome Completo.
+            </p>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

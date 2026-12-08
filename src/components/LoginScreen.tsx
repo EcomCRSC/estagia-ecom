@@ -23,6 +23,7 @@ interface LoginScreenProps {
     usuario: string;
     senha: string;
     nomeCompleto: string;
+    nomeCreditos?: string;
     cargo: string;
     setor: string;
   }) => { ok: boolean; error?: string };
@@ -56,6 +57,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
   const [regSenha, setRegSenha] = useState('');
   const [showRegSenha, setShowRegSenha] = useState(false);
   const [regNomeCompleto, setRegNomeCompleto] = useState('');
+  const [regNomeCreditos, setRegNomeCreditos] = useState('');
   const [regCargo, setRegCargo] = useState('');
   const [regSetor, setRegSetor] = useState('Equipe de Comunicação CRSC');
   const [regError, setRegError] = useState<string | null>(null);
@@ -107,6 +109,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
       usuario: cleanLogin,
       senha: regSenha,
       nomeCompleto: regNomeCompleto.trim(),
+      nomeCreditos: regNomeCreditos.trim() || undefined,
       cargo: regCargo.trim(),
       setor: regSetor.trim() || 'Equipe de Comunicação CRSC',
     });
@@ -119,6 +122,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
     setRegUsuario('');
     setRegSenha('');
     setRegNomeCompleto('');
+    setRegNomeCreditos('');
     setRegCargo('');
     setRegSetor('Equipe de Comunicação CRSC');
     setErrorMessage(null);
@@ -392,7 +396,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
 
                   <div className="space-y-1">
                     <label className="block text-xs font-semibold text-[#1C1917]">
-                      Nome Completo <span className="text-[#991B1B]">*</span>
+                      Nome Completo (Oficial) <span className="text-[#991B1B]">*</span>
                     </label>
                     <input
                       type="text"
@@ -405,6 +409,22 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
                       placeholder="Nome completo do servidor"
                       className="w-full px-3 py-2 text-xs text-[#1C1917] bg-[#F8F7F6]/60 border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E] focus:bg-white"
                     />
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="block text-xs font-semibold text-[#1C1917]">
+                      Nome para Créditos <span className="font-normal text-[#57534E]">(opcional)</span>
+                    </label>
+                    <input
+                      type="text"
+                      value={regNomeCreditos}
+                      onChange={(e) => setRegNomeCreditos(e.target.value)}
+                      placeholder="Assinatura em notícias (ex: Nome Sobrenome)"
+                      className="w-full px-3 py-2 text-xs text-[#1C1917] bg-[#F8F7F6]/60 border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E] focus:bg-white"
+                    />
+                    <p className="text-[10px] text-[#57534E]">
+                      Diferente do nome completo. Se vazio, usa o Nome Completo na autoria de notícias.
+                    </p>
                   </div>
 
                   <div className="space-y-1">

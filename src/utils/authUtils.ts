@@ -123,6 +123,15 @@ export function formatUserAttribution(
   return nome || login || 'Sistema';
 }
 
+export function getUserCreditName(
+  user?: Pick<UserSession, 'nomeCompleto' | 'nomeCreditos'> | null
+): string {
+  if (!user) return '';
+  const creditName = user.nomeCreditos?.trim();
+  if (creditName) return creditName;
+  return user.nomeCompleto?.trim() || '';
+}
+
 export function extractFirstNameLabel(raw?: string | null): string {
   if (!raw) return '';
   const trimmed = raw.trim();
@@ -167,10 +176,12 @@ export function createBootstrapAdminUser(): SystemUser {
 }
 
 export function buildSessionFromUser(user: SystemUser, dataLogin?: string): UserSession {
+  const cleanCredit = user.nomeCreditos?.trim();
   return {
     id: user.id,
     usuario: user.usuario,
     nomeCompleto: user.nomeCompleto,
+    ...(cleanCredit ? { nomeCreditos: cleanCredit } : {}),
     cargo: user.cargo,
     setor: user.setor,
     perfil: user.perfil,

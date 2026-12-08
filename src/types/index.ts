@@ -373,6 +373,7 @@ export interface SystemUser {
   senhaHash: string;
   senha?: string; // Legado/fallback caso preenchido manualmente na planilha
   nomeCompleto: string;
+  nomeCreditos?: string; // Opcional: assinatura de autoria em notícias (fallback para nomeCompleto)
   cargo: string;
   setor: string;
   perfil: UserProfileRole;
@@ -385,6 +386,7 @@ export interface UserSession {
   id: string;
   usuario: string;
   nomeCompleto: string;
+  nomeCreditos?: string;
   cargo: string;
   setor: string;
   perfil: UserProfileRole;

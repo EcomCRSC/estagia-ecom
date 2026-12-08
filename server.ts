@@ -48,6 +48,7 @@ app.post('/api/gemini/generate', async (req, res) => {
       examples,
       referenceFiles, // Array of { name: string; extractedText: string }
       generatePhotoCaptions,
+      authorCreditName,
       model,
       disableServerFallback,
       systemInstruction: prebuiltSystemInstruction,
@@ -107,18 +108,23 @@ app.post('/api/gemini/generate', async (req, res) => {
         userPromptText += `[NOTAS COMPLEMENTARES DE APURAÇÃO / FALAS EXTRAS / CORREÇÕES]:\n${extraNotes.trim()}\n\n`;
       }
 
+      const noticiaByline =
+        formatType === 'noticia' && typeof authorCreditName === 'string' && authorCreditName.trim()
+          ? `**${authorCreditName.trim()}**`
+          : '**Equipe de Comunicação/CRSC**';
+
       userPromptText += `INSTRUÇÕES OBRIGATÓRIAS:\n`;
       if (formatType === 'noticia' || formatType === 'release') {
         userPromptText += `ESTRUTURA OBRIGATÓRIA DO TEXTO (${formatType.toUpperCase()}):\n`;
         userPromptText += `1. Título em negrito (# Título da Matéria);\n`;
         userPromptText += `2. Linha-fina (subtítulo) em itálico (## *Linha-fina síntese factual*);\n`;
-        userPromptText += `3. Assinatura em negrito logo após a linha-fina: **Equipe de Comunicação/CRSC**;\n`;
+        userPromptText += `3. Assinatura em negrito logo após a linha-fina: ${noticiaByline};\n`;
         userPromptText += `4. Corpo do texto normal (lead jornalístico, dados, parágrafos bem estruturados);\n`;
         userPromptText += `5. Intertítulo (quando houver) em negrito (### Intertítulo);\n`;
         userPromptText += `IMPORTANTE SOBRE CABEÇALHO E IDENTIFICAÇÃO:\n`;
         userPromptText += `- NÃO faça menção ao Governo do Estado, SAP, Polícia Penal etc. nos cabeçalhos.\n`;
         userPromptText += `- O arquivo deve começar em branco no topo, iniciando diretamente pelo título (# Título).\n`;
-        userPromptText += `- Assine a notícia ou release obrigatoriamente como: **Equipe de Comunicação/CRSC**.\n`;
+        userPromptText += `- Assine ${formatType === 'noticia' ? 'a notícia' : 'o release'} obrigatoriamente como: ${noticiaByline}.\n`;
       } else {
         userPromptText += `1. Redija o roteiro de cerimonial completo estritamente de acordo com as regras de palco e protocolos.\n`;
         userPromptText += `2. Inicie diretamente pelo título do roteiro, sem cabeçalhos prévios de outros órgãos.\n`;
@@ -133,9 +139,17 @@ app.post('/api/gemini/generate', async (req, res) => {
     }
 
     if (!systemInstruction) {
+      const noticiaByline =
+        formatType === 'noticia' && typeof authorCreditName === 'string' && authorCreditName.trim()
+          ? `**${authorCreditName.trim()}**`
+          : '**Equipe de Comunicação/CRSC**';
       systemInstruction = `Você é o Redator da Equipe de Comunicação (Ecom) da Coordenadoria de Reintegração Social e Cidadania (CRSC).\n`;
       systemInstruction += `Sua missão é redigir peças de comunicação institucional, notícias, releases e cerimoniais de alto padrão para a CRSC.\n`;
-      systemInstruction += `OBRIGAÇÕES:\n- Não faça menção a Governo do Estado, SAP ou Polícia Penal nos cabeçalhos;\n- As notícias e releases devem ser assinadas exclusivamente como: **Equipe de Comunicação/CRSC**;\n- A estrutura obrigatória é: Título em negrito; Linha-fina em itálico; Assinatura em negrito; Corpo do texto normal; Intertítulo em negrito.\n\n`;
+      systemInstruction += `OBRIGAÇÕES:\n- Não faça menção a Governo do Estado, SAP ou Polícia Penal nos cabeçalhos;\n- ${
+        formatType === 'noticia'
+          ? `A notícia deve ser assinada exclusivamente como: ${noticiaByline}`
+          : 'As notícias e releases devem ser assinadas conforme padrão institucional'
+      };\n- A estrutura obrigatória é: Título em negrito; Linha-fina em itálico; Assinatura em negrito; Corpo do texto normal; Intertítulo em negrito.\n\n`;
 
       if (generalRules && generalRules.trim()) {
         systemInstruction += `=== MANUAL GERAL DE REDAÇÃO INSTITUCIONAL (COMUM A TODOS OS FORMATOS) ===\n${generalRules.trim()}\n\n`;

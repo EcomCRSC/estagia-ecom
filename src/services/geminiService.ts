@@ -42,6 +42,7 @@ export interface GenerateRequestPayload {
   // Camada 4 / Demanda e Opções
   cerimonialAuthoritiesText?: string;
   generatePhotoCaptions?: boolean;
+  authorCreditName?: string;
   // Exclusive Google Gemini Configuration
   modelSelection?: GeminiModelSelection;
   geminiKey?: string;
@@ -365,13 +366,23 @@ function buildPrompts(payload: GenerateRequestPayload): {
         `- Na composição de mesa / chamada de autoridades, liste exatamente as autoridades informadas para o evento colocando cada autoridade em linha própria em **negrito** (- **Nome Completo – Cargo/Instituição**) com exatamente 2 linhas em branco entre uma autoridade e a próxima; no restante do roteiro, não insira linhas em branco extras.`
     );
   } else {
+    const cleanNoticiaAuthor = payload.authorCreditName?.trim();
+    const bylineLabel =
+      payload.formatType === 'noticia' && cleanNoticiaAuthor
+        ? `**${cleanNoticiaAuthor}**`
+        : '**Equipe de Comunicação/CRSC**';
+
     layer2Parts.push(
       `[REGRAS TÉCNICAS DE MARCAÇÃO PARA EXPORTAÇÃO WORD (.docx) — ${payload.formatType.toUpperCase()}]\n` +
         `- Não faça menção a Governo do Estado, SAP ou Polícia Penal nos cabeçalhos;\n` +
         `- NÃO insira linhas em branco extras (Enter duplo / \\n\\n) entre parágrafos, títulos ou intertítulos; separe cada linha ou parágrafo por apenas UMA quebra de linha (\\n);\n` +
         `- 1ª linha: # Título da Matéria;\n` +
         `- 2ª linha: *Linha fina ou subtítulo completo em itálico*;\n` +
-        `- 3ª linha (assinatura institucional): **Equipe de Comunicação/CRSC**;\n` +
+        `- 3ª linha (${
+          payload.formatType === 'noticia' && cleanNoticiaAuthor
+            ? 'autoria da notícia — uso obrigatório deste nome'
+            : 'assinatura institucional'
+        }): ${bylineLabel};\n` +
         `- Intertítulos ao longo do texto (quando houver): ## Intertítulo da Seção;\n` +
         `- Corpo do texto: parágrafos diretos sem negrito ou itálico desnecessário.`
     );
@@ -484,6 +495,7 @@ export interface WebChatPromptParams {
     cerimonial: KnowledgeBaseSection;
   };
   generatePhotoCaptions: boolean;
+  authorCreditName?: string;
 }
 
 /**
@@ -500,6 +512,7 @@ export function buildCompleteWebChatPrompt(params: WebChatPromptParams): string 
     extraNotes,
     knowledgeBase,
     generatePhotoCaptions,
+    authorCreditName,
   } = params;
 
   const docs = (extractedDocuments || []).filter((d) => d.text && d.text.trim());
@@ -636,9 +649,27 @@ export function buildCompleteWebChatPrompt(params: WebChatPromptParams): string 
     );
   }
 
-  if (selectedFormats.includes('noticia') || selectedFormats.includes('release')) {
+  if (selectedFormats.includes('noticia')) {
+    const cleanNoticiaAuthor = authorCreditName?.trim();
+    const noticiaByline = cleanNoticiaAuthor
+      ? `**${cleanNoticiaAuthor}**`
+      : '**Equipe de Comunicação/CRSC**';
     outputInstructions.push(
-      `- Para Notícia e Release, siga estritamente esta estrutura de marcação (sem linhas vazias intercaladas — separe todos os blocos por apenas UMA quebra de linha simples \\n):\n` +
+      `- Para Notícia, siga estritamente esta estrutura de marcação (sem linhas vazias intercaladas — separe todos os blocos por apenas UMA quebra de linha simples \\n):\n` +
+        `  1. 1ª linha: # Título da Matéria\n` +
+        `  2. 2ª linha: *Linha fina ou subtítulo completo em itálico*\n` +
+        `  3. 3ª linha (${
+          cleanNoticiaAuthor ? 'autoria da notícia — use exatamente este crédito' : 'assinatura'
+        }): ${noticiaByline}\n` +
+        `  4. Intertítulos ao longo do texto (quando houver): ## Intertítulo da Seção\n` +
+        `  5. Corpo do texto: Parágrafos diretos separados por apenas uma quebra de linha (\\n), sem negrito ou itálico desnecessário.\n` +
+        `- NÃO faça menção a Governo do Estado, SAP ou Polícia Penal nos cabeçalhos; comece direto na 1ª linha pelo título (# Título).`
+    );
+  }
+
+  if (selectedFormats.includes('release')) {
+    outputInstructions.push(
+      `- Para Release, siga estritamente esta estrutura de marcação (sem linhas vazias intercaladas — separe todos os blocos por apenas UMA quebra de linha simples \\n):\n` +
         `  1. 1ª linha: # Título da Matéria\n` +
         `  2. 2ª linha: *Linha fina ou subtítulo completo em itálico*\n` +
         `  3. 3ª linha (assinatura institucional): **Equipe de Comunicação/CRSC**\n` +
@@ -755,6 +786,7 @@ async function callSingleGeminiModel(params: {
   metadata?: {
     formatType?: FormatType;
     cerimonialSubtype?: CerimonialSubtype;
+    authorCreditName?: string;
   };
 }): Promise<GenerateTextResult> {
   const response = await fetch('/api/gemini/generate', {
@@ -766,6 +798,7 @@ async function callSingleGeminiModel(params: {
     body: JSON.stringify({
       formatType: params.metadata?.formatType,
       cerimonialSubtype: params.metadata?.cerimonialSubtype,
+      authorCreditName: params.metadata?.authorCreditName,
       model: params.model,
       disableServerFallback: true,
       systemInstruction: params.systemInstruction,
@@ -809,6 +842,7 @@ async function runGeminiWithCascade(params: {
   metadata?: {
     formatType?: FormatType;
     cerimonialSubtype?: CerimonialSubtype;
+    authorCreditName?: string;
   };
 }): Promise<GenerateTextResult> {
   const modelsToTry = resolveGeminiModelsToTry(params.context, params.modelSelection);
@@ -845,6 +879,74 @@ async function runGeminiWithCascade(params: {
 }
 
 /**
+ * Ensures News ('noticia') carries the author's credit signature on line 3
+ * (using nomeCreditos when provided, or nomeCompleto fallback).
+ */
+export function applyNoticiaAuthorCredit(
+  rawText: string,
+  authorCreditName?: string
+): string {
+  const cleanAuthor = authorCreditName?.trim();
+  if (!cleanAuthor || !rawText.trim()) return rawText;
+
+  const lines = rawText
+    .split('\n')
+    .map((l) => l.trim())
+    .filter((l) => l.length > 0);
+
+  if (lines.length === 0) return rawText;
+
+  const formattedAuthorLine = `**${cleanAuthor}**`;
+  const isGenericInstitutionalByline = (line: string): boolean => {
+    const stripped = line.replace(/^\*\*|\*\*$/g, '').trim().toLowerCase();
+    return (
+      stripped === 'equipe de comunicação/crsc' ||
+      stripped === 'equipe de comunicação / crsc' ||
+      stripped === 'por equipe de comunicação/crsc' ||
+      stripped === 'por equipe de comunicação / crsc' ||
+      stripped === 'equipe de comunicação (ecom)' ||
+      stripped === 'equipe de comunicação'
+    );
+  };
+
+  const topGenericIdx = lines.findIndex(
+    (line, idx) => idx <= 3 && isGenericInstitutionalByline(line)
+  );
+  if (topGenericIdx !== -1) {
+    lines[topGenericIdx] = formattedAuthorLine;
+    return lines.join('\n');
+  }
+
+  if (lines.length >= 3) {
+    const line3Stripped = lines[2].replace(/^\*\*|\*\*$/g, '').trim().toLowerCase();
+    if (
+      line3Stripped === cleanAuthor.toLowerCase() ||
+      line3Stripped === `por ${cleanAuthor.toLowerCase()}`
+    ) {
+      lines[2] = formattedAuthorLine;
+      return lines.join('\n');
+    }
+
+    const hasTitle = lines[0].startsWith('# ');
+    const isShortBoldByline =
+      lines[2].startsWith('**') &&
+      lines[2].endsWith('**') &&
+      !lines[2].slice(2, -2).includes('**') &&
+      lines[2].length <= 120;
+
+    if (hasTitle && !isShortBoldByline) {
+      lines.splice(2, 0, formattedAuthorLine);
+      return lines.join('\n');
+    }
+  } else if (lines.length === 2 && lines[0].startsWith('# ')) {
+    lines.push(formattedAuthorLine);
+    return lines.join('\n');
+  }
+
+  return lines.join('\n');
+}
+
+/**
  * Module 1 Editorial Generation (Notícias, Releases e Roteiros de Cerimonial).
  * In 'auto' mode, starts at gemini-3.5-flash-lite and cascades up to gemini-4-hydrogen.
  */
@@ -852,7 +954,7 @@ export async function generateInstitutionalText(
   payload: GenerateRequestPayload
 ): Promise<GenerateTextResult> {
   const { systemInstruction, userPromptText } = buildPrompts(payload);
-  return runGeminiWithCascade({
+  const result = await runGeminiWithCascade({
     context: 'editorial',
     modelSelection: payload.modelSelection || 'gemini-3.5-flash-lite',
     systemInstruction,
@@ -861,8 +963,17 @@ export async function generateInstitutionalText(
     metadata: {
       formatType: payload.formatType,
       cerimonialSubtype: payload.cerimonialSubtype,
+      authorCreditName: payload.authorCreditName,
     },
   });
+
+  if (payload.formatType === 'noticia' && payload.authorCreditName?.trim()) {
+    return {
+      ...result,
+      text: applyNoticiaAuthorCredit(result.text, payload.authorCreditName),
+    };
+  }
+  return result;
 }
 
 export interface DiaryClassificationResult {

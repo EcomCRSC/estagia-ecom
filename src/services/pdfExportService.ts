@@ -121,7 +121,7 @@ export async function exportIndividualReportPdf(
   doc.setFontSize(12);
   doc.setTextColor(0, 0, 0);
 
-  const metaLine = `${goal.number} - ${goal.title}`;
+  const metaLine = `${goal.number} – ${goal.title}`;
   const metaLines = doc.splitTextToSize(metaLine, contentWidth);
   ensureSpace(metaLines.length * 5.5 + 4);
   doc.text(metaLines, marginX, y);

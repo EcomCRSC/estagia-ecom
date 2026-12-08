@@ -137,7 +137,7 @@ export const DEFAULT_NOTICIA_FORMATACAO = `FORMATAÇÃO PADRÃO - NOTÍCIA INSTI
 - Tipografia e Espaçamento: Fonte Arial 12pt no corpo de texto, alinhamento justificado e entrelinhas 1.15.
 - Título (1ª linha obrigatória): # Título da Matéria (renderizado em Arial 14pt, negrito).
 - Linha-fina / Subtítulo (2ª linha obrigatória): *Linha fina ou subtítulo completo em itálico* (renderizado em Arial 12pt, itálico).
-- Assinatura (3ª linha obrigatória): **Equipe de Comunicação/CRSC** (renderizada em Arial 12pt, negrito).
+- Assinatura / Autoria (3ª linha obrigatória): **Nome para Créditos do autor** (ou Nome Completo quando não houver nome para créditos cadastrado; renderizada em Arial 12pt, negrito).
 - Intertítulos ao longo do texto (quando aplicável): ## Intertítulo da Seção (Arial 12pt, negrito).
 - Regra de quebras de linha: iniciar diretamente pela 1ª linha (# Título) sem cabeçalhos institucionais acima e separar cada linha ou parágrafo por apenas UMA quebra de linha simples (\\n), sem linhas em branco extras (Enter duplo).
 - Seção de legendas (quando solicitada): ## Sugestões de Legendas para Fotos ao final.`;

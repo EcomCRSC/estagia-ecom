@@ -42,6 +42,7 @@ interface AdminManagementPageProps {
     usuario: string;
     senha: string;
     nomeCompleto: string;
+    nomeCreditos?: string;
     cargo: string;
     setor: string;
     perfil: UserProfileRole;
@@ -51,6 +52,7 @@ interface AdminManagementPageProps {
     usuario: string;
     novaSenha?: string;
     nomeCompleto: string;
+    nomeCreditos?: string;
     cargo: string;
     setor: string;
     perfil: UserProfileRole;
@@ -140,6 +142,7 @@ function buildDeletedItemFields(payload: DeletedAuditPayload): FieldRow[] {
 
     case 'usuario':
       pushIf('Nome Completo', item.nomeCompleto);
+      pushIf('Nome para Créditos (Notícias)', item.nomeCreditos);
       pushIf('Login / Usuário', item.usuario);
       pushIf('Cargo / Função', item.cargo);
       pushIf('Setor / Unidade', item.setor);
@@ -186,6 +189,7 @@ export const AdminManagementPage: React.FC<AdminManagementPageProps> = ({
   const [newSenha, setNewSenha] = useState('');
   const [showNewSenha, setShowNewSenha] = useState(false);
   const [newNomeCompleto, setNewNomeCompleto] = useState('');
+  const [newNomeCreditos, setNewNomeCreditos] = useState('');
   const [newCargo, setNewCargo] = useState('');
   const [newSetor, setNewSetor] = useState('Equipe de Comunicação CRSC');
   const [newPerfil, setNewPerfil] = useState<UserProfileRole>('membro');
@@ -203,6 +207,7 @@ export const AdminManagementPage: React.FC<AdminManagementPageProps> = ({
   const [editNovaSenha, setEditNovaSenha] = useState('');
   const [showEditSenha, setShowEditSenha] = useState(false);
   const [editNomeCompleto, setEditNomeCompleto] = useState('');
+  const [editNomeCreditos, setEditNomeCreditos] = useState('');
   const [editCargo, setEditCargo] = useState('');
   const [editSetor, setEditSetor] = useState('');
   const [editPerfil, setEditPerfil] = useState<UserProfileRole>('membro');
@@ -297,6 +302,7 @@ export const AdminManagementPage: React.FC<AdminManagementPageProps> = ({
       usuario: cleanLogin,
       senha: newSenha,
       nomeCompleto: newNomeCompleto.trim(),
+      nomeCreditos: newNomeCreditos.trim() || undefined,
       cargo: newCargo.trim(),
       setor: newSetor.trim() || 'Equipe de Comunicação CRSC',
       perfil: userIsMaster ? newPerfil : 'membro',
@@ -310,6 +316,7 @@ export const AdminManagementPage: React.FC<AdminManagementPageProps> = ({
     setNewUsuario('');
     setNewSenha('');
     setNewNomeCompleto('');
+    setNewNomeCreditos('');
     setNewCargo('');
     setNewSetor('Equipe de Comunicação CRSC');
     setNewPerfil('membro');
@@ -323,6 +330,7 @@ export const AdminManagementPage: React.FC<AdminManagementPageProps> = ({
     setEditNovaSenha('');
     setShowEditSenha(false);
     setEditNomeCompleto(user.nomeCompleto);
+    setEditNomeCreditos(user.nomeCreditos || '');
     setEditCargo(user.cargo);
     setEditSetor(user.setor || 'Equipe de Comunicação CRSC');
     setEditPerfil(user.perfil);
@@ -353,6 +361,7 @@ export const AdminManagementPage: React.FC<AdminManagementPageProps> = ({
       usuario: cleanLogin,
       novaSenha: editNovaSenha || undefined,
       nomeCompleto: editNomeCompleto.trim(),
+      nomeCreditos: editNomeCreditos.trim() || undefined,
       cargo: editCargo.trim(),
       setor: editSetor.trim() || 'Equipe de Comunicação CRSC',
       perfil: userIsMaster ? editPerfil : editingUser.perfil,
@@ -509,7 +518,7 @@ export const AdminManagementPage: React.FC<AdminManagementPageProps> = ({
 
                 <div className="space-y-1.5">
                   <label className="block text-xs font-semibold text-[#1C1917]">
-                    Nome Completo <span className="text-[#991B1B]">*</span>
+                    Nome Completo (Oficial) <span className="text-[#991B1B]">*</span>
                   </label>
                   <input
                     type="text"
@@ -519,9 +528,25 @@ export const AdminManagementPage: React.FC<AdminManagementPageProps> = ({
                       setNewNomeCompleto(e.target.value);
                       if (createError) setCreateError(null);
                     }}
-                    placeholder="Nome completo do servidor"
+                    placeholder="Nome civil completo (relatórios e registros)"
                     className="w-full px-3 py-2 text-xs text-[#1C1917] bg-[#F8F7F6]/60 border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E]"
                   />
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-semibold text-[#1C1917]">
+                    Nome para Créditos <span className="font-normal text-[#57534E]">(opcional)</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={newNomeCreditos}
+                    onChange={(e) => setNewNomeCreditos(e.target.value)}
+                    placeholder="Assinatura em notícias (ex: Nome Sobrenome)"
+                    className="w-full px-3 py-2 text-xs text-[#1C1917] bg-[#F8F7F6]/60 border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E]"
+                  />
+                  <p className="text-[10px] text-[#57534E]">
+                    Usado apenas na autoria de notícias; se vazio, utiliza o Nome Completo.
+                  </p>
                 </div>
 
                 <div className="space-y-1.5">
@@ -680,6 +705,11 @@ export const AdminManagementPage: React.FC<AdminManagementPageProps> = ({
                               </span>
                             )}
                           </div>
+                          {user.nomeCreditos?.trim() && (
+                            <div className="text-[11px] font-normal text-[#57534E] mt-0.5">
+                              Créditos (notícias): <span className="font-medium text-[#854D0E]">{user.nomeCreditos.trim()}</span>
+                            </div>
+                          )}
                         </td>
                         <td className="py-3.5 px-4 font-mono text-[#57534E]">
                           {user.usuario}
@@ -1328,7 +1358,7 @@ export const AdminManagementPage: React.FC<AdminManagementPageProps> = ({
 
               <div className="space-y-1.5">
                 <label className="block text-xs font-semibold text-[#1C1917]">
-                  Nome Completo <span className="text-[#991B1B]">*</span>
+                  Nome Completo (Oficial) <span className="text-[#991B1B]">*</span>
                 </label>
                 <input
                   type="text"
@@ -1338,8 +1368,25 @@ export const AdminManagementPage: React.FC<AdminManagementPageProps> = ({
                     setEditNomeCompleto(e.target.value);
                     if (editError) setEditError(null);
                   }}
+                  placeholder="Nome civil completo (relatórios e registros)"
                   className="w-full px-3 py-2 text-xs text-[#1C1917] bg-[#F8F7F6]/60 border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E]"
                 />
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="block text-xs font-semibold text-[#1C1917]">
+                  Nome para Créditos <span className="font-normal text-[#57534E]">(opcional)</span>
+                </label>
+                <input
+                  type="text"
+                  value={editNomeCreditos}
+                  onChange={(e) => setEditNomeCreditos(e.target.value)}
+                  placeholder="Assinatura em notícias (ex: Nome Sobrenome)"
+                  className="w-full px-3 py-2 text-xs text-[#1C1917] bg-[#F8F7F6]/60 border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E]"
+                />
+                <p className="text-[10px] text-[#57534E]">
+                  Diferenciado do nome completo. Assina a autoria das notícias; quando vazio, usa o Nome Completo.
+                </p>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

@@ -255,10 +255,18 @@ export const FormattedContentPreview: React.FC<FormattedContentPreviewProps> = (
           );
         }
 
-        if (
+        const isAuthorSignatureLine =
           trimmed.includes('Equipe de Comunicação/CRSC') ||
-          trimmed.includes('Equipe de Comunicação / CRSC')
-        ) {
+          trimmed.includes('Equipe de Comunicação / CRSC') ||
+          (index === 2 &&
+            !trimmed.startsWith('#') &&
+            !trimmed.startsWith('•') &&
+            !trimmed.startsWith('- ') &&
+            !trimmed.startsWith('* ') &&
+            trimmed.length <= 100 &&
+            !/[.!?:]$/.test(trimmed));
+
+        if (isAuthorSignatureLine) {
           return (
             <p
               key={index}

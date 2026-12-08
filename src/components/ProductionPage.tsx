@@ -36,6 +36,7 @@ import {
   AuthorityEntry,
   DraftHistoryItem,
   PendingRequestType,
+  UserSession,
 } from '../types';
 import {
   FORMAT_METADATA,
@@ -46,6 +47,7 @@ import { extractTextFromPdf } from '../services/pdfService';
 import {
   generateInstitutionalText,
   buildCompleteWebChatPrompt,
+  applyNoticiaAuthorCredit,
   GEMINI_MODEL_OPTIONS,
   getGeminiModelLabel,
 } from '../services/geminiService';
@@ -58,6 +60,7 @@ import {
   parseAuthorityEntries,
   serializeAuthorityEntries,
 } from '../utils/authoritiesUtils';
+import { getUserCreditName } from '../utils/authUtils';
 
 const FORMAT_ORDER: FormatType[] = ['noticia', 'release', 'cerimonial'];
 
@@ -81,6 +84,7 @@ export interface PrefillProductionRequest {
 }
 
 interface ProductionPageProps {
+  currentUser?: UserSession | null;
   knowledgeBase: KnowledgeBase;
   onUpdateKnowledgeBase: (kb: KnowledgeBase) => void;
   cerimonialAuthoritiesText: string;
@@ -155,6 +159,7 @@ function parseMultiFormatSections(rawText: string): Partial<Record<FormatType, s
 }
 
 export const ProductionPage: React.FC<ProductionPageProps> = ({
+  currentUser,
   knowledgeBase,
   onUpdateKnowledgeBase,
   cerimonialAuthoritiesText,
@@ -517,6 +522,8 @@ export const ProductionPage: React.FC<ProductionPageProps> = ({
               subtypeConfig,
               referenceFiles: sectionConfig.referenceFiles || [],
               generatePhotoCaptions: fmt === 'noticia' ? generatePhotoCaptions : false,
+              authorCreditName:
+                fmt === 'noticia' ? getUserCreditName(currentUser) : undefined,
               modelSelection: selectedModel,
               geminiKey: knowledgeBase.gemini_key,
               serverHasEnvKey,
@@ -603,6 +610,7 @@ export const ProductionPage: React.FC<ProductionPageProps> = ({
       knowledgeBase,
       generatePhotoCaptions:
         orderedSelectedFormats.includes('noticia') && generatePhotoCaptions,
+      authorCreditName: getUserCreditName(currentUser),
     });
 
     try {
@@ -623,8 +631,11 @@ export const ProductionPage: React.FC<ProductionPageProps> = ({
     );
     onChangeSelectedFormats(newSelected);
 
+    const creditName = getUserCreditName(currentUser);
     entries.forEach(([fmt, body]) => {
-      onChangeEditorContent(fmt, body);
+      const finalBody =
+        fmt === 'noticia' && creditName ? applyNoticiaAuthorCredit(body, creditName) : body;
+      onChangeEditorContent(fmt, finalBody);
       onSetEditorMeta(fmt, undefined);
     });
 

@@ -19,6 +19,7 @@ import {
   ScrollText,
   Plus,
   X,
+  Pencil,
 } from 'lucide-react';
 import {
   FormatType,
@@ -49,6 +50,7 @@ interface PendingRequestsPageProps {
   onStartProductionText: (item: PendingRequestItem, chosenFormats: FormatType[]) => void;
   onSendToDesign: (item: PendingRequestItem) => void;
   onAddManualPendingRequest: (item: PendingRequestItem) => void;
+  onUpdatePendingRequest: (item: PendingRequestItem) => void;
   onArchivePendingRequest: (id: string) => void;
   onRestoreArchivedRequest: (id: string) => void;
   onDeletePendingRequest: (id: string) => void;
@@ -106,6 +108,7 @@ export const PendingRequestsPage: React.FC<PendingRequestsPageProps> = ({
   onStartProductionText,
   onSendToDesign,
   onAddManualPendingRequest,
+  onUpdatePendingRequest,
   onArchivePendingRequest,
   onRestoreArchivedRequest,
   onDeletePendingRequest,
@@ -131,6 +134,15 @@ export const PendingRequestsPage: React.FC<PendingRequestsPageProps> = ({
   );
   const [manualContent, setManualContent] = useState<string>('');
   const [manualFormError, setManualFormError] = useState<string | null>(null);
+
+  // Edit Request Modal state
+  const [editingRequest, setEditingRequest] = useState<PendingRequestItem | null>(null);
+  const [editType, setEditType] = useState<PendingRequestType>('Sugestão de pauta');
+  const [editSubject, setEditSubject] = useState<string>('');
+  const [editDataRecebimento, setEditDataRecebimento] = useState<string>('');
+  const [editRequester, setEditRequester] = useState<string>('');
+  const [editContent, setEditContent] = useState<string>('');
+  const [editFormError, setEditFormError] = useState<string | null>(null);
 
   const openManualModal = () => {
     setManualType('Sugestão de pauta');
@@ -163,6 +175,38 @@ export const PendingRequestsPage: React.FC<PendingRequestsPageProps> = ({
     onAddManualPendingRequest(newItem);
     setPendingTypeFilter('all');
     setIsManualModalOpen(false);
+  };
+
+  const openEditModal = (item: PendingRequestItem) => {
+    setEditingRequest(item);
+    setEditType(item.type);
+    setEditSubject(item.subject);
+    setEditDataRecebimento(item.dataRecebimento || '');
+    setEditRequester(item.requester || '');
+    setEditContent(item.content || '');
+    setEditFormError(null);
+  };
+
+  const handleEditSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingRequest) return;
+
+    const cleanSubject = editSubject.trim();
+    const cleanContent = editContent.trim();
+    if (!cleanSubject) {
+      setEditFormError('Informe o título ou assunto da demanda.');
+      return;
+    }
+
+    onUpdatePendingRequest({
+      ...editingRequest,
+      type: editType,
+      subject: cleanSubject,
+      dataRecebimento: editDataRecebimento.trim() || editingRequest.dataRecebimento,
+      requester: editRequester.trim() || undefined,
+      content: cleanContent,
+    });
+    setEditingRequest(null);
   };
 
   const filteredPendingRequests = useMemo(() => {
@@ -392,25 +436,35 @@ export const PendingRequestsPage: React.FC<PendingRequestsPageProps> = ({
                         <span className="text-xs font-semibold text-stone-700">
                           Conteúdo completo do formulário
                         </span>
-                        {item.content.trim().length > 0 && (
+                        <div className="flex items-center gap-2">
                           <button
                             type="button"
-                            onClick={() => handleCopyRequestContent(item)}
-                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-stone-200 bg-white hover:bg-stone-100 text-[11px] font-medium text-stone-800 transition-colors cursor-pointer whitespace-nowrap"
+                            onClick={() => openEditModal(item)}
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-stone-200 bg-white hover:bg-[#FBF7EE] hover:border-[#854D0E] text-[11px] font-medium text-[#4C1D24] transition-colors cursor-pointer whitespace-nowrap"
                           >
-                            {isCopied ? (
-                              <>
-                                <Check className="w-3 h-3 text-[#854D0E]" strokeWidth={1.75} />
-                                <span>Copiado</span>
-                              </>
-                            ) : (
-                              <>
-                                <Copy className="w-3 h-3 text-stone-600" strokeWidth={1.75} />
-                                <span>Copiar texto</span>
-                              </>
-                            )}
+                            <Pencil className="w-3 h-3 text-[#854D0E]" strokeWidth={1.75} />
+                            <span>Editar conteúdo</span>
                           </button>
-                        )}
+                          {item.content.trim().length > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => handleCopyRequestContent(item)}
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-stone-200 bg-white hover:bg-stone-100 text-[11px] font-medium text-stone-800 transition-colors cursor-pointer whitespace-nowrap"
+                            >
+                              {isCopied ? (
+                                <>
+                                  <Check className="w-3 h-3 text-[#854D0E]" strokeWidth={1.75} />
+                                  <span>Copiado</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Copy className="w-3 h-3 text-stone-600" strokeWidth={1.75} />
+                                  <span>Copiar texto</span>
+                                </>
+                              )}
+                            </button>
+                          )}
+                        </div>
                       </div>
 
                       <div className="p-3.5 rounded-lg bg-white border border-stone-200 text-xs text-stone-800 whitespace-pre-wrap break-words leading-relaxed select-text max-h-80 overflow-y-auto">
@@ -850,6 +904,167 @@ export const PendingRequestsPage: React.FC<PendingRequestsPageProps> = ({
                 >
                   <Plus className="w-3.5 h-3.5" strokeWidth={2} />
                   <span>Adicionar à Fila</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Edição de Solicitação da Fila */}
+      {editingRequest && (
+        <div
+          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-[1px] flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="edit-request-modal-title"
+          onClick={() => setEditingRequest(null)}
+        >
+          <div
+            className="bg-white rounded-xl border border-stone-200 shadow-xl w-full max-w-2xl max-h-[90vh] overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-6 py-4 bg-[#4C1D24] text-white flex items-center justify-between gap-3 rounded-t-xl">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <Pencil className="w-4 h-4 text-[#FDE68A] shrink-0" strokeWidth={1.75} />
+                <h3
+                  id="edit-request-modal-title"
+                  className="text-sm sm:text-base font-semibold truncate"
+                >
+                  Editar Solicitação da Fila
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingRequest(null)}
+                className="p-1.5 rounded-lg text-stone-200 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+                aria-label="Fechar janela"
+              >
+                <X className="w-4 h-4" strokeWidth={1.75} />
+              </button>
+            </div>
+
+            <form onSubmit={handleEditSubmit} className="p-6 space-y-4">
+              {/* 1. Tipo da Solicitação */}
+              <div className="space-y-1.5">
+                <label className="block text-xs font-semibold text-stone-800">
+                  1. Tipo da Solicitação
+                </label>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 p-1 bg-[#F8F7F6] border border-stone-200 rounded-lg">
+                  {REQUEST_TYPE_OPTIONS.map((typeOption) => {
+                    const isSelected = editType === typeOption;
+                    return (
+                      <button
+                        key={typeOption}
+                        type="button"
+                        onClick={() => setEditType(typeOption)}
+                        className={`px-2.5 py-2 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap truncate ${
+                          isSelected
+                            ? 'bg-[#4C1D24] text-white'
+                            : 'text-stone-600 hover:bg-white hover:text-stone-900'
+                        }`}
+                      >
+                        {typeOption}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* 2. Título / Assunto da Demanda */}
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="edit-request-subject"
+                  className="block text-xs font-semibold text-stone-800"
+                >
+                  2. Título / Assunto da Demanda <span className="text-[#991B1B]">*</span>
+                </label>
+                <input
+                  id="edit-request-subject"
+                  type="text"
+                  required
+                  value={editSubject}
+                  onChange={(e) => {
+                    setEditSubject(e.target.value);
+                    if (editFormError) setEditFormError(null);
+                  }}
+                  className="w-full px-3.5 py-2 text-xs text-stone-900 bg-white border border-stone-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E]"
+                />
+              </div>
+
+              {/* 3. Data/Horário e Solicitante */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="edit-request-datetime"
+                    className="block text-xs font-semibold text-stone-800"
+                  >
+                    3. Data e Horário de Recebimento
+                  </label>
+                  <input
+                    id="edit-request-datetime"
+                    type="text"
+                    value={editDataRecebimento}
+                    onChange={(e) => setEditDataRecebimento(e.target.value)}
+                    placeholder="DD/MM/AAAA às HH:mm"
+                    className="w-full px-3.5 py-2 text-xs font-mono text-stone-900 bg-white border border-stone-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E]"
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="edit-request-requester"
+                    className="block text-xs font-semibold text-stone-800"
+                  >
+                    4. Solicitante <span className="font-normal text-stone-500">(opcional)</span>
+                  </label>
+                  <input
+                    id="edit-request-requester"
+                    type="text"
+                    value={editRequester}
+                    onChange={(e) => setEditRequester(e.target.value)}
+                    placeholder="Unidade, diretoria ou servidor solicitante"
+                    className="w-full px-3.5 py-2 text-xs text-stone-900 bg-white border border-stone-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E]"
+                  />
+                </div>
+              </div>
+
+              {/* 5. Conteúdo / Briefing Completo */}
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="edit-request-content"
+                  className="block text-xs font-semibold text-stone-800"
+                >
+                  5. Conteúdo Completo do Formulário / Briefing
+                </label>
+                <textarea
+                  id="edit-request-content"
+                  rows={10}
+                  value={editContent}
+                  onChange={(e) => setEditContent(e.target.value)}
+                  placeholder="Edite ou complemente as informações, datas, locais, autoridades e falas da solicitação..."
+                  className="w-full p-3.5 text-xs text-stone-900 bg-[#F8F7F6]/60 border border-stone-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E] leading-relaxed resize-y"
+                />
+              </div>
+
+              {editFormError && (
+                <p className="text-xs font-medium text-[#991B1B]">{editFormError}</p>
+              )}
+
+              <div className="pt-2 border-t border-stone-200 flex items-center justify-end gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setEditingRequest(null)}
+                  className="px-4 py-2 rounded-lg text-xs font-medium text-stone-600 hover:text-stone-900 bg-white hover:bg-stone-50 border border-stone-200 transition-colors cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold bg-[#4C1D24] hover:bg-[#632630] text-white transition-colors cursor-pointer"
+                >
+                  <Check className="w-3.5 h-3.5" strokeWidth={2} />
+                  <span>Salvar Alterações</span>
                 </button>
               </div>
             </form>

@@ -717,12 +717,15 @@ export function normalizeUsuarios(raw: unknown): SystemUser[] {
           ? 'pendente'
           : 'ativo';
 
+      const cleanCredit = String(item.nomeCreditos ?? item.nome_creditos ?? '').trim();
+
       return {
         id: String(item.id || `usr_${idx}_${login || 'user'}`),
         usuario: login,
         senhaHash,
         ...(rawPlain && !rawHash ? { senha: rawPlain } : {}),
         nomeCompleto: String(item.nomeCompleto ?? item.nome ?? login).trim(),
+        ...(cleanCredit ? { nomeCreditos: cleanCredit } : {}),
         cargo: String(item.cargo ?? '').trim(),
         setor: String(item.setor ?? 'Equipe de Comunicação CRSC').trim() || 'Equipe de Comunicação CRSC',
         perfil,
@@ -829,10 +832,12 @@ export function loadUserSession(): { session: UserSession | null; expiredByDay: 
       localStorage.removeItem(USER_SESSION_STORAGE_KEY);
       return { session: null, expiredByDay: true };
     }
+    const cleanCredit = parsed.nomeCreditos ? String(parsed.nomeCreditos).trim() : '';
     const session: UserSession = {
       id: String(parsed.id),
       usuario: String(parsed.usuario),
       nomeCompleto: String(parsed.nomeCompleto || parsed.usuario),
+      ...(cleanCredit ? { nomeCreditos: cleanCredit } : {}),
       cargo: String(parsed.cargo || ''),
       setor: String(parsed.setor || 'Equipe de Comunicação CRSC'),
       perfil:
