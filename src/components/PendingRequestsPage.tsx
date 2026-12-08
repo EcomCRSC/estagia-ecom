@@ -514,7 +514,9 @@ export const PendingRequestsPage: React.FC<PendingRequestsPageProps> = ({
 
                         <button
                           type="button"
-                          onClick={() => exportPendingRequestPdf(item)}
+                          onClick={() => {
+                            void exportPendingRequestPdf(item);
+                          }}
                           className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-white hover:bg-stone-100 text-stone-800 border border-stone-200 hover:border-[#854D0E] transition-colors cursor-pointer whitespace-nowrap"
                         >
                           <FileDown className="w-3.5 h-3.5 text-[#854D0E]" strokeWidth={1.75} />
@@ -650,7 +652,9 @@ export const PendingRequestsPage: React.FC<PendingRequestsPageProps> = ({
 
                         <button
                           type="button"
-                          onClick={() => exportPendingRequestPdf(arch)}
+                          onClick={() => {
+                            void exportPendingRequestPdf(arch);
+                          }}
                           className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-medium bg-white hover:bg-[#F8F7F6] text-[#1C1917] border border-[#E7E5E4] hover:border-[#854D0E] transition-colors cursor-pointer"
                         >
                           <FileDown className="w-3 h-3 text-[#854D0E]" strokeWidth={1.75} />

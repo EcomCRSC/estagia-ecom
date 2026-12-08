@@ -5,8 +5,8 @@ import {
   TextRun,
   AlignmentType,
   HeadingLevel,
+  Header,
   Footer,
-  PageNumber,
   Table,
   TableRow,
   TableCell,
@@ -30,6 +30,105 @@ import {
   buildIndividualReportBaseFilename,
 } from './pdfExportService';
 import { parseCerimonialDocument } from '../utils/cerimonialParser';
+import {
+  fetchOfficialLetterhead,
+  fitDimensionsProportional,
+  LetterheadImageData,
+  OFFICIAL_FOOTER_LINES,
+} from '../utils/letterheadUtils';
+
+const OFFICIAL_DOCX_FONT = 'Arial';
+const OFFICIAL_FOOTER_FONT = 'Verdana';
+
+const OFFICIAL_DOCX_MARGINS_STANDARD = {
+  top: 1500,
+  bottom: 1300,
+  left: 1440,
+  right: 1440,
+  header: 400,
+  footer: 400,
+};
+
+const OFFICIAL_DOCX_MARGINS_REPORT = {
+  top: 1500,
+  bottom: 1300,
+  left: 1134,
+  right: 1134,
+  header: 400,
+  footer: 400,
+};
+
+function buildOfficialDocumentStyles(paragraphSpacing?: { line?: number; after?: number }) {
+  return {
+    default: {
+      document: {
+        run: {
+          font: OFFICIAL_DOCX_FONT,
+          size: 24, // 12pt
+          color: '000000',
+        },
+        ...(paragraphSpacing ? { paragraph: { spacing: paragraphSpacing } } : {}),
+      },
+    },
+  };
+}
+
+function buildOfficialHeader(letterhead: LetterheadImageData | null): Header {
+  if (!letterhead) {
+    return new Header({ children: [] });
+  }
+
+  const dims = fitDimensionsProportional(letterhead.width, letterhead.height, 540, 68);
+
+  return new Header({
+    children: [
+      new Paragraph({
+        alignment: AlignmentType.CENTER,
+        spacing: { before: 0, after: 0 },
+        children: [
+          new ImageRun({
+            type: letterhead.docxType,
+            data: letterhead.bytes,
+            transformation: {
+              width: Math.max(1, Math.round(dims.width)),
+              height: Math.max(1, Math.round(dims.height)),
+            },
+          }),
+        ],
+      }),
+    ],
+  });
+}
+
+function buildOfficialFooter(): Footer {
+  return new Footer({
+    children: [
+      new Paragraph({
+        alignment: AlignmentType.CENTER,
+        spacing: { before: 0, after: 0, line: 200 },
+        border: {
+          top: {
+            style: BorderStyle.SINGLE,
+            size: 4,
+            color: 'D1D5DB',
+            space: 4,
+          },
+        },
+        children: OFFICIAL_FOOTER_LINES.map(
+          (line, idx) =>
+            new TextRun({
+              text: line.text,
+              font: OFFICIAL_FOOTER_FONT,
+              size: 16, // 8pt
+              color: '000000',
+              bold: line.bold,
+              break: idx > 0 ? 1 : undefined,
+            })
+        ),
+      }),
+    ],
+  });
+}
 
 /**
  * Parses inline markdown (**bold**, *italic*) into Word TextRuns
@@ -254,10 +353,13 @@ function isStandaloneItalicLine(trimmed: string): boolean {
 export async function createDocxBlob(
   text: string,
   formatType: FormatType,
-  _customFormatting?: DocumentFormatting
+  _customFormatting?: DocumentFormatting,
+  preloadedLetterhead?: LetterheadImageData | null
 ): Promise<Blob> {
+  const letterhead =
+    preloadedLetterhead !== undefined ? preloadedLetterhead : await fetchOfficialLetterhead();
   const isCerimonial = formatType === 'cerimonial';
-  const bodyFont = 'Arial';
+  const bodyFont = OFFICIAL_DOCX_FONT;
   const bodySizeHalfPt = isCerimonial ? 32 : 24; // Cerimonial speech 16pt (32), Notícia/Release 12pt (24)
   const titleSizeHalfPt = isCerimonial ? 36 : 28; // Cerimonial Doc Title 18pt (36), Notícia/Release 14pt (28)
   const rubricSizeHalfPt = 20; // Cerimonial Rubrics 10pt (20)
@@ -636,69 +738,22 @@ export async function createDocxBlob(
   }
 
   const doc = new Document({
-    styles: {
-      default: {
-        document: {
-          run: {
-            font: bodyFont,
-            size: bodySizeHalfPt,
-            color: '000000',
-          },
-          paragraph: {
-            spacing: {
-              line: lineSpacingTwips,
-              after: defaultAfterTwips,
-            },
-          },
-        },
-      },
-    },
+    styles: buildOfficialDocumentStyles({
+      line: lineSpacingTwips,
+      after: defaultAfterTwips,
+    }),
     sections: [
       {
         properties: {
           page: {
-            margin: {
-              top: 1440,
-              bottom: 1440,
-              left: 1440,
-              right: 1440,
-            },
+            margin: OFFICIAL_DOCX_MARGINS_STANDARD,
           },
         },
+        headers: {
+          default: buildOfficialHeader(letterhead),
+        },
         footers: {
-          default: new Footer({
-            children: [
-              new Paragraph({
-                alignment: AlignmentType.RIGHT,
-                children: [
-                  new TextRun({
-                    text: 'Página ',
-                    font: bodyFont,
-                    size: 16,
-                    color: '78716C',
-                  }),
-                  new TextRun({
-                    children: [PageNumber.CURRENT],
-                    font: bodyFont,
-                    size: 16,
-                    color: '78716C',
-                  }),
-                  new TextRun({
-                    text: ' de ',
-                    font: bodyFont,
-                    size: 16,
-                    color: '78716C',
-                  }),
-                  new TextRun({
-                    children: [PageNumber.TOTAL_PAGES],
-                    font: bodyFont,
-                    size: 16,
-                    color: '78716C',
-                  }),
-                ],
-              }),
-            ],
-          }),
+          default: buildOfficialFooter(),
         },
         children: paragraphs,
       },
@@ -765,11 +820,14 @@ export async function exportBatchToZip(
     baseSlug = 'Evento_CRSC';
   }
 
+  const letterhead = await fetchOfficialLetterhead();
+
   for (const item of validItems) {
     const blob = await createDocxBlob(
       item.content,
       item.formatType,
-      item.customFormatting || FORMAT_METADATA[item.formatType].defaultFormatting
+      item.customFormatting || FORMAT_METADATA[item.formatType].defaultFormatting,
+      letterhead
     );
     const fileName = `${FORMAT_FILE_PREFIX[item.formatType]}_${baseSlug}.docx`;
     zip.file(fileName, blob);
@@ -818,7 +876,8 @@ export async function exportManagementReportDocx(
     summaryStats,
   } = params;
 
-  const font = 'Arial';
+  const letterhead = await fetchOfficialLetterhead();
+  const font = OFFICIAL_DOCX_FONT;
   const cellBorders = {
     top: { style: BorderStyle.SINGLE, size: 1, color: 'D6D3D1' },
     bottom: { style: BorderStyle.SINGLE, size: 1, color: 'D6D3D1' },
@@ -838,9 +897,9 @@ export async function exportManagementReportDocx(
             new TextRun({
               text,
               font,
-              size: 20, // 10pt for dense tables
+              size: 20, // 10pt for dense multi-column tables
               bold,
-              color: '1C1917',
+              color: '000000',
             }),
           ],
         }),
@@ -860,7 +919,7 @@ export async function exportManagementReportDocx(
           font,
           size: 28, // 14pt bold
           bold: true,
-          color: '4C1D24',
+          color: '000000',
         }),
       ],
     }),
@@ -868,11 +927,11 @@ export async function exportManagementReportDocx(
       spacing: { after: 60 },
       children: [
         new TextRun({
-          text: `Coordenadoria de Reintegração Social e Cidadania (CRSC) · Equipe de Comunicação (Ecom)`,
+          text: 'Coordenadoria de Reintegração Social e Cidadania (CRSC) · Equipe de Comunicação (Ecom)',
           font,
-          size: 22,
+          size: 24, // 12pt
           bold: true,
-          color: '1C1917',
+          color: '000000',
         }),
       ],
     }),
@@ -882,9 +941,9 @@ export async function exportManagementReportDocx(
         new TextRun({
           text: `Recorte: ${periodLabel} · Filtro de Metas: ${goalFilterLabel} · Emitido em ${new Date().toLocaleDateString('pt-BR')}`,
           font,
-          size: 20,
+          size: 24, // 12pt
           italics: true,
-          color: '57534E',
+          color: '000000',
         }),
       ],
     })
@@ -901,7 +960,7 @@ export async function exportManagementReportDocx(
           font,
           size: 24,
           bold: true,
-          color: '1C1917',
+          color: '000000',
         }),
       ],
     }),
@@ -971,7 +1030,7 @@ export async function exportManagementReportDocx(
           font,
           size: 24,
           bold: true,
-          color: '1C1917',
+          color: '000000',
         }),
       ],
     })
@@ -985,9 +1044,9 @@ export async function exportManagementReportDocx(
           new TextRun({
             text: `${goal.number} — ${goal.title}`,
             font,
-            size: 22,
+            size: 24,
             bold: true,
-            color: '4C1D24',
+            color: '000000',
           }),
         ],
       })
@@ -1006,9 +1065,9 @@ export async function exportManagementReportDocx(
                 .filter(Boolean)
                 .join(' · '),
               font,
-              size: 19,
+              size: 22,
               italics: true,
-              color: '57534E',
+              color: '000000',
             }),
           ],
         })
@@ -1059,7 +1118,7 @@ export async function exportManagementReportDocx(
           font,
           size: 24,
           bold: true,
-          color: '1C1917',
+          color: '000000',
         }),
       ],
     })
@@ -1073,9 +1132,9 @@ export async function exportManagementReportDocx(
           new TextRun({
             text: 'Nenhuma entrega vinculada registrada neste recorte.',
             font,
-            size: 22,
+            size: 24,
             italics: true,
-            color: '57534E',
+            color: '000000',
           }),
         ],
       })
@@ -1093,9 +1152,9 @@ export async function exportManagementReportDocx(
             new TextRun({
               text: headerLine,
               font,
-              size: 20,
+              size: 24,
               bold: true,
-              color: '1C1917',
+              color: '000000',
             }),
           ],
         })
@@ -1108,8 +1167,8 @@ export async function exportManagementReportDocx(
               new TextRun({
                 text: [item.title, item.observations].filter(Boolean).join(' — '),
                 font,
-                size: 20,
-                color: '1C1917',
+                size: 24,
+                color: '000000',
               }),
             ],
           })
@@ -1123,8 +1182,8 @@ export async function exportManagementReportDocx(
               new TextRun({
                 text: `Evidência: ${item.evidenceLink}`,
                 font,
-                size: 19,
-                color: '854D0E',
+                size: 22,
+                color: '000000',
               }),
             ],
           })
@@ -1144,7 +1203,7 @@ export async function exportManagementReportDocx(
           font,
           size: 24,
           bold: true,
-          color: '1C1917',
+          color: '000000',
         }),
       ],
     })
@@ -1158,9 +1217,9 @@ export async function exportManagementReportDocx(
           new TextRun({
             text: 'Nenhuma demanda extraordinária registrada neste recorte.',
             font,
-            size: 22,
+            size: 24,
             italics: true,
-            color: '57534E',
+            color: '000000',
           }),
         ],
       })
@@ -1174,9 +1233,9 @@ export async function exportManagementReportDocx(
             new TextRun({
               text: `${d.date} · Solicitante: ${d.requester} (${d.origin})`,
               font,
-              size: 20,
+              size: 24,
               bold: true,
-              color: '1C1917',
+              color: '000000',
             }),
           ],
         }),
@@ -1186,8 +1245,8 @@ export async function exportManagementReportDocx(
             new TextRun({
               text: d.description,
               font,
-              size: 20,
-              color: '1C1917',
+              size: 24,
+              color: '000000',
             }),
           ],
         })
@@ -1200,8 +1259,8 @@ export async function exportManagementReportDocx(
               new TextRun({
                 text: `Evidência: ${d.evidenceLink}`,
                 font,
-                size: 19,
-                color: '854D0E',
+                size: 22,
+                color: '000000',
               }),
             ],
           })
@@ -1211,32 +1270,19 @@ export async function exportManagementReportDocx(
   }
 
   const doc = new Document({
+    styles: buildOfficialDocumentStyles(),
     sections: [
       {
         properties: {
           page: {
-            margin: { top: 1134, bottom: 1134, left: 1134, right: 1134 },
+            margin: OFFICIAL_DOCX_MARGINS_REPORT,
           },
         },
+        headers: {
+          default: buildOfficialHeader(letterhead),
+        },
         footers: {
-          default: new Footer({
-            children: [
-              new Paragraph({
-                alignment: AlignmentType.RIGHT,
-                children: [
-                  new TextRun({
-                    text: 'estag.IA_ecom · CRSC · Página ',
-                    font,
-                    size: 16,
-                    color: '78716C',
-                  }),
-                  new TextRun({ children: [PageNumber.CURRENT], font, size: 16, color: '78716C' }),
-                  new TextRun({ text: ' de ', font, size: 16, color: '78716C' }),
-                  new TextRun({ children: [PageNumber.TOTAL_PAGES], font, size: 16, color: '78716C' }),
-                ],
-              }),
-            ],
-          }),
+          default: buildOfficialFooter(),
         },
         children,
       },
@@ -1269,8 +1315,9 @@ function dataUrlToUint8Array(dataUrl: string): Uint8Array {
 export async function exportIndividualReportDocx(
   params: IndividualReportExportParams
 ): Promise<void> {
+  const letterhead = await fetchOfficialLetterhead();
   const { goal, action, reportIdCode, headerType, bodyText, images, signature } = params;
-  const font = 'Arial';
+  const font = OFFICIAL_DOCX_FONT;
   const bodySizeHalfPt = 24; // 12pt
   const lineSpacingTwips = 276; // 1.15
 
@@ -1287,7 +1334,7 @@ export async function exportIndividualReportDocx(
           font,
           size: 28, // 14pt
           bold: true,
-          color: '4C1D24',
+          color: '000000',
         }),
       ],
     }),
@@ -1298,8 +1345,8 @@ export async function exportIndividualReportDocx(
         new TextRun({
           text: 'Coordenadoria de Reintegração Social e Cidadania (CRSC) · Equipe de Comunicação (Ecom)',
           font,
-          size: 20, // 10pt
-          color: '57534E',
+          size: 24, // 12pt
+          color: '000000',
         }),
       ],
     }),
@@ -1310,9 +1357,9 @@ export async function exportIndividualReportDocx(
         new TextRun({
           text: `Identificador: ${reportIdCode.trim() || '0001'} · Emitido em ${new Date().toLocaleDateString('pt-BR')}`,
           font,
-          size: 19,
+          size: 24, // 12pt
           italics: true,
-          color: '57534E',
+          color: '000000',
         }),
       ],
     })
@@ -1329,7 +1376,7 @@ export async function exportIndividualReportDocx(
           font,
           size: bodySizeHalfPt,
           bold: true,
-          color: '1C1917',
+          color: '000000',
         }),
       ],
     }),
@@ -1342,7 +1389,7 @@ export async function exportIndividualReportDocx(
           font,
           size: bodySizeHalfPt,
           bold: true,
-          color: '1C1917',
+          color: '000000',
         }),
       ],
     })
@@ -1360,7 +1407,7 @@ export async function exportIndividualReportDocx(
       new Paragraph({
         alignment: AlignmentType.JUSTIFIED,
         spacing: { line: lineSpacingTwips, after: 140 },
-        children: parseInlineRuns(cleanPara, font, bodySizeHalfPt, '1C1917'),
+        children: parseInlineRuns(cleanPara, font, bodySizeHalfPt, '000000'),
       })
     );
   }
@@ -1375,9 +1422,9 @@ export async function exportIndividualReportDocx(
           new TextRun({
             text: 'Evidências Visuais Anexadas',
             font,
-            size: 22,
+            size: bodySizeHalfPt,
             bold: true,
-            color: '4C1D24',
+            color: '000000',
           }),
         ],
       })
@@ -1419,9 +1466,9 @@ export async function exportIndividualReportDocx(
             new TextRun({
               text: img.name,
               font,
-              size: 18,
+              size: 20, // 10pt caption
               italics: true,
-              color: '57534E',
+              color: '000000',
             }),
           ],
         })
@@ -1438,8 +1485,8 @@ export async function exportIndividualReportDocx(
         new TextRun({
           text: '________________________________________',
           font,
-          size: 20,
-          color: '78716C',
+          size: bodySizeHalfPt,
+          color: '000000',
         }),
       ],
     }),
@@ -1452,7 +1499,7 @@ export async function exportIndividualReportDocx(
           font,
           size: bodySizeHalfPt,
           bold: true,
-          color: '1C1917',
+          color: '000000',
         }),
       ],
     })
@@ -1467,8 +1514,8 @@ export async function exportIndividualReportDocx(
           new TextRun({
             text: signature.role.trim(),
             font,
-            size: 21,
-            color: '44403C',
+            size: bodySizeHalfPt,
+            color: '000000',
           }),
         ],
       })
@@ -1483,40 +1530,30 @@ export async function exportIndividualReportDocx(
         new TextRun({
           text: signature.sector.trim() || 'Equipe de Comunicação CRSC',
           font,
-          size: 21,
-          color: '44403C',
+          size: bodySizeHalfPt,
+          color: '000000',
         }),
       ],
     })
   );
 
   const doc = new Document({
+    styles: buildOfficialDocumentStyles({
+      line: lineSpacingTwips,
+      after: 140,
+    }),
     sections: [
       {
         properties: {
           page: {
-            margin: { top: 1440, bottom: 1440, left: 1440, right: 1440 },
+            margin: OFFICIAL_DOCX_MARGINS_STANDARD,
           },
         },
+        headers: {
+          default: buildOfficialHeader(letterhead),
+        },
         footers: {
-          default: new Footer({
-            children: [
-              new Paragraph({
-                alignment: AlignmentType.RIGHT,
-                children: [
-                  new TextRun({
-                    text: 'estag.IA_ecom · CRSC · Página ',
-                    font,
-                    size: 16,
-                    color: '78716C',
-                  }),
-                  new TextRun({ children: [PageNumber.CURRENT], font, size: 16, color: '78716C' }),
-                  new TextRun({ text: ' de ', font, size: 16, color: '78716C' }),
-                  new TextRun({ children: [PageNumber.TOTAL_PAGES], font, size: 16, color: '78716C' }),
-                ],
-              }),
-            ],
-          }),
+          default: buildOfficialFooter(),
         },
         children,
       },

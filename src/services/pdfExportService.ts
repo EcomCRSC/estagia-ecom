@@ -7,6 +7,12 @@ import {
   ReportSignatureConfig,
   PendingRequestItem,
 } from '../types';
+import {
+  fetchOfficialLetterhead,
+  fitDimensionsProportional,
+  LetterheadImageData,
+  OFFICIAL_FOOTER_LINES,
+} from '../utils/letterheadUtils';
 
 export interface IndividualReportExportParams {
   goal: Goal2027;
@@ -16,6 +22,67 @@ export interface IndividualReportExportParams {
   bodyText: string;
   images: ReportEvidenceImage[];
   signature: ReportSignatureConfig;
+}
+
+const PDF_TOP_START_Y_MM = 29;
+const PDF_BOTTOM_SAFE_LIMIT_OFFSET_MM = 27;
+
+/**
+ * Draws the official letterhead header image and native 5-line institutional footer
+ * on every page of a jsPDF A4 document without overlapping body content.
+ */
+function applyOfficialPdfLetterhead(
+  doc: jsPDF,
+  letterhead: LetterheadImageData | null,
+  marginX: number
+): void {
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
+  const contentWidth = pageWidth - marginX * 2;
+  const totalPages = doc.getNumberOfPages();
+
+  const headerDims = letterhead
+    ? fitDimensionsProportional(letterhead.width, letterhead.height, contentWidth, 18)
+    : null;
+
+  const footerLineY = pageHeight - 23;
+
+  for (let p = 1; p <= totalPages; p++) {
+    doc.setPage(p);
+
+    // Top centered header image (if loaded)
+    if (letterhead && headerDims) {
+      try {
+        const xCentered = (pageWidth - headerDims.width) / 2;
+        doc.addImage(
+          letterhead.dataUrl,
+          letterhead.pdfFormat,
+          xCentered,
+          6.5,
+          headerDims.width,
+          headerDims.height
+        );
+      } catch {
+        // Preventive fallback: skip corrupted image silently
+      }
+    }
+
+    // Thin light-gray top divider above institutional footer
+    doc.setDrawColor(209, 213, 219);
+    doc.setLineWidth(0.3);
+    doc.line(marginX, footerLineY, pageWidth - marginX, footerLineY);
+
+    // 5-line native institutional footer (8pt solid black, centered)
+    doc.setTextColor(0, 0, 0);
+    doc.setFontSize(8);
+
+    let lineY = footerLineY + 4;
+    for (const line of OFFICIAL_FOOTER_LINES) {
+      doc.setFont('helvetica', line.bold ? 'bold' : 'normal');
+      doc.text(line.text, pageWidth / 2, lineY, { align: 'center' });
+      lineY += 3.4;
+    }
+  }
 }
 
 /**
@@ -33,10 +100,11 @@ export function buildIndividualReportBaseFilename(
   const actionMatch = action.code.match(/(\d+)/);
   const actionNum = (actionMatch ? actionMatch[1] : '01').padStart(2, '0');
 
-  const cleanCode = (reportIdCode || '0001')
-    .trim()
-    .replace(/[/\\?%*:|"<>]/g, '')
-    .replace(/\s+/g, '_') || '0001';
+  const cleanCode =
+    (reportIdCode || '0001')
+      .trim()
+      .replace(/[/\\?%*:|"<>]/g, '')
+      .replace(/\s+/g, '_') || '0001';
 
   return `Plan2027_ECOM_Meta${goalNum}_Ação${actionNum}_Relatório_${cleanCode}`;
 }
@@ -48,6 +116,7 @@ export async function exportIndividualReportPdf(
   params: IndividualReportExportParams
 ): Promise<void> {
   const { goal, action, reportIdCode, headerType, bodyText, images, signature } = params;
+  const letterhead = await fetchOfficialLetterhead();
 
   const doc = new jsPDF({
     orientation: 'portrait',
@@ -59,70 +128,72 @@ export async function exportIndividualReportPdf(
   const pageHeight = doc.internal.pageSize.getHeight(); // 297mm
   const marginX = 22;
   const contentWidth = pageWidth - marginX * 2;
-  const bottomLimit = pageHeight - 22;
-  let y = 22;
+  const bottomLimit = pageHeight - PDF_BOTTOM_SAFE_LIMIT_OFFSET_MM;
+  let y = PDF_TOP_START_Y_MM;
 
   const ensureSpace = (neededHeight: number) => {
     if (y + neededHeight > bottomLimit) {
       doc.addPage();
-      y = 22;
+      y = PDF_TOP_START_Y_MM;
     }
   };
 
-  // 1. Formal Institutional Header
+  // 1. Formal Institutional Title Block
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(13);
-  doc.setTextColor(76, 29, 36); // #4C1D24
+  doc.setFontSize(14);
+  doc.setTextColor(0, 0, 0);
   doc.text(headerType, pageWidth / 2, y, { align: 'center' });
   y += 6;
 
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(10);
-  doc.setTextColor(87, 83, 78); // #57534E
+  doc.setFontSize(12);
+  doc.setTextColor(0, 0, 0);
   doc.text(
     'Coordenadoria de Reintegração Social e Cidadania (CRSC) · Equipe de Comunicação (Ecom)',
     pageWidth / 2,
     y,
-    { align: 'center' }
+    { align: 'center', maxWidth: contentWidth }
   );
-  y += 5;
+  y += 6;
 
-  doc.setFontSize(9.5);
+  doc.setFont('helvetica', 'italic');
+  doc.setFontSize(11);
+  doc.setTextColor(0, 0, 0);
   doc.text(
     `Identificador: ${reportIdCode.trim() || '0001'} · Emitido em ${new Date().toLocaleDateString('pt-BR')}`,
     pageWidth / 2,
     y,
     { align: 'center' }
   );
-  y += 4;
+  y += 5;
 
   // Divider line
-  doc.setDrawColor(214, 211, 209);
+  doc.setDrawColor(209, 213, 219);
   doc.setLineWidth(0.4);
   doc.line(marginX, y, pageWidth - marginX, y);
   y += 8;
 
   // 2. Meta & Action Title in Bold
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(11);
-  doc.setTextColor(28, 25, 23);
+  doc.setFontSize(12);
+  doc.setTextColor(0, 0, 0);
 
   const metaLine = `${goal.number} - ${goal.title}`;
   const metaLines = doc.splitTextToSize(metaLine, contentWidth);
-  ensureSpace(metaLines.length * 5.2 + 4);
+  ensureSpace(metaLines.length * 5.5 + 4);
   doc.text(metaLines, marginX, y);
-  y += metaLines.length * 5.2 + 2;
+  y += metaLines.length * 5.5 + 2;
 
   const actionLine = `${action.code.toUpperCase()} – ${action.title}`;
   const actionLines = doc.splitTextToSize(actionLine, contentWidth);
-  ensureSpace(actionLines.length * 5.2 + 6);
+  ensureSpace(actionLines.length * 5.5 + 6);
   doc.text(actionLines, marginX, y);
-  y += actionLines.length * 5.2 + 6;
+  y += actionLines.length * 5.5 + 6;
 
-  // 3. Body Paragraphs (Justified, Arial/Helvetica 11pt equivalent to clean formal print)
+  // 3. Body Paragraphs (Justified, 12pt solid black)
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(11);
-  doc.setTextColor(28, 25, 23);
+  doc.setFontSize(12);
+  doc.setTextColor(0, 0, 0);
 
   const paragraphs = bodyText
     .split('\n')
@@ -132,12 +203,11 @@ export async function exportIndividualReportPdf(
   for (const para of paragraphs) {
     const cleanPara = para.replace(/^#+\s*/, '').replace(/\*\*/g, '');
     const wrapped = doc.splitTextToSize(cleanPara, contentWidth);
-    const lineHeight = 5.4;
+    const lineHeight = 5.6;
 
     for (let i = 0; i < wrapped.length; i++) {
       ensureSpace(lineHeight + 2);
       const isLastLine = i === wrapped.length - 1;
-      // Justify all lines except the final line of a paragraph
       if (!isLastLine && wrapped.length > 1) {
         doc.text(wrapped[i], marginX, y, {
           align: 'justify',
@@ -156,8 +226,8 @@ export async function exportIndividualReportPdf(
     y += 4;
     ensureSpace(12);
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(10.5);
-    doc.setTextColor(76, 29, 36);
+    doc.setFontSize(12);
+    doc.setTextColor(0, 0, 0);
     doc.text('Evidências Visuais Anexadas', pageWidth / 2, y, { align: 'center' });
     y += 6;
 
@@ -181,8 +251,8 @@ export async function exportIndividualReportPdf(
       y += drawH + 4;
 
       doc.setFont('helvetica', 'italic');
-      doc.setFontSize(9);
-      doc.setTextColor(87, 83, 78);
+      doc.setFontSize(10);
+      doc.setTextColor(0, 0, 0);
       doc.text(img.name, pageWidth / 2, y, { align: 'center' });
       y += 8;
     }
@@ -192,40 +262,28 @@ export async function exportIndividualReportPdf(
   y += 10;
   ensureSpace(32);
 
-  doc.setDrawColor(120, 113, 108);
+  doc.setDrawColor(0, 0, 0);
   doc.setLineWidth(0.3);
   doc.line(marginX, y, marginX + 78, y);
   y += 5;
 
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(11);
-  doc.setTextColor(28, 25, 23);
+  doc.setFontSize(12);
+  doc.setTextColor(0, 0, 0);
   doc.text(signature.serverName.trim() || 'Servidor Responsável', marginX, y);
-  y += 5;
+  y += 5.2;
 
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(10);
-  doc.setTextColor(68, 64, 60);
+  doc.setFontSize(12);
+  doc.setTextColor(0, 0, 0);
   if (signature.role.trim()) {
     doc.text(signature.role.trim(), marginX, y);
-    y += 4.8;
+    y += 5.2;
   }
   doc.text(signature.sector.trim() || 'Equipe de Comunicação CRSC', marginX, y);
 
-  // Page numbering footer
-  const totalPages = doc.getNumberOfPages();
-  for (let p = 1; p <= totalPages; p++) {
-    doc.setPage(p);
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(8.5);
-    doc.setTextColor(120, 113, 108);
-    doc.text(
-      `estag.IA_ecom · CRSC · Página ${p} de ${totalPages}`,
-      pageWidth - marginX,
-      pageHeight - 10,
-      { align: 'right' }
-    );
-  }
+  // Apply official letterhead image + institutional footer across all pages
+  applyOfficialPdfLetterhead(doc, letterhead, marginX);
 
   const baseFilename = buildIndividualReportBaseFilename(goal, action, reportIdCode);
   doc.save(`${baseFilename}.pdf`);
@@ -257,7 +315,9 @@ function formatDateTimeForPdf(dataRecebimento?: string): string {
 /**
  * Exports a Pending / Archived Request item as a clean institutional PDF using jsPDF.
  */
-export function exportPendingRequestPdf(item: PendingRequestItem): void {
+export async function exportPendingRequestPdf(item: PendingRequestItem): Promise<void> {
+  const letterhead = await fetchOfficialLetterhead();
+
   const doc = new jsPDF({
     orientation: 'portrait',
     unit: 'mm',
@@ -268,28 +328,28 @@ export function exportPendingRequestPdf(item: PendingRequestItem): void {
   const pageHeight = doc.internal.pageSize.getHeight();
   const marginX = 20;
   const contentWidth = pageWidth - marginX * 2;
-  const bottomLimit = pageHeight - 20;
-  let y = 20;
+  const bottomLimit = pageHeight - PDF_BOTTOM_SAFE_LIMIT_OFFSET_MM;
+  let y = PDF_TOP_START_Y_MM;
 
   const ensureSpace = (neededHeight: number) => {
     if (y + neededHeight > bottomLimit) {
       doc.addPage();
-      y = 20;
+      y = PDF_TOP_START_Y_MM;
     }
   };
 
-  // Institutional CRSC Header
+  // Institutional CRSC Title Block
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(12);
-  doc.setTextColor(76, 29, 36); // #4C1D24
+  doc.setFontSize(13);
+  doc.setTextColor(0, 0, 0);
   doc.text('COORDENADORIA DE REINTEGRAÇÃO SOCIAL E CIDADANIA (CRSC)', pageWidth / 2, y, {
     align: 'center',
   });
   y += 5.5;
 
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(10);
-  doc.setTextColor(87, 83, 78); // #57534E
+  doc.setFontSize(11);
+  doc.setTextColor(0, 0, 0);
   doc.text(
     'Equipe de Comunicação (Ecom) · Registro de Solicitação de Comunicação',
     pageWidth / 2,
@@ -298,24 +358,24 @@ export function exportPendingRequestPdf(item: PendingRequestItem): void {
   );
   y += 5;
 
-  doc.setDrawColor(214, 211, 209);
+  doc.setDrawColor(209, 213, 219);
   doc.setLineWidth(0.4);
   doc.line(marginX, y, pageWidth - marginX, y);
   y += 8;
 
   // Request Title
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(12);
-  doc.setTextColor(28, 25, 23);
+  doc.setFontSize(13);
+  doc.setTextColor(0, 0, 0);
   const titleLines = doc.splitTextToSize(item.subject || 'Solicitação de Comunicação', contentWidth);
-  ensureSpace(titleLines.length * 5.6 + 6);
+  ensureSpace(titleLines.length * 6 + 6);
   doc.text(titleLines, marginX, y);
-  y += titleLines.length * 5.6 + 3;
+  y += titleLines.length * 6 + 3;
 
   // Metadata block (Type, Received Date, Requester)
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(9.5);
-  doc.setTextColor(87, 83, 78);
+  doc.setFontSize(11);
+  doc.setTextColor(0, 0, 0);
   const metaParts = [
     `Tipo: ${item.type}`,
     `Recebido em: ${formatDateTimeForPdf(item.dataRecebimento)}`,
@@ -324,19 +384,19 @@ export function exportPendingRequestPdf(item: PendingRequestItem): void {
     metaParts.push(`Solicitante: ${item.requester.trim()}`);
   }
   const metaLines = doc.splitTextToSize(metaParts.join('  ·  '), contentWidth);
-  ensureSpace(metaLines.length * 4.8 + 6);
+  ensureSpace(metaLines.length * 5.2 + 6);
   doc.text(metaLines, marginX, y);
-  y += metaLines.length * 4.8 + 5;
+  y += metaLines.length * 5.2 + 5;
 
-  doc.setDrawColor(231, 229, 228);
+  doc.setDrawColor(209, 213, 219);
   doc.setLineWidth(0.3);
   doc.line(marginX, y, pageWidth - marginX, y);
   y += 7;
 
   // Full Form Content
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(10.5);
-  doc.setTextColor(28, 25, 23);
+  doc.setFontSize(12);
+  doc.setTextColor(0, 0, 0);
 
   const rawLines = (item.content || '(Sem conteúdo textual informado)')
     .replace(/\r\n/g, '\n')
@@ -349,29 +409,17 @@ export function exportPendingRequestPdf(item: PendingRequestItem): void {
       continue;
     }
     const wrapped = doc.splitTextToSize(trimmed, contentWidth);
-    const lineHeight = 5.2;
+    const lineHeight = 5.6;
     for (const wLine of wrapped) {
       ensureSpace(lineHeight + 2);
       doc.text(wLine, marginX, y, { align: 'left' });
       y += lineHeight;
     }
-    y += 1.2;
+    y += 1.4;
   }
 
-  // Footer pagination
-  const totalPages = doc.getNumberOfPages();
-  for (let p = 1; p <= totalPages; p++) {
-    doc.setPage(p);
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(8.5);
-    doc.setTextColor(120, 113, 108);
-    doc.text(
-      `estag.IA_ecom · CRSC · Emitido em ${new Date().toLocaleDateString('pt-BR')} · Página ${p} de ${totalPages}`,
-      pageWidth - marginX,
-      pageHeight - 10,
-      { align: 'right' }
-    );
-  }
+  // Apply official letterhead image + institutional footer across all pages
+  applyOfficialPdfLetterhead(doc, letterhead, marginX);
 
   doc.save(buildPendingRequestPdfFilename(item.subject));
 }
