@@ -36,6 +36,7 @@ import { getStatusBadgeClasses } from '../utils/statusBadge';
 import { extractMonthFromRecord, parseBatchDiaryInput } from '../utils/dateUtils';
 import { SmartDateInput } from './SmartDateInput';
 import { GoalDetailModal, ActionExecutionsModal } from './DetailModals';
+import { extractFirstNameLabel } from '../utils/authUtils';
 
 export type RegisterTab = 'diary' | 'linked';
 
@@ -101,7 +102,9 @@ export const PlanningRegisterPage: React.FC<PlanningRegisterPageProps> = ({
   const [diaryDate, setDiaryDate] = useState<string>(''); // Opcional
   const [selectedDiaryIds, setSelectedDiaryIds] = useState<string[]>([]);
   const [selectedModel, setSelectedModel] = useState<GeminiModelSelection>(
-    knowledgeBase.defaultAdminModel || 'auto'
+    !knowledgeBase.defaultAdminModel || knowledgeBase.defaultAdminModel === 'auto'
+      ? 'gemini-3.5-flash-lite'
+      : knowledgeBase.defaultAdminModel
   );
   const [isIdentifyingMeta, setIsIdentifyingMeta] = useState<boolean>(false);
   const [aiError, setAiError] = useState<string | null>(null);
@@ -151,7 +154,11 @@ export const PlanningRegisterPage: React.FC<PlanningRegisterPageProps> = ({
   }, [registros.quickDiary]);
 
   useEffect(() => {
-    setSelectedModel(knowledgeBase.defaultAdminModel || 'auto');
+    setSelectedModel(
+      !knowledgeBase.defaultAdminModel || knowledgeBase.defaultAdminModel === 'auto'
+        ? 'gemini-3.5-flash-lite'
+        : knowledgeBase.defaultAdminModel
+    );
   }, [knowledgeBase.defaultAdminModel]);
 
   const showToast = (msg: string) => {
@@ -753,7 +760,9 @@ export const PlanningRegisterPage: React.FC<PlanningRegisterPageProps> = ({
                             {item.criadoPor && (
                               <p className="text-[11px] text-[#57534E]">
                                 Registrado por:{' '}
-                                <span className="font-medium text-[#1C1917]">{item.criadoPor}</span>
+                                <span className="font-medium text-[#1C1917]">
+                                  {extractFirstNameLabel(item.criadoPor)}
+                                </span>
                                 {item.dataHoraAcao ? ` · ${item.dataHoraAcao}` : ''}
                               </p>
                             )}
@@ -1019,7 +1028,9 @@ export const PlanningRegisterPage: React.FC<PlanningRegisterPageProps> = ({
                         {rec.criadoPor && (
                           <p className="text-[11px] text-[#57534E]">
                             Registrado por:{' '}
-                            <span className="font-medium text-[#1C1917]">{rec.criadoPor}</span>
+                            <span className="font-medium text-[#1C1917]">
+                              {extractFirstNameLabel(rec.criadoPor)}
+                            </span>
                             {rec.dataHoraAcao ? ` · ${rec.dataHoraAcao}` : ''}
                           </p>
                         )}

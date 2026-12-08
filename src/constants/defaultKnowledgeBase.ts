@@ -454,8 +454,8 @@ export const DEFAULT_KNOWLEDGE_BASE: KnowledgeBase = {
   legislacao_geral: DEFAULT_LEGISLACAO_GERAL,
 
   gemini_key: '',
-  defaultEditorialModel: 'auto',
-  defaultAdminModel: 'auto',
+  defaultEditorialModel: 'gemini-3.5-flash-lite',
+  defaultAdminModel: 'gemini-3.5-flash-lite',
   noticia: {
     rules: DEFAULT_NOTICIA_MANUAL,
     formatting: DEFAULT_NOTICIA_FORMATACAO,

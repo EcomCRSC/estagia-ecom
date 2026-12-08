@@ -364,8 +364,8 @@ export interface SupportRecord {
 // CONTROLE DE ACESSO, SESSÃO DIÁRIA E AUDITORIA
 // ============================================================================
 
-export type UserProfileRole = 'admin' | 'membro';
-export type UserStatus = 'ativo' | 'bloqueado';
+export type UserProfileRole = 'master' | 'admin' | 'membro';
+export type UserStatus = 'ativo' | 'pendente' | 'bloqueado';
 
 export interface SystemUser {
   id: string;
@@ -391,12 +391,32 @@ export interface UserSession {
   dataLogin: string; // DD/MM/AAAA
 }
 
+export type DeletedAuditRecordType =
+  | 'solicitacao_pendente'
+  | 'solicitacao_arquivada'
+  | 'diario_rapido'
+  | 'registro_meta'
+  | 'demanda_extraordinaria'
+  | 'rascunho'
+  | 'apontamento'
+  | 'usuario';
+
+export interface DeletedAuditPayload {
+  tipoRegistro: DeletedAuditRecordType;
+  rotuloTipo: string;
+  tituloResumo: string;
+  restauravel: boolean;
+  restauradoEm?: string;
+  item: Record<string, any>;
+}
+
 export interface AuditLogEntry {
   id: string;
   dataHora: string; // DD/MM/AAAA às HH:mm
   usuario: string;
   acao: string;
   detalhes: string;
+  dadosExcluidos?: DeletedAuditPayload;
 }
 
 

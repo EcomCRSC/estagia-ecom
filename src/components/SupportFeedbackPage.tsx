@@ -20,6 +20,7 @@ import {
 } from '../types';
 import { loadReportSignature } from '../services/storageService';
 import { getStatusBadgeClasses } from '../utils/statusBadge';
+import { extractFirstNameLabel } from '../utils/authUtils';
 
 interface SupportFeedbackPageProps {
   apontamentos: SupportRecord[];
@@ -457,7 +458,9 @@ export const SupportFeedbackPage: React.FC<SupportFeedbackPageProps> = ({
                   {item.criadoPor && (
                     <p className="text-[11px] text-[#57534E]">
                       Registrado por:{' '}
-                      <span className="font-medium text-[#1C1917]">{item.criadoPor}</span>
+                      <span className="font-medium text-[#1C1917]">
+                        {extractFirstNameLabel(item.criadoPor)}
+                      </span>
                       {item.dataHoraAcao ? ` · ${item.dataHoraAcao}` : ''}
                     </p>
                   )}

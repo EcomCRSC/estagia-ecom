@@ -24,7 +24,9 @@ import {
   PlanningRegistros2027,
   SupportRecord,
   PendingRequestItem,
+  UserSession,
 } from '../types';
+import { isAdminOrMaster } from '../utils/authUtils';
 import { DEFAULT_KNOWLEDGE_BASE } from '../constants/defaultKnowledgeBase';
 import { DEFAULT_GOALS_2027 } from '../constants/defaultPlanning2027';
 import {
@@ -36,6 +38,7 @@ import { GEMINI_MODEL_OPTIONS } from '../services/geminiService';
 import { GOOGLE_APPS_SCRIPT_TEMPLATE, DEFAULT_GAS_URL } from '../services/sheetsSyncService';
 
 interface SettingsPageProps {
+  currentUser: UserSession;
   knowledgeBase: KnowledgeBase;
   draftHistory: DraftHistoryItem[];
   goals2027: Goal2027[];
@@ -58,6 +61,7 @@ interface SettingsPageProps {
 }
 
 export const SettingsPage: React.FC<SettingsPageProps> = ({
+  currentUser,
   knowledgeBase,
   draftHistory,
   goals2027,
@@ -422,7 +426,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             </label>
             <select
               id="default-editorial-model-select"
-              value={knowledgeBase.defaultEditorialModel || 'auto'}
+              value={knowledgeBase.defaultEditorialModel || 'gemini-3.5-flash-lite'}
               onChange={(e) =>
                 onUpdateKnowledgeBase({
                   ...knowledgeBase,
@@ -438,8 +442,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               ))}
             </select>
             <p className="text-[11px] text-[#57534E] leading-relaxed">
-              No modo <strong className="text-[#1C1917]">Automático</strong>, inicia em{' '}
-              <span className="font-mono text-[#1C1917]">Gemini 4 Hydrogen</span> e rebaixa automaticamente em caso de indisponibilidade/limite (400, 403, 404, 429, 503): 4 Hydrogen &rarr; 3.8 Flash &rarr; 3.5 Flash-Lite.
+              Padrão global definido em{' '}
+              <span className="font-mono text-[#1C1917]">Gemini 3.5 Flash-Lite</span>, com fallback automático em caso de indisponibilidade ou limite (400, 403, 404, 429, 503): 3.5 Flash-Lite &rarr; 3.8 Flash &rarr; 4 Hydrogen.
             </p>
           </div>
 
@@ -453,7 +457,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             </label>
             <select
               id="default-admin-model-select"
-              value={knowledgeBase.defaultAdminModel || 'auto'}
+              value={knowledgeBase.defaultAdminModel || 'gemini-3.5-flash-lite'}
               onChange={(e) =>
                 onUpdateKnowledgeBase({
                   ...knowledgeBase,
@@ -469,7 +473,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               ))}
             </select>
             <p className="text-[11px] text-[#57534E] leading-relaxed">
-              No modo <strong className="text-[#1C1917]">Automático</strong>, inicia no modelo mais leve e econômico:{' '}
+              Inicia por padrão no modelo mais ágil e econômico:{' '}
               <span className="font-mono text-[#1C1917]">Gemini 3.5 Flash-Lite</span> &rarr; 3.8 Flash &rarr; 4 Hydrogen.
             </p>
           </div>
@@ -512,65 +516,67 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           />
         </div>
 
-        <div className="pt-4 border-t border-[#E7E5E4] flex flex-wrap items-center gap-3">
-          {confirmReset ? (
-            <div className="flex items-center gap-2">
-              <span className="text-xs text-[#57534E]">Restaurar manuais padrão?</span>
+        {isAdminOrMaster(currentUser.perfil) && (
+          <div className="pt-4 border-t border-[#E7E5E4] flex flex-wrap items-center gap-3">
+            {confirmReset ? (
+              <div className="flex items-center gap-2">
+                <span className="text-xs text-[#57534E]">Restaurar manuais padrão?</span>
+                <button
+                  type="button"
+                  onClick={handleResetDefaults}
+                  className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#991B1B] text-white hover:bg-red-800 cursor-pointer"
+                >
+                  Confirmar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmReset(false)}
+                  className="px-3 py-1.5 rounded-lg text-xs font-medium bg-[#F8F7F6] text-[#57534E] border border-[#E7E5E4] cursor-pointer"
+                >
+                  Cancelar
+                </button>
+              </div>
+            ) : (
               <button
                 type="button"
                 onClick={handleResetDefaults}
-                className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#991B1B] text-white hover:bg-red-800 cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium text-[#57534E] hover:text-[#1C1917] border border-[#E7E5E4] hover:bg-[#F8F7F6] transition-colors cursor-pointer"
               >
-                Confirmar
+                <RotateCcw className="w-3.5 h-3.5" strokeWidth={1.75} />
+                <span>Restaurar Manuais CRSC</span>
               </button>
-              <button
-                type="button"
-                onClick={() => setConfirmReset(false)}
-                className="px-3 py-1.5 rounded-lg text-xs font-medium bg-[#F8F7F6] text-[#57534E] border border-[#E7E5E4] cursor-pointer"
-              >
-                Cancelar
-              </button>
-            </div>
-          ) : (
-            <button
-              type="button"
-              onClick={handleResetDefaults}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium text-[#57534E] hover:text-[#1C1917] border border-[#E7E5E4] hover:bg-[#F8F7F6] transition-colors cursor-pointer"
-            >
-              <RotateCcw className="w-3.5 h-3.5" strokeWidth={1.75} />
-              <span>Restaurar Manuais CRSC</span>
-            </button>
-          )}
+            )}
 
-          {confirmResetGoals ? (
-            <div className="flex items-center gap-2">
-              <span className="text-xs text-[#57534E]">Restaurar 10 Metas 2027?</span>
+            {confirmResetGoals ? (
+              <div className="flex items-center gap-2">
+                <span className="text-xs text-[#57534E]">Restaurar 10 Metas 2027?</span>
+                <button
+                  type="button"
+                  onClick={handleResetGoalsDefaults}
+                  className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#991B1B] text-white hover:bg-red-800 cursor-pointer"
+                >
+                  Confirmar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmResetGoals(false)}
+                  className="px-3 py-1.5 rounded-lg text-xs font-medium bg-[#F8F7F6] text-[#57534E] border border-[#E7E5E4] cursor-pointer"
+                >
+                  Cancelar
+                </button>
+              </div>
+            ) : (
               <button
                 type="button"
                 onClick={handleResetGoalsDefaults}
-                className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#991B1B] text-white hover:bg-red-800 cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium text-[#57534E] hover:text-[#1C1917] border border-[#E7E5E4] hover:bg-[#F8F7F6] transition-colors cursor-pointer"
               >
-                Confirmar
+                <RotateCcw className="w-3.5 h-3.5" strokeWidth={1.75} />
+                <span>Restaurar Estrutura Metas 2027</span>
               </button>
-              <button
-                type="button"
-                onClick={() => setConfirmResetGoals(false)}
-                className="px-3 py-1.5 rounded-lg text-xs font-medium bg-[#F8F7F6] text-[#57534E] border border-[#E7E5E4] cursor-pointer"
-              >
-                Cancelar
-              </button>
-            </div>
-          ) : (
-            <button
-              type="button"
-              onClick={handleResetGoalsDefaults}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium text-[#57534E] hover:text-[#1C1917] border border-[#E7E5E4] hover:bg-[#F8F7F6] transition-colors cursor-pointer"
-            >
-              <RotateCcw className="w-3.5 h-3.5" strokeWidth={1.75} />
-              <span>Restaurar Estrutura Metas 2027</span>
-            </button>
-          )}
-        </div>
+            )}
+          </div>
+        )}
       </section>
     </div>
   );

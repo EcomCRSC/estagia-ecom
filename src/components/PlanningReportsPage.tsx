@@ -355,7 +355,9 @@ export const PlanningReportsPage: React.FC<PlanningReportsPageProps> = ({
   }, [currentUser?.id, currentUser?.nomeCompleto, currentUser?.cargo, currentUser?.setor]);
 
   const [selectedModel, setSelectedModel] = useState<GeminiModelSelection>(
-    knowledgeBase.defaultAdminModel || 'auto'
+    !knowledgeBase.defaultAdminModel || knowledgeBase.defaultAdminModel === 'auto'
+      ? 'gemini-3.5-flash-lite'
+      : knowledgeBase.defaultAdminModel
   );
   const [draftedModelUsed, setDraftedModelUsed] = useState<string | null>(null);
   const [isDraftingAI, setIsDraftingAI] = useState<boolean>(false);
@@ -391,7 +393,11 @@ export const PlanningReportsPage: React.FC<PlanningReportsPageProps> = ({
   }, [prefillReportRequest]);
 
   useEffect(() => {
-    setSelectedModel(knowledgeBase.defaultAdminModel || 'auto');
+    setSelectedModel(
+      !knowledgeBase.defaultAdminModel || knowledgeBase.defaultAdminModel === 'auto'
+        ? 'gemini-3.5-flash-lite'
+        : knowledgeBase.defaultAdminModel
+    );
   }, [knowledgeBase.defaultAdminModel]);
 
   const handleSelectIndGoal = (newGoalId: string) => {

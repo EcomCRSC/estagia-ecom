@@ -64,7 +64,9 @@ export const DesignStudioPage: React.FC<DesignStudioPageProps> = ({
   const [briefingText, setBriefingText] = useState<string>('');
   const [loadedSubject, setLoadedSubject] = useState<string | null>(null);
   const [selectedModel, setSelectedModel] = useState<GeminiModelSelection>(
-    knowledgeBase.defaultEditorialModel || 'auto'
+    !knowledgeBase.defaultEditorialModel || knowledgeBase.defaultEditorialModel === 'auto'
+      ? 'gemini-3.5-flash-lite'
+      : knowledgeBase.defaultEditorialModel
   );
   const [isGenerating, setIsGenerating] = useState<boolean>(false);
   const [fallbackNotice, setFallbackNotice] = useState<string | null>(null);
@@ -76,7 +78,11 @@ export const DesignStudioPage: React.FC<DesignStudioPageProps> = ({
   const [checkedLogos, setCheckedLogos] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
-    setSelectedModel(knowledgeBase.defaultEditorialModel || 'auto');
+    setSelectedModel(
+      !knowledgeBase.defaultEditorialModel || knowledgeBase.defaultEditorialModel === 'auto'
+        ? 'gemini-3.5-flash-lite'
+        : knowledgeBase.defaultEditorialModel
+    );
   }, [knowledgeBase.defaultEditorialModel]);
 
   useEffect(() => {

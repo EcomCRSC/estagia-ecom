@@ -24,6 +24,7 @@ import { getStatusBadgeClasses } from '../utils/statusBadge';
 import { isRecentOrNewAction, extractMonthFromRecord } from '../utils/dateUtils';
 import { getTodayBrDate } from '../services/storageService';
 import { SmartDateInput } from './SmartDateInput';
+import { extractFirstNameLabel } from '../utils/authUtils';
 
 /* ============================================================================
    1. MODAL DE DETALHES DA META (Descrição, Estratégia, Progresso e Ações)
@@ -591,7 +592,9 @@ export const ActionExecutionsModal: React.FC<ActionExecutionsModalProps> = ({
                           {rec.criadoPor && (
                             <p className="text-[11px] text-[#57534E]">
                               Registrado por:{' '}
-                              <span className="font-medium text-[#1C1917]">{rec.criadoPor}</span>
+                              <span className="font-medium text-[#1C1917]">
+                                {extractFirstNameLabel(rec.criadoPor)}
+                              </span>
                               {rec.dataHoraAcao ? ` · ${rec.dataHoraAcao}` : ''}
                             </p>
                           )}
@@ -844,7 +847,9 @@ export const ExtraordinaryDemandModal: React.FC<ExtraordinaryDemandModalProps> =
               {demand.criadoPor && (
                 <p className="text-[11px] text-[#57534E]">
                   Registrado por:{' '}
-                  <span className="font-medium text-[#1C1917]">{demand.criadoPor}</span>
+                  <span className="font-medium text-[#1C1917]">
+                    {extractFirstNameLabel(demand.criadoPor)}
+                  </span>
                   {demand.dataHoraAcao ? ` · ${demand.dataHoraAcao}` : ''}
                 </p>
               )}

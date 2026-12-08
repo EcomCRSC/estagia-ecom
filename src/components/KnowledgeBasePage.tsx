@@ -40,6 +40,7 @@ import {
   parseAuthorityEntries,
   serializeAuthorityEntries,
 } from '../utils/authoritiesUtils';
+import { extractFirstNameLabel } from '../utils/authUtils';
 
 interface KnowledgeBasePageProps {
   knowledgeBase: KnowledgeBase;
@@ -648,7 +649,9 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
             {knowledgeBase.criadoPor && (
               <p className="text-[11px] text-[#57534E] mt-1">
                 Última alteração por:{' '}
-                <span className="font-medium text-[#1C1917]">{knowledgeBase.criadoPor}</span>
+                <span className="font-medium text-[#1C1917]">
+                  {extractFirstNameLabel(knowledgeBase.criadoPor)}
+                </span>
                 {knowledgeBase.dataHoraAcao ? ` · ${knowledgeBase.dataHoraAcao}` : ''}
               </p>
             )}

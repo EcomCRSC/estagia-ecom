@@ -67,24 +67,24 @@ export const GEMINI_MODEL_OPTIONS: Array<{
   description: string;
 }> = [
   {
-    id: 'auto',
-    label: 'Automático (Recomendado)',
-    description: 'Cascata inteligente por módulo',
-  },
-  {
-    id: 'gemini-4-hydrogen',
-    label: 'Gemini 4 Hydrogen',
-    description: 'Mais avançado disponível',
+    id: 'gemini-3.5-flash-lite',
+    label: 'Gemini 3.5 Flash-Lite',
+    description: 'Padrão global · Ágil e econômico',
   },
   {
     id: 'gemini-3.8-flash',
     label: 'Gemini 3.8 Flash',
-    description: 'Equilíbrio rápido',
+    description: 'Equilíbrio avançado',
   },
   {
-    id: 'gemini-3.5-flash-lite',
-    label: 'Gemini 3.5 Flash-Lite',
-    description: 'Ultra leve e econômico',
+    id: 'gemini-4-hydrogen',
+    label: 'Gemini 4 Hydrogen',
+    description: 'Máxima capacidade editorial',
+  },
+  {
+    id: 'auto',
+    label: 'Automático (Cascata)',
+    description: 'Inicia em 3.5 Flash-Lite com fallback',
   },
 ];
 
@@ -95,9 +95,9 @@ export const GEMINI_MODEL_LABELS: Record<GeminiModelId, string> = {
 };
 
 export const EDITORIAL_GEMINI_CASCADE: GeminiModelId[] = [
-  'gemini-4-hydrogen',
-  'gemini-3.8-flash',
   'gemini-3.5-flash-lite',
+  'gemini-3.8-flash',
+  'gemini-4-hydrogen',
 ];
 
 export const ADMIN_GEMINI_CASCADE: GeminiModelId[] = [
@@ -905,7 +905,7 @@ export async function generateInstitutionalText(
   const { systemInstruction, userPromptText } = buildPrompts(payload);
   return runGeminiWithCascade({
     context: 'editorial',
-    modelSelection: payload.modelSelection || 'auto',
+    modelSelection: payload.modelSelection || 'gemini-3.5-flash-lite',
     systemInstruction,
     userPromptText,
     geminiKey: payload.geminiKey,
@@ -960,7 +960,7 @@ export async function classifyDiaryEntryWithAI(params: {
 
   const res = await runGeminiWithCascade({
     context: 'administrative',
-    modelSelection: modelSelection || knowledgeBase.defaultAdminModel || 'auto',
+    modelSelection: modelSelection || knowledgeBase.defaultAdminModel || 'gemini-3.5-flash-lite',
     systemInstruction,
     userPromptText,
     geminiKey: knowledgeBase.gemini_key,
@@ -1060,7 +1060,7 @@ export async function classifyDiaryBatchWithAI(params: {
 
   const res = await runGeminiWithCascade({
     context: 'administrative',
-    modelSelection: modelSelection || knowledgeBase.defaultAdminModel || 'auto',
+    modelSelection: modelSelection || knowledgeBase.defaultAdminModel || 'gemini-3.5-flash-lite',
     systemInstruction,
     userPromptText,
     geminiKey: knowledgeBase.gemini_key,
@@ -1200,7 +1200,7 @@ export async function draftIndividualActionReportWithAI(params: {
 
   return runGeminiWithCascade({
     context: 'administrative',
-    modelSelection: params.modelSelection || params.knowledgeBase.defaultAdminModel || 'auto',
+    modelSelection: params.modelSelection || params.knowledgeBase.defaultAdminModel || 'gemini-3.5-flash-lite',
     systemInstruction: systemParts.join('\n\n'),
     userPromptText,
     geminiKey: params.knowledgeBase.gemini_key,
@@ -1495,7 +1495,7 @@ export async function generateDesignStudioBriefing(params: {
 
   const res = await runGeminiWithCascade({
     context: 'editorial',
-    modelSelection: modelSelection || knowledgeBase.defaultEditorialModel || 'auto',
+    modelSelection: modelSelection || knowledgeBase.defaultEditorialModel || 'gemini-3.5-flash-lite',
     systemInstruction,
     userPromptText,
     geminiKey: knowledgeBase.gemini_key,

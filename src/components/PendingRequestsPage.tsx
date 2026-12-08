@@ -26,6 +26,7 @@ import {
   PendingRequestType,
 } from '../types';
 import { exportPendingRequestPdf } from '../services/pdfExportService';
+import { extractFirstNameLabel } from '../utils/authUtils';
 
 const FORMAT_ORDER: FormatType[] = ['noticia', 'release', 'cerimonial'];
 
@@ -418,7 +419,10 @@ export const PendingRequestsPage: React.FC<PendingRequestsPageProps> = ({
 
                       {item.criadoPor && (
                         <p className="text-[11px] text-stone-500">
-                          Registrado por: <span className="font-medium text-stone-700">{item.criadoPor}</span>
+                          Registrado por:{' '}
+                          <span className="font-medium text-stone-700">
+                            {extractFirstNameLabel(item.criadoPor)}
+                          </span>
                           {item.dataHoraAcao ? ` · ${item.dataHoraAcao}` : ''}
                         </p>
                       )}
@@ -694,7 +698,9 @@ export const PendingRequestsPage: React.FC<PendingRequestsPageProps> = ({
                         {arch.criadoPor && (
                           <p className="text-[11px] text-[#57534E]">
                             Registrado por:{' '}
-                            <span className="font-medium text-[#1C1917]">{arch.criadoPor}</span>
+                            <span className="font-medium text-[#1C1917]">
+                              {extractFirstNameLabel(arch.criadoPor)}
+                            </span>
                             {arch.dataHoraAcao ? ` · ${arch.dataHoraAcao}` : ''}
                           </p>
                         )}

@@ -1,4 +1,4 @@
-import { SystemUser, UserSession } from '../types';
+import { SystemUser, UserProfileRole, UserSession } from '../types';
 
 const PASSWORD_PEPPER = 'estagia_crsc_ecom_v1:';
 
@@ -123,6 +123,35 @@ export function formatUserAttribution(
   return nome || login || 'Sistema';
 }
 
+export function extractFirstNameLabel(raw?: string | null): string {
+  if (!raw) return '';
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  const withoutParens = trimmed.replace(/\s*\([^)]*\)\s*$/, '').trim();
+  const firstToken = (withoutParens || trimmed).split(/\s+/)[0] || '';
+  return firstToken;
+}
+
+export function isMasterUser(perfil?: UserProfileRole | string | null): boolean {
+  return perfil === 'master';
+}
+
+export function isAdminOrMaster(perfil?: UserProfileRole | string | null): boolean {
+  return perfil === 'master' || perfil === 'admin';
+}
+
+export function getUserRoleLabel(perfil?: UserProfileRole | string | null): string {
+  if (perfil === 'master') return 'Administrador Master';
+  if (perfil === 'admin') return 'Administrador';
+  return 'Membro da Equipe';
+}
+
+export function getUserRoleShortLabel(perfil?: UserProfileRole | string | null): string {
+  if (perfil === 'master') return 'Master';
+  if (perfil === 'admin') return 'Admin';
+  return 'Membro';
+}
+
 export function createBootstrapAdminUser(): SystemUser {
   return {
     id: 'usr_admin_augusto',
@@ -131,7 +160,7 @@ export function createBootstrapAdminUser(): SystemUser {
     nomeCompleto: 'Augusto Curto Biason de Oliveira',
     cargo: 'Policial Penal III',
     setor: 'Equipe de Comunicação CRSC',
-    perfil: 'admin',
+    perfil: 'master',
     status: 'ativo',
     createdAt: new Date().toISOString(),
   };

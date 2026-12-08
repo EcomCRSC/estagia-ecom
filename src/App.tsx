@@ -4,7 +4,7 @@
  */
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { Menu } from 'lucide-react';
+import { Menu, Clock, ArrowRight } from 'lucide-react';
 import { Sidebar } from './components/Sidebar';
 import { LoginScreen } from './components/LoginScreen';
 import { PendingRequestsPage } from './components/PendingRequestsPage';
@@ -15,10 +15,11 @@ import { PlanningDashboardPage } from './components/PlanningDashboardPage';
 import { PlanningGoalsPage } from './components/PlanningGoalsPage';
 import { PlanningRegisterPage, RegisterTab } from './components/PlanningRegisterPage';
 import { PlanningReportsPage } from './components/PlanningReportsPage';
-import { AdminManagementPage } from './components/AdminManagementPage';
+import { AdminManagementPage, AdminTab } from './components/AdminManagementPage';
 import { SupportFeedbackPage } from './components/SupportFeedbackPage';
 import { SettingsPage } from './components/SettingsPage';
 import { RegisterDeliveryModal } from './components/RegisterDeliveryModal';
+import { ProfileModal } from './components/ProfileModal';
 import {
   NavPage,
   FormatType,
@@ -40,12 +41,14 @@ import {
   UserProfileRole,
   UserStatus,
   AuditLogEntry,
+  DeletedAuditPayload,
 } from './types';
 import {
   loadKnowledgeBase,
   saveKnowledgeBase,
   mergeKnowledgeBaseWithDefaults,
   loadDraftHistory,
+  saveDraftHistory,
   addDraftToHistory,
   removeDraftFromHistory,
   loadGoals2027,
@@ -72,6 +75,7 @@ import {
   saveUserSession,
   clearUserSession,
   getTodayBrDate,
+  saveReportSignature,
 } from './services/storageService';
 import {
   buildSessionFromUser,
@@ -81,6 +85,8 @@ import {
   getTodayBrDateFormatted,
   hashUserPassword,
   verifyUserPassword,
+  isAdminOrMaster,
+  isMasterUser,
 } from './utils/authUtils';
 import { extractMonthFromRecord } from './utils/dateUtils';
 import { checkServerStatus, ServerStatus } from './services/geminiService';
@@ -230,6 +236,11 @@ export default function App() {
     initialContentType?: FormatType | 'outro';
     initialObservations?: string;
   }>({ isOpen: false });
+  const [isProfileModalOpen, setIsProfileModalOpen] = useState<boolean>(false);
+  const [requestedAdminTab, setRequestedAdminTab] = useState<{
+    tab: AdminTab;
+    timestamp: number;
+  } | null>(null);
 
   useEffect(() => {
     checkServerStatus().then((status) => {
@@ -268,7 +279,7 @@ export default function App() {
 
   // Redirect non-admins away from admin_management
   useEffect(() => {
-    if (activePage === 'admin_management' && currentUser?.perfil !== 'admin') {
+    if (activePage === 'admin_management' && !isAdminOrMaster(currentUser?.perfil)) {
       setActivePage('pending_requests');
     }
   }, [activePage, currentUser]);
@@ -364,13 +375,19 @@ export default function App() {
   );
 
   const appendAuditLog = useCallback(
-    (acao: string, detalhes: string, overrideUsuario?: string) => {
+    (
+      acao: string,
+      detalhes: string,
+      overrideUsuario?: string,
+      dadosExcluidos?: DeletedAuditPayload
+    ) => {
       const entry: AuditLogEntry = {
         id: `aud_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
         dataHora: getCurrentActionDateTimeBr(),
         usuario: overrideUsuario || formatUserAttribution(currentUserRef.current),
         acao,
         detalhes,
+        ...(dadosExcluidos ? { dadosExcluidos } : {}),
       };
       const nextAudit = [entry, ...latestDataRef.current.auditoria].slice(0, 500);
       setAuditoria(nextAudit);
@@ -490,7 +507,15 @@ export default function App() {
       const snippet = target.description.length > 90 ? `${target.description.slice(0, 87)}...` : target.description;
       appendAuditLog(
         'Exclusão de Apontamento de Suporte',
-        `[${target.type}] ${target.page} · ${target.section}: "${snippet}"`
+        `[${target.type}] ${target.page} · ${target.section}: "${snippet}"`,
+        undefined,
+        {
+          tipoRegistro: 'apontamento',
+          rotuloTipo: 'Apontamento de Suporte',
+          tituloResumo: `[${target.type}] ${target.page} · ${target.section}`,
+          restauravel: true,
+          item: { ...target },
+        }
       );
     } else {
       scheduleAutoSync();
@@ -537,7 +562,15 @@ export default function App() {
     if (target) {
       appendAuditLog(
         'Exclusão de Solicitação Pendente',
-        `[${target.type}] "${target.subject}" (Recebida em: ${target.dataRecebimento || 'Data não informada'})`
+        `[${target.type}] "${target.subject}" (Recebida em: ${target.dataRecebimento || 'Data não informada'})`,
+        undefined,
+        {
+          tipoRegistro: 'solicitacao_pendente',
+          rotuloTipo: 'Solicitação Pendente',
+          tituloResumo: target.subject,
+          restauravel: true,
+          item: { ...target },
+        }
       );
     } else {
       scheduleAutoSync();
@@ -555,7 +588,15 @@ export default function App() {
     if (target) {
       appendAuditLog(
         'Exclusão de Solicitação Arquivada',
-        `[${target.type}] "${target.subject}" (Recebida em: ${target.dataRecebimento || 'Data não informada'})`
+        `[${target.type}] "${target.subject}" (Recebida em: ${target.dataRecebimento || 'Data não informada'})`,
+        undefined,
+        {
+          tipoRegistro: 'solicitacao_arquivada',
+          rotuloTipo: 'Solicitação Arquivada',
+          tituloResumo: target.subject,
+          restauravel: true,
+          item: { ...target },
+        }
       );
     } else {
       scheduleAutoSync();
@@ -635,6 +676,13 @@ export default function App() {
     if (!found || !verifyUserPassword(passwordInput, found)) {
       return { ok: false, error: 'Login ou senha inválidos.' };
     }
+    if (found.status === 'pendente') {
+      return {
+        ok: false,
+        error:
+          'Seu cadastro está pendente de aprovação. Aguarde a liberação do administrador.',
+      };
+    }
     if (found.status === 'bloqueado') {
       return {
         ok: false,
@@ -653,7 +701,74 @@ export default function App() {
   const handleLogout = () => {
     clearUserSession();
     setCurrentUser(null);
+    setIsProfileModalOpen(false);
     setActivePage('pending_requests');
+  };
+
+  const handleRequestAccess = (input: {
+    usuario: string;
+    senha: string;
+    nomeCompleto: string;
+    cargo: string;
+    setor: string;
+  }): { ok: boolean; error?: string } => {
+    if (!isCloudLoadedRef.current && cloudSyncStatus === 'error') {
+      return {
+        ok: false,
+        error:
+          'Não foi possível conectar à planilha na nuvem. Clique em "Tentar Recarregar" antes de enviar sua solicitação.',
+      };
+    }
+
+    const cleanLogin = input.usuario.trim().toLowerCase();
+    const cleanName = input.nomeCompleto.trim();
+    const cleanCargo = input.cargo.trim();
+    const cleanSetor = input.setor.trim() || 'Equipe de Comunicação CRSC';
+
+    if (!cleanLogin || /\s/.test(cleanLogin)) {
+      return { ok: false, error: 'O login não pode ser vazio nem conter espaços.' };
+    }
+    if (input.senha.length < 4) {
+      return { ok: false, error: 'A senha deve ter no mínimo 4 dígitos/caracteres.' };
+    }
+    if (!cleanName) {
+      return { ok: false, error: 'Informe seu nome completo.' };
+    }
+    if (!cleanCargo) {
+      return { ok: false, error: 'Informe seu cargo ou função.' };
+    }
+
+    const pool = latestDataRef.current.usuarios;
+    if (pool.some((u) => u.usuario.toLowerCase() === cleanLogin)) {
+      return {
+        ok: false,
+        error: `O login "${cleanLogin}" já está em uso. Escolha outro login.`,
+      };
+    }
+
+    const newUser: SystemUser = {
+      id: `usr_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      usuario: cleanLogin,
+      senhaHash: hashUserPassword(input.senha),
+      nomeCompleto: cleanName,
+      cargo: cleanCargo,
+      setor: cleanSetor,
+      perfil: 'membro',
+      status: 'pendente',
+      createdAt: new Date().toISOString(),
+    };
+
+    const nextUsers = [...pool, newUser];
+    setUsuarios(nextUsers);
+    saveUsuarios(nextUsers);
+    latestDataRef.current = { ...latestDataRef.current, usuarios: nextUsers };
+
+    appendAuditLog(
+      'Solicitação de Acesso',
+      `Solicitação de autocadastro enviada por "${newUser.usuario}" (${newUser.nomeCompleto} · ${newUser.cargo}).`,
+      formatUserAttribution({ usuario: newUser.usuario, nomeCompleto: newUser.nomeCompleto })
+    );
+    return { ok: true };
   };
 
   const handleCreateUser = (input: {
@@ -664,8 +779,15 @@ export default function App() {
     setor: string;
     perfil: UserProfileRole;
   }): { ok: boolean; error?: string } => {
-    if (currentUserRef.current?.perfil !== 'admin') {
+    const callerPerfil = currentUserRef.current?.perfil;
+    if (!isAdminOrMaster(callerPerfil)) {
       return { ok: false, error: 'Apenas administradores podem cadastrar usuários.' };
+    }
+    if (!isMasterUser(callerPerfil) && input.perfil !== 'membro') {
+      return {
+        ok: false,
+        error: 'Apenas o Administrador Master pode cadastrar perfis de Administrador ou Master.',
+      };
     }
     const cleanLogin = input.usuario.trim().toLowerCase();
     if (!cleanLogin || /\s/.test(cleanLogin)) {
@@ -685,7 +807,7 @@ export default function App() {
       nomeCompleto: input.nomeCompleto.trim(),
       cargo: input.cargo.trim(),
       setor: input.setor.trim() || 'Equipe de Comunicação CRSC',
-      perfil: input.perfil,
+      perfil: isMasterUser(callerPerfil) ? input.perfil : 'membro',
       status: 'ativo',
       createdAt: new Date().toISOString(),
     };
@@ -710,11 +832,28 @@ export default function App() {
     setor: string;
     perfil: UserProfileRole;
   }): { ok: boolean; error?: string } => {
-    if (currentUserRef.current?.perfil !== 'admin') {
+    const callerPerfil = currentUserRef.current?.perfil;
+    if (!isAdminOrMaster(callerPerfil)) {
       return { ok: false, error: 'Apenas administradores podem editar usuários.' };
     }
     const target = usuarios.find((u) => u.id === input.id);
     if (!target) return { ok: false, error: 'Usuário não encontrado.' };
+
+    const callerIsMaster = isMasterUser(callerPerfil);
+    if (!callerIsMaster) {
+      if (target.perfil !== 'membro') {
+        return {
+          ok: false,
+          error: 'Apenas o Administrador Master pode editar contas de Administrador ou Master.',
+        };
+      }
+      if (input.perfil !== target.perfil) {
+        return {
+          ok: false,
+          error: 'Apenas o Administrador Master pode promover ou alterar perfis de acesso.',
+        };
+      }
+    }
 
     const cleanLogin = input.usuario.trim().toLowerCase();
     if (!cleanLogin || /\s/.test(cleanLogin)) {
@@ -727,15 +866,15 @@ export default function App() {
       return { ok: false, error: 'A nova senha deve ter no mínimo 4 caracteres.' };
     }
 
-    // Prevent removing the last active admin
-    if (target.perfil === 'admin' && input.perfil !== 'admin') {
-      const otherActiveAdmins = usuarios.filter(
-        (u) => u.id !== target.id && u.perfil === 'admin' && u.status === 'ativo'
+    // Protege o último Administrador Master ativo contra rebaixamento
+    if (target.perfil === 'master' && input.perfil !== 'master') {
+      const otherActiveMasters = usuarios.filter(
+        (u) => u.id !== target.id && u.perfil === 'master' && u.status === 'ativo'
       );
-      if (otherActiveAdmins.length === 0) {
+      if (otherActiveMasters.length === 0) {
         return {
           ok: false,
-          error: 'Não é possível remover o perfil de administrador do último administrador ativo.',
+          error: 'Não é possível remover o perfil Master do último Administrador Master ativo.',
         };
       }
     }
@@ -747,7 +886,7 @@ export default function App() {
       nomeCompleto: input.nomeCompleto.trim(),
       cargo: input.cargo.trim(),
       setor: input.setor.trim() || 'Equipe de Comunicação CRSC',
-      perfil: input.perfil,
+      perfil: callerIsMaster ? input.perfil : target.perfil,
       updatedAt: new Date().toISOString(),
     };
     delete updatedUser.senha;
@@ -777,21 +916,29 @@ export default function App() {
   };
 
   const handleToggleUserStatus = (id: string): { ok: boolean; error?: string } => {
-    if (currentUserRef.current?.perfil !== 'admin') {
+    const callerPerfil = currentUserRef.current?.perfil;
+    if (!isAdminOrMaster(callerPerfil)) {
       return { ok: false, error: 'Apenas administradores podem alterar status de acesso.' };
     }
     const target = usuarios.find((u) => u.id === id);
     if (!target) return { ok: false, error: 'Usuário não encontrado.' };
 
+    if (!isMasterUser(callerPerfil) && target.perfil !== 'membro') {
+      return {
+        ok: false,
+        error: 'Apenas o Administrador Master pode bloquear ou liberar contas administrativas.',
+      };
+    }
+
     const nextStatus: UserStatus = target.status === 'ativo' ? 'bloqueado' : 'ativo';
-    if (nextStatus === 'bloqueado' && target.perfil === 'admin') {
-      const otherActiveAdmins = usuarios.filter(
-        (u) => u.id !== target.id && u.perfil === 'admin' && u.status === 'ativo'
+    if (nextStatus === 'bloqueado' && target.perfil === 'master') {
+      const otherActiveMasters = usuarios.filter(
+        (u) => u.id !== target.id && u.perfil === 'master' && u.status === 'ativo'
       );
-      if (otherActiveAdmins.length === 0) {
+      if (otherActiveMasters.length === 0) {
         return {
           ok: false,
-          error: 'Não é possível bloquear o último administrador ativo do sistema.',
+          error: 'Não é possível bloquear o último Administrador Master ativo do sistema.',
         };
       }
     }
@@ -815,21 +962,130 @@ export default function App() {
     return { ok: true };
   };
 
+  const handleApproveUser = (id: string): { ok: boolean; error?: string } => {
+    if (!isAdminOrMaster(currentUserRef.current?.perfil)) {
+      return { ok: false, error: 'Apenas administradores podem aprovar solicitações de acesso.' };
+    }
+    const target = usuarios.find((u) => u.id === id);
+    if (!target) return { ok: false, error: 'Usuário não encontrado.' };
+
+    const nextUsers = usuarios.map((u) =>
+      u.id === id
+        ? { ...u, status: 'ativo' as UserStatus, updatedAt: new Date().toISOString() }
+        : u
+    );
+    setUsuarios(nextUsers);
+    saveUsuarios(nextUsers);
+    latestDataRef.current = { ...latestDataRef.current, usuarios: nextUsers };
+
+    appendAuditLog(
+      'Aprovação de Acesso',
+      `Solicitação de acesso de "${target.usuario}" (${target.nomeCompleto}) aprovada pelo administrador.`
+    );
+    return { ok: true };
+  };
+
+  const handleUpdateOwnProfile = (input: {
+    usuario: string;
+    novaSenha?: string;
+    nomeCompleto: string;
+    cargo: string;
+    setor: string;
+  }): { ok: boolean; error?: string } => {
+    const activeSession = currentUserRef.current;
+    if (!activeSession) {
+      return { ok: false, error: 'Nenhuma sessão ativa encontrada.' };
+    }
+    const target = usuarios.find(
+      (u) =>
+        u.id === activeSession.id ||
+        u.usuario.toLowerCase() === activeSession.usuario.toLowerCase()
+    );
+    if (!target) {
+      return { ok: false, error: 'Cadastro do usuário não localizado.' };
+    }
+
+    const cleanLogin = input.usuario.trim().toLowerCase();
+    const cleanName = input.nomeCompleto.trim();
+    const cleanCargo = input.cargo.trim();
+    const cleanSetor = input.setor.trim() || 'Equipe de Comunicação CRSC';
+
+    if (!cleanLogin || /\s/.test(cleanLogin)) {
+      return { ok: false, error: 'O login não pode ser vazio nem conter espaços.' };
+    }
+    if (usuarios.some((u) => u.id !== target.id && u.usuario.toLowerCase() === cleanLogin)) {
+      return { ok: false, error: `O login "${cleanLogin}" já está em uso por outro usuário.` };
+    }
+    if (input.novaSenha && input.novaSenha.length < 4) {
+      return { ok: false, error: 'A nova senha deve ter no mínimo 4 dígitos/caracteres.' };
+    }
+    if (!cleanName) {
+      return { ok: false, error: 'O nome completo é obrigatório.' };
+    }
+    if (!cleanCargo) {
+      return { ok: false, error: 'O cargo ou função é obrigatório.' };
+    }
+
+    // Preserva rigorosamente perfil e status originais
+    const updatedUser: SystemUser = {
+      ...target,
+      usuario: cleanLogin,
+      senhaHash: input.novaSenha ? hashUserPassword(input.novaSenha) : target.senhaHash,
+      nomeCompleto: cleanName,
+      cargo: cleanCargo,
+      setor: cleanSetor,
+      perfil: target.perfil,
+      status: target.status,
+      updatedAt: new Date().toISOString(),
+    };
+    delete updatedUser.senha;
+
+    const nextUsers = usuarios.map((u) => (u.id === target.id ? updatedUser : u));
+    setUsuarios(nextUsers);
+    saveUsuarios(nextUsers);
+    latestDataRef.current = { ...latestDataRef.current, usuarios: nextUsers };
+
+    const updatedSession = buildSessionFromUser(updatedUser, activeSession.dataLogin);
+    saveUserSession(updatedSession);
+    setCurrentUser(updatedSession);
+    saveReportSignature({
+      serverName: updatedUser.nomeCompleto,
+      role: updatedUser.cargo,
+      sector: updatedUser.setor,
+    });
+
+    appendAuditLog(
+      'Atualização de Perfil',
+      `Usuário "${updatedUser.usuario}" (${updatedUser.nomeCompleto}) atualizou seus dados cadastrais${
+        input.novaSenha ? ' e redefiniu a senha' : ''
+      }.`
+    );
+    return { ok: true };
+  };
+
   const handleDeleteUser = (id: string): { ok: boolean; error?: string } => {
-    if (currentUserRef.current?.perfil !== 'admin') {
+    const callerPerfil = currentUserRef.current?.perfil;
+    if (!isAdminOrMaster(callerPerfil)) {
       return { ok: false, error: 'Apenas administradores podem excluir usuários.' };
     }
     const target = usuarios.find((u) => u.id === id);
     if (!target) return { ok: false, error: 'Usuário não encontrado.' };
 
-    if (target.perfil === 'admin' && target.status === 'ativo') {
-      const otherActiveAdmins = usuarios.filter(
-        (u) => u.id !== target.id && u.perfil === 'admin' && u.status === 'ativo'
+    if (!isMasterUser(callerPerfil) && target.perfil !== 'membro') {
+      return {
+        ok: false,
+        error: 'Apenas o Administrador Master pode excluir contas de Administrador ou Master.',
+      };
+    }
+
+    if (target.perfil === 'master' && target.status === 'ativo') {
+      const otherActiveMasters = usuarios.filter(
+        (u) => u.id !== target.id && u.perfil === 'master' && u.status === 'ativo'
       );
-      if (otherActiveAdmins.length === 0) {
+      if (otherActiveMasters.length === 0) {
         return {
           ok: false,
-          error: 'Não é possível excluir o último administrador ativo do sistema.',
+          error: 'Não é possível excluir o último Administrador Master ativo do sistema.',
         };
       }
     }
@@ -839,15 +1095,229 @@ export default function App() {
     saveUsuarios(nextUsers);
     latestDataRef.current = { ...latestDataRef.current, usuarios: nextUsers };
 
+    const { senhaHash: _strippedHash, senha: _strippedPlain, ...safeUserSnapshot } = target;
     appendAuditLog(
       'Exclusão de Usuário',
-      `Usuário "${target.usuario}" (${target.nomeCompleto}) removido do sistema.`
+      `Usuário "${target.usuario}" (${target.nomeCompleto}) removido do sistema.`,
+      undefined,
+      {
+        tipoRegistro: 'usuario',
+        rotuloTipo: 'Usuário do Sistema',
+        tituloResumo: `${target.nomeCompleto} (${target.usuario})`,
+        restauravel: false,
+        item: safeUserSnapshot,
+      }
     );
 
     if (currentUserRef.current?.id === target.id) {
       clearUserSession();
       setCurrentUser(null);
     }
+    return { ok: true };
+  };
+
+  const handleDeleteAuditEntry = (id: string): { ok: boolean; error?: string } => {
+    if (!isMasterUser(currentUserRef.current?.perfil)) {
+      return {
+        ok: false,
+        error: 'Apenas o Administrador Master pode excluir registros do Log de Auditoria.',
+      };
+    }
+    const nextAudit = latestDataRef.current.auditoria.filter((entry) => entry.id !== id);
+    setAuditoria(nextAudit);
+    saveAuditoria(nextAudit);
+    latestDataRef.current = { ...latestDataRef.current, auditoria: nextAudit };
+    scheduleAutoSync();
+    return { ok: true };
+  };
+
+  const handleClearAuditLog = (): { ok: boolean; error?: string } => {
+    if (!isMasterUser(currentUserRef.current?.perfil)) {
+      return {
+        ok: false,
+        error: 'Apenas o Administrador Master pode limpar o histórico do Log de Auditoria.',
+      };
+    }
+    setAuditoria([]);
+    saveAuditoria([]);
+    latestDataRef.current = { ...latestDataRef.current, auditoria: [] };
+    scheduleAutoSync();
+    return { ok: true };
+  };
+
+  const handleRestoreDeletedItem = (auditId: string): { ok: boolean; error?: string } => {
+    if (!isAdminOrMaster(currentUserRef.current?.perfil)) {
+      return { ok: false, error: 'Apenas administradores podem restaurar itens excluídos.' };
+    }
+    const entry = latestDataRef.current.auditoria.find((a) => a.id === auditId);
+    const payload = entry?.dadosExcluidos;
+    if (!entry || !payload || !payload.restauravel) {
+      return { ok: false, error: 'Este registro não possui dados restauráveis.' };
+    }
+    if (payload.restauradoEm) {
+      return { ok: false, error: 'Este item já foi restaurado anteriormente.' };
+    }
+
+    const stamp = getActionStamp();
+    const rawItem = payload.item || {};
+
+    switch (payload.tipoRegistro) {
+      case 'solicitacao_pendente': {
+        const restoredItem = rawItem as PendingRequestItem;
+        const nextList = normalizeSolicitacoes([
+          { ...restoredItem, ...stamp },
+          ...latestDataRef.current.solicitacoes.filter((s) => s.id !== restoredItem.id),
+        ]);
+        setSolicitacoes(nextList);
+        saveSolicitacoes(nextList);
+        latestDataRef.current = { ...latestDataRef.current, solicitacoes: nextList };
+        break;
+      }
+      case 'solicitacao_arquivada': {
+        const restoredItem = rawItem as PendingRequestItem;
+        const nextList = normalizeSolicitacoes([
+          { ...restoredItem, ...stamp },
+          ...latestDataRef.current.solicitacoesArquivadas.filter(
+            (s) => s.id !== restoredItem.id
+          ),
+        ]);
+        setSolicitacoesArquivadas(nextList);
+        saveSolicitacoesArquivadas(nextList);
+        latestDataRef.current = {
+          ...latestDataRef.current,
+          solicitacoesArquivadas: nextList,
+        };
+        break;
+      }
+      case 'diario_rapido': {
+        const restoredItem = rawItem as QuickDiaryItem2027;
+        const nextReg: PlanningRegistros2027 = {
+          ...latestDataRef.current.registros2027,
+          quickDiary: [
+            { ...restoredItem, ...stamp },
+            ...latestDataRef.current.registros2027.quickDiary.filter(
+              (d) => d.id !== restoredItem.id
+            ),
+          ],
+        };
+        setRegistros2027(nextReg);
+        saveRegistros2027(nextReg);
+        latestDataRef.current = { ...latestDataRef.current, registros2027: nextReg };
+        break;
+      }
+      case 'demanda_extraordinaria': {
+        const restoredItem = rawItem as ExtraordinaryDemand2027;
+        const nextReg: PlanningRegistros2027 = {
+          ...latestDataRef.current.registros2027,
+          extraordinaryDemands: [
+            { ...restoredItem, ...stamp },
+            ...latestDataRef.current.registros2027.extraordinaryDemands.filter(
+              (d) => d.id !== restoredItem.id
+            ),
+          ],
+        };
+        setRegistros2027(nextReg);
+        saveRegistros2027(nextReg);
+        latestDataRef.current = { ...latestDataRef.current, registros2027: nextReg };
+        break;
+      }
+      case 'registro_meta': {
+        const {
+          goalNumber: _gn,
+          actionCode: _ac,
+          actionTitle: _at,
+          ...activityBase
+        } = rawItem;
+        const restoredRec = activityBase as ActivityRecord2027;
+        const alreadyExists = latestDataRef.current.registros2027.activities.some(
+          (a) => a.id === restoredRec.id
+        );
+        const nextReg: PlanningRegistros2027 = {
+          ...latestDataRef.current.registros2027,
+          activities: [
+            { ...restoredRec, ...stamp },
+            ...latestDataRef.current.registros2027.activities.filter(
+              (a) => a.id !== restoredRec.id
+            ),
+          ],
+        };
+        setRegistros2027(nextReg);
+        saveRegistros2027(nextReg);
+
+        let nextGoals = latestDataRef.current.goals2027;
+        if (!alreadyExists) {
+          nextGoals = nextGoals.map((g) => {
+            if (g.id !== restoredRec.goalId) return g;
+            return {
+              ...g,
+              actions: g.actions.map((a) => {
+                if (a.id !== restoredRec.actionId) return a;
+                return {
+                  ...a,
+                  realizadoAtual: Math.max(
+                    0,
+                    (a.realizadoAtual || 0) + (Number(restoredRec.quantity) || 1)
+                  ),
+                };
+              }),
+            };
+          });
+          setGoals2027(nextGoals);
+          saveGoals2027(nextGoals);
+        }
+
+        latestDataRef.current = {
+          ...latestDataRef.current,
+          registros2027: nextReg,
+          goals2027: nextGoals,
+        };
+        break;
+      }
+      case 'apontamento': {
+        const restoredItem = rawItem as SupportRecord;
+        const nextList = [
+          { ...restoredItem, ...stamp },
+          ...latestDataRef.current.apontamentos.filter((a) => a.id !== restoredItem.id),
+        ];
+        setApontamentos(nextList);
+        saveApontamentos(nextList);
+        latestDataRef.current = { ...latestDataRef.current, apontamentos: nextList };
+        break;
+      }
+      case 'rascunho': {
+        const restoredItem = rawItem as DraftHistoryItem;
+        const nextHistory = [
+          restoredItem,
+          ...draftHistory.filter((d) => d.id !== restoredItem.id),
+        ].slice(0, 20);
+        setDraftHistory(nextHistory);
+        saveDraftHistory(nextHistory);
+        break;
+      }
+      default:
+        return { ok: false, error: 'Tipo de registro não suportado para restauração.' };
+    }
+
+    const restoredAt = getCurrentActionDateTimeBr();
+    const markedAudit = latestDataRef.current.auditoria.map((a) =>
+      a.id === auditId && a.dadosExcluidos
+        ? {
+            ...a,
+            dadosExcluidos: {
+              ...a.dadosExcluidos,
+              restauradoEm: restoredAt,
+            },
+          }
+        : a
+    );
+    latestDataRef.current = { ...latestDataRef.current, auditoria: markedAudit };
+    setAuditoria(markedAudit);
+    saveAuditoria(markedAudit);
+
+    appendAuditLog(
+      'Restauração de Item Excluído',
+      `[${payload.rotuloTipo}] "${payload.tituloResumo || entry.detalhes}" restaurado a partir do log de auditoria.`
+    );
     return { ok: true };
   };
 
@@ -943,11 +1413,12 @@ export default function App() {
               u.id === activeSession.id ||
               u.usuario.toLowerCase() === activeSession.usuario.toLowerCase()
           );
-          if (!matchedUser || matchedUser.status === 'bloqueado') {
+          if (!matchedUser || matchedUser.status !== 'ativo') {
             clearUserSession();
             setCurrentUser(null);
+            setIsProfileModalOpen(false);
             setSessionNotice(
-              'Seu acesso foi bloqueado ou removido pelo administrador.'
+              'Seu acesso não está ativo ou foi removido pelo administrador.'
             );
           } else {
             const refreshedSession = buildSessionFromUser(
@@ -1230,7 +1701,20 @@ export default function App() {
       const label = target.title || target.observations || targetAct?.title || target.actionId;
       appendAuditLog(
         'Exclusão de Registro de Meta',
-        `${targetGoal?.number || target.goalId} · ${targetAct?.code || target.actionId} | "${label}" (Qtd: ${target.quantity}, Data: ${target.date || 'Sem data'})`
+        `${targetGoal?.number || target.goalId} · ${targetAct?.code || target.actionId} | "${label}" (Qtd: ${target.quantity}, Data: ${target.date || 'Sem data'})`,
+        undefined,
+        {
+          tipoRegistro: 'registro_meta',
+          rotuloTipo: 'Registro de Meta 2027',
+          tituloResumo: label,
+          restauravel: true,
+          item: {
+            ...target,
+            goalNumber: targetGoal?.number,
+            actionCode: targetAct?.code,
+            actionTitle: targetAct?.title,
+          },
+        }
       );
     } else {
       scheduleAutoSync();
@@ -1307,7 +1791,15 @@ export default function App() {
           : target.description;
       appendAuditLog(
         'Exclusão do Diário Rápido',
-        `"${snippet}" (Data: ${target.date || 'Sem data'})`
+        `"${snippet}" (Data: ${target.date || 'Sem data'})`,
+        undefined,
+        {
+          tipoRegistro: 'diario_rapido',
+          rotuloTipo: 'Item do Diário Rápido',
+          tituloResumo: snippet,
+          restauravel: true,
+          item: { ...target },
+        }
       );
     } else {
       scheduleAutoSync();
@@ -1491,7 +1983,15 @@ export default function App() {
           : target.description;
       appendAuditLog(
         'Exclusão de Demanda Extraordinária',
-        `${target.requester} (${target.origin}): "${snippet}" (Data: ${target.date || 'Sem data'})`
+        `${target.requester} (${target.origin}): "${snippet}" (Data: ${target.date || 'Sem data'})`,
+        undefined,
+        {
+          tipoRegistro: 'demanda_extraordinaria',
+          rotuloTipo: 'Demanda Extraordinária',
+          tituloResumo: `${target.requester}: ${snippet}`,
+          restauravel: true,
+          item: { ...target },
+        }
       );
     } else {
       scheduleAutoSync();
@@ -1572,8 +2072,23 @@ export default function App() {
   };
 
   const handleDeleteDraft = (id: string) => {
+    const target = draftHistory.find((d) => d.id === id);
     const updated = removeDraftFromHistory(id);
     setDraftHistory(updated);
+    if (target) {
+      appendAuditLog(
+        'Exclusão de Rascunho',
+        `[${target.formatType}] "${target.title}"`,
+        undefined,
+        {
+          tipoRegistro: 'rascunho',
+          rotuloTipo: 'Rascunho de Produção',
+          tituloResumo: target.title,
+          restauravel: true,
+          item: { ...target },
+        }
+      );
+    }
   };
 
   const handleReopenDraft = (draft: DraftHistoryItem) => {
@@ -1619,6 +2134,7 @@ export default function App() {
     return (
       <LoginScreen
         onLogin={handleLogin}
+        onRequestAccess={handleRequestAccess}
         cloudSyncStatus={cloudSyncStatus}
         isCloudLoaded={isCloudLoaded}
         cloudSyncError={cloudSyncError}
@@ -1630,13 +2146,15 @@ export default function App() {
     );
   }
 
+  const pendingAccessCount = usuarios.filter((u) => u.status === 'pendente').length;
+
   return (
     <div className="min-h-screen bg-[#F8F7F6] text-[#1C1917] font-sans selection:bg-[#4C1D24] selection:text-white flex">
       {/* Fixed Left Sidebar (2 Modules + Admin/Support/Settings Footer) */}
       <Sidebar
         activePage={activePage}
         onSelectPage={(page) => {
-          if (page === 'admin_management' && currentUser.perfil !== 'admin') {
+          if (page === 'admin_management' && !isAdminOrMaster(currentUser.perfil)) {
             return;
           }
           if (page !== 'planning_register') {
@@ -1657,9 +2175,11 @@ export default function App() {
         }}
         currentUser={currentUser}
         onLogout={handleLogout}
+        onOpenProfileModal={() => setIsProfileModalOpen(true)}
         pendingRequestsCount={solicitacoes.length}
         pendingDiaryCount={registros2027.quickDiary.length}
         pendingSupportCount={apontamentos.filter((a) => a.status !== 'Concluído').length}
+        pendingAccessCount={pendingAccessCount}
         hasAppsScriptConfigured={hasAppsScriptConfigured}
         hasAnyAiConfigured={hasAnyAiConfigured}
         isCloudLoaded={isCloudLoaded}
@@ -1702,6 +2222,33 @@ export default function App() {
             </div>
           </div>
         </header>
+
+        {/* Discreet Pending Access Request Banner for Admin / Master */}
+        {isAdminOrMaster(currentUser.perfil) && pendingAccessCount > 0 && (
+          <div className="bg-amber-50 border-b border-amber-200 px-4 sm:px-8 py-2.5 flex flex-wrap items-center justify-between gap-3 print:hidden">
+            <div className="flex items-center gap-2 text-xs text-amber-950">
+              <Clock className="w-4 h-4 text-[#854D0E] shrink-0" strokeWidth={1.75} />
+              <span>
+                Há <strong>{pendingAccessCount}</strong>{' '}
+                {pendingAccessCount === 1
+                  ? 'solicitação de acesso aguardando aprovação.'
+                  : 'solicitações de acesso aguardando aprovação.'}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setRequestedAdminTab({ tab: 'users', timestamp: Date.now() });
+                setActivePage('admin_management');
+                window.scrollTo(0, 0);
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold bg-[#4C1D24] hover:bg-[#632630] text-white transition-colors cursor-pointer"
+            >
+              <span>Revisar Solicitações</span>
+              <ArrowRight className="w-3.5 h-3.5" strokeWidth={1.75} />
+            </button>
+          </div>
+        )}
 
         {/* Active Page Content */}
         <main className="flex-1 px-4 sm:px-8 py-6 max-w-[1440px] w-full mx-auto">
@@ -1923,16 +2470,21 @@ export default function App() {
             />
           )}
 
-          {/* RODAPÉ: GESTÃO E AUDITORIA (SOMENTE ADMIN) */}
-          {activePage === 'admin_management' && currentUser.perfil === 'admin' && (
+          {/* RODAPÉ: GESTÃO E AUDITORIA (SOMENTE ADMIN / MASTER) */}
+          {activePage === 'admin_management' && isAdminOrMaster(currentUser.perfil) && (
             <AdminManagementPage
               currentUser={currentUser}
               usuarios={usuarios}
               auditoria={auditoria}
+              requestedTab={requestedAdminTab}
               onCreateUser={handleCreateUser}
               onUpdateUser={handleUpdateUser}
+              onApproveUser={handleApproveUser}
               onToggleUserStatus={handleToggleUserStatus}
               onDeleteUser={handleDeleteUser}
+              onDeleteAuditEntry={handleDeleteAuditEntry}
+              onClearAuditLog={handleClearAuditLog}
+              onRestoreDeletedItem={handleRestoreDeletedItem}
             />
           )}
 
@@ -1951,6 +2503,7 @@ export default function App() {
           {/* RODAPÉ: CONFIGURAÇÕES E SINCRONIZAÇÃO */}
           {activePage === 'settings' && (
             <SettingsPage
+              currentUser={currentUser}
               knowledgeBase={knowledgeBase}
               draftHistory={draftHistory}
               goals2027={goals2027}
@@ -1986,6 +2539,13 @@ export default function App() {
         initialContentType={deliveryModalState.initialContentType}
         initialObservations={deliveryModalState.initialObservations}
         onSubmit={handleAddActivityRecord}
+      />
+
+      <ProfileModal
+        isOpen={isProfileModalOpen}
+        currentUser={currentUser}
+        onClose={() => setIsProfileModalOpen(false)}
+        onSaveProfile={handleUpdateOwnProfile}
       />
     </div>
   );

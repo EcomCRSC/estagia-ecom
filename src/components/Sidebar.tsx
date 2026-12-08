@@ -19,17 +19,21 @@ import {
   ShieldCheck,
   LogOut,
   User,
+  UserCog,
 } from 'lucide-react';
 import { NavPage, CloudSyncStatus, UserSession } from '../types';
+import { isAdminOrMaster, getUserRoleShortLabel } from '../utils/authUtils';
 
 interface SidebarProps {
   activePage: NavPage;
   onSelectPage: (page: NavPage) => void;
   currentUser: UserSession;
   onLogout: () => void;
+  onOpenProfileModal: () => void;
   pendingRequestsCount?: number;
   pendingDiaryCount: number;
   pendingSupportCount?: number;
+  pendingAccessCount?: number;
   hasAppsScriptConfigured: boolean;
   hasAnyAiConfigured: boolean;
   isCloudLoaded: boolean;
@@ -47,9 +51,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onSelectPage,
   currentUser,
   onLogout,
+  onOpenProfileModal,
   pendingRequestsCount = 0,
   pendingDiaryCount,
   pendingSupportCount = 0,
+  pendingAccessCount = 0,
   hasAppsScriptConfigured,
   hasAnyAiConfigured,
   isCloudLoaded,
@@ -320,7 +326,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               ))}
           </div>
 
-          {currentUser.perfil === 'admin' && (
+          {isAdminOrMaster(currentUser.perfil) && (
             <button
               type="button"
               onClick={() => handleNavClick('admin_management')}
@@ -337,6 +343,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 />
                 <span className="truncate">Gestão e Auditoria</span>
               </span>
+              {pendingAccessCount > 0 && (
+                <span
+                  title={`${pendingAccessCount} solicitação(ões) de acesso aguardando aprovação`}
+                  className="px-2 py-0.5 rounded-full text-[11px] font-bold font-mono tabular-nums bg-amber-400 text-[#1C1917] shrink-0"
+                >
+                  {pendingAccessCount}
+                </span>
+              )}
             </button>
           )}
 
@@ -394,21 +408,35 @@ export const Sidebar: React.FC<SidebarProps> = ({
             </div>
           </button>
 
-          {/* Logged-in User Card & Logout */}
+          {/* Logged-in User Card, Meu Perfil & Logout */}
           <div className="mt-1 pt-2 border-t border-white/10 space-y-1.5">
-            <div className="px-2.5 py-1.5 flex items-center gap-2.5 min-w-0">
-              <div className="w-7 h-7 rounded-full bg-[#632630] border border-[#854D0E]/70 flex items-center justify-center shrink-0 text-[#FDE68A]">
-                <User className="w-3.5 h-3.5" strokeWidth={1.75} />
-              </div>
-              <div className="min-w-0 flex-1">
-                <div className="text-xs font-semibold text-white truncate">
-                  {currentUser.nomeCompleto}
+            <div className="px-2 py-1.5 flex items-center justify-between gap-2 min-w-0">
+              <div className="flex items-center gap-2 min-w-0 flex-1">
+                <div className="w-7 h-7 rounded-full bg-[#632630] border border-[#854D0E]/70 flex items-center justify-center shrink-0 text-[#FDE68A]">
+                  <User className="w-3.5 h-3.5" strokeWidth={1.75} />
                 </div>
-                <div className="text-[10px] text-[#E7E5E4]/75 font-mono truncate">
-                  {currentUser.usuario} ·{' '}
-                  {currentUser.perfil === 'admin' ? 'Admin' : 'Membro'}
+                <div className="min-w-0 flex-1">
+                  <div className="text-xs font-semibold text-white truncate">
+                    {currentUser.nomeCompleto}
+                  </div>
+                  <div className="text-[10px] text-[#E7E5E4]/75 font-mono truncate">
+                    {currentUser.usuario} · {getUserRoleShortLabel(currentUser.perfil)}
+                  </div>
                 </div>
               </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  onOpenProfileModal();
+                  onCloseMobile();
+                }}
+                title="Meu Perfil"
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[10px] font-semibold bg-[#632630] hover:bg-[#7A2F3B] text-[#FDE68A] border border-[#854D0E]/60 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+              >
+                <UserCog className="w-3 h-3" strokeWidth={1.75} />
+                <span>Meu Perfil</span>
+              </button>
             </div>
 
             <button

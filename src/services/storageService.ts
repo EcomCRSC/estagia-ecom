@@ -13,7 +13,9 @@ import {
   PendingRequestType,
   SystemUser,
   UserSession,
+  UserProfileRole,
   AuditLogEntry,
+  DeletedAuditPayload,
 } from '../types';
 import {
   DEFAULT_KNOWLEDGE_BASE,
@@ -98,8 +100,10 @@ export function mergeKnowledgeBaseWithDefaults(rawKb: any): KnowledgeBase {
   ]);
   const normalizeModelSelection = (val: unknown): GeminiModelSelection =>
     typeof val === 'string' && validModelSelections.has(val)
-      ? (val as GeminiModelSelection)
-      : 'auto';
+      ? val === 'auto'
+        ? 'gemini-3.5-flash-lite'
+        : (val as GeminiModelSelection)
+      : 'gemini-3.5-flash-lite';
 
   const LEGACY_SEED_IDS = new Set<string>([
     'crsc_coord',
@@ -694,7 +698,7 @@ export function saveSolicitacoesArquivadas(items: PendingRequestItem[]): void {
 
 export function normalizeUsuarios(raw: unknown): SystemUser[] {
   if (!Array.isArray(raw)) return [];
-  return raw
+  const mapped = raw
     .filter((item) => item && typeof item === 'object')
     .map((item: any, idx: number) => {
       const login = String(item.usuario ?? item.login ?? '')
@@ -704,8 +708,14 @@ export function normalizeUsuarios(raw: unknown): SystemUser[] {
       const rawHash = typeof item.senhaHash === 'string' ? item.senhaHash.trim() : '';
       const rawPlain = typeof item.senha === 'string' ? item.senha : '';
       const senhaHash = rawHash || (rawPlain ? hashUserPassword(rawPlain) : '');
-      const perfil = item.perfil === 'admin' ? 'admin' : 'membro';
-      const status = item.status === 'bloqueado' ? 'bloqueado' : 'ativo';
+      const perfil: UserProfileRole =
+        item.perfil === 'master' ? 'master' : item.perfil === 'admin' ? 'admin' : 'membro';
+      const status =
+        item.status === 'bloqueado'
+          ? 'bloqueado'
+          : item.status === 'pendente'
+          ? 'pendente'
+          : 'ativo';
 
       return {
         id: String(item.id || `usr_${idx}_${login || 'user'}`),
@@ -722,6 +732,15 @@ export function normalizeUsuarios(raw: unknown): SystemUser[] {
       } as SystemUser;
     })
     .filter((u) => u.usuario.length > 0 && u.nomeCompleto.length > 0);
+
+  // Garante que a conta inicial bootstrap seja promovida para 'master' caso ainda não exista nenhum master na base
+  const hasMaster = mapped.some((u) => u.perfil === 'master');
+  if (!hasMaster) {
+    return mapped.map((u) =>
+      u.id === 'usr_admin_augusto' ? { ...u, perfil: 'master' as UserProfileRole } : u
+    );
+  }
+  return mapped;
 }
 
 export function loadUsuarios(): SystemUser[] {
@@ -749,13 +768,28 @@ export function normalizeAuditoria(raw: unknown): AuditLogEntry[] {
   if (!Array.isArray(raw)) return [];
   return raw
     .filter((item) => item && typeof item === 'object')
-    .map((item: any, idx: number) => ({
-      id: String(item.id || `aud_${idx}_${Date.now()}`),
-      dataHora: String(item.dataHora || getCurrentActionDateTimeBr()).trim(),
-      usuario: String(item.usuario || 'Sistema').trim(),
-      acao: String(item.acao || 'Ação registrada').trim(),
-      detalhes: String(item.detalhes || '').trim(),
-    }))
+    .map((item: any, idx: number) => {
+      const rawDados = item.dadosExcluidos;
+      const dadosExcluidos: DeletedAuditPayload | undefined =
+        rawDados && typeof rawDados === 'object' && rawDados.item && typeof rawDados.item === 'object'
+          ? {
+              tipoRegistro: rawDados.tipoRegistro,
+              rotuloTipo: String(rawDados.rotuloTipo || 'Registro Excluído'),
+              tituloResumo: String(rawDados.tituloResumo || ''),
+              restauravel: Boolean(rawDados.restauravel),
+              restauradoEm: rawDados.restauradoEm ? String(rawDados.restauradoEm) : undefined,
+              item: rawDados.item,
+            }
+          : undefined;
+      return {
+        id: String(item.id || `aud_${idx}_${Date.now()}`),
+        dataHora: String(item.dataHora || getCurrentActionDateTimeBr()).trim(),
+        usuario: String(item.usuario || 'Sistema').trim(),
+        acao: String(item.acao || 'Ação registrada').trim(),
+        detalhes: String(item.detalhes || '').trim(),
+        ...(dadosExcluidos ? { dadosExcluidos } : {}),
+      };
+    })
     .slice(0, MAX_AUDIT_ENTRIES);
 }
 
@@ -801,7 +835,8 @@ export function loadUserSession(): { session: UserSession | null; expiredByDay: 
       nomeCompleto: String(parsed.nomeCompleto || parsed.usuario),
       cargo: String(parsed.cargo || ''),
       setor: String(parsed.setor || 'Equipe de Comunicação CRSC'),
-      perfil: parsed.perfil === 'admin' ? 'admin' : 'membro',
+      perfil:
+        parsed.perfil === 'master' ? 'master' : parsed.perfil === 'admin' ? 'admin' : 'membro',
       dataLogin: String(parsed.dataLogin),
     };
     return { session, expiredByDay: false };

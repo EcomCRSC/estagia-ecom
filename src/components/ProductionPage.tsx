@@ -196,7 +196,9 @@ export const ProductionPage: React.FC<ProductionPageProps> = ({
 
   // Generation & Feedback State
   const [selectedModel, setSelectedModel] = useState<GeminiModelSelection>(
-    knowledgeBase.defaultEditorialModel || 'auto'
+    !knowledgeBase.defaultEditorialModel || knowledgeBase.defaultEditorialModel === 'auto'
+      ? 'gemini-3.5-flash-lite'
+      : knowledgeBase.defaultEditorialModel
   );
   const [isGenerating, setIsGenerating] = useState<boolean>(false);
   const [generatingLabel, setGeneratingLabel] = useState<string>('');
@@ -215,7 +217,11 @@ export const ProductionPage: React.FC<ProductionPageProps> = ({
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    setSelectedModel(knowledgeBase.defaultEditorialModel || 'auto');
+    setSelectedModel(
+      !knowledgeBase.defaultEditorialModel || knowledgeBase.defaultEditorialModel === 'auto'
+        ? 'gemini-3.5-flash-lite'
+        : knowledgeBase.defaultEditorialModel
+    );
   }, [knowledgeBase.defaultEditorialModel]);
 
   useEffect(() => {

@@ -30,6 +30,7 @@ import {
   ActionExecutionsModal,
   ExtraordinaryDemandModal,
 } from './DetailModals';
+import { extractFirstNameLabel } from '../utils/authUtils';
 
 type GoalsViewTab = 'all' | 'goals' | 'extraordinary';
 
@@ -447,7 +448,7 @@ export const PlanningGoalsPage: React.FC<PlanningGoalsPageProps> = ({
                                     <div className="text-[10px] text-[#57534E] mt-0.5">
                                       Registrado por:{' '}
                                       <span className="font-medium text-[#1C1917]">
-                                        {action.criadoPor}
+                                        {extractFirstNameLabel(action.criadoPor)}
                                       </span>
                                       {action.dataHoraAcao ? ` · ${action.dataHoraAcao}` : ''}
                                     </div>
@@ -801,7 +802,9 @@ export const PlanningGoalsPage: React.FC<PlanningGoalsPageProps> = ({
                         {d.criadoPor && (
                           <p className="text-[11px] text-[#57534E]">
                             Registrado por:{' '}
-                            <span className="font-medium text-[#1C1917]">{d.criadoPor}</span>
+                            <span className="font-medium text-[#1C1917]">
+                              {extractFirstNameLabel(d.criadoPor)}
+                            </span>
                             {d.dataHoraAcao ? ` · ${d.dataHoraAcao}` : ''}
                           </p>
                         )}
