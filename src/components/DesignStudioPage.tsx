@@ -39,7 +39,6 @@ export interface PrefillDesignRequest {
 
 interface DesignStudioPageProps {
   knowledgeBase: KnowledgeBase;
-  serverHasEnvKey: boolean;
   prefillRequest?: PrefillDesignRequest | null;
   onGoToSettings: () => void;
 }
@@ -57,7 +56,6 @@ Observações: Destacar vagas de trabalho formal, emissão de documentos e ofici
 
 export const DesignStudioPage: React.FC<DesignStudioPageProps> = ({
   knowledgeBase,
-  serverHasEnvKey,
   prefillRequest,
   onGoToSettings,
 }) => {
@@ -121,7 +119,6 @@ export const DesignStudioPage: React.FC<DesignStudioPageProps> = ({
       const generated = await generateDesignStudioBriefing({
         briefingText,
         knowledgeBase,
-        serverHasEnvKey,
         modelSelection: selectedModel,
         onFallbackNotice: (msg) => setFallbackNotice(msg),
       });

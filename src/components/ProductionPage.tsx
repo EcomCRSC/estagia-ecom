@@ -89,7 +89,6 @@ interface ProductionPageProps {
   onUpdateKnowledgeBase: (kb: KnowledgeBase) => void;
   cerimonialAuthoritiesText: string;
   onChangeCerimonialAuthoritiesText: (text: string) => void;
-  serverHasEnvKey: boolean;
   selectedFormats: FormatType[];
   onChangeSelectedFormats: (formats: FormatType[]) => void;
   activeEditorFormat: FormatType;
@@ -164,7 +163,6 @@ export const ProductionPage: React.FC<ProductionPageProps> = ({
   onUpdateKnowledgeBase,
   cerimonialAuthoritiesText,
   onChangeCerimonialAuthoritiesText,
-  serverHasEnvKey,
   selectedFormats,
   onChangeSelectedFormats,
   activeEditorFormat,
@@ -526,7 +524,6 @@ export const ProductionPage: React.FC<ProductionPageProps> = ({
                 fmt === 'noticia' ? getUserCreditName(currentUser) : undefined,
               modelSelection: selectedModel,
               geminiKey: knowledgeBase.gemini_key,
-              serverHasEnvKey,
               onFallbackNotice: (msg) => setFallbackNotice(msg),
             });
 

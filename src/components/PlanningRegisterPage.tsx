@@ -44,7 +44,6 @@ interface PlanningRegisterPageProps {
   goals: Goal2027[];
   registros: PlanningRegistros2027;
   knowledgeBase: KnowledgeBase;
-  serverHasEnvKey: boolean;
   requestedTab?: RegisterTab;
   onAddActivityRecord: (record: ActivityRecord2027) => void;
   onUpdateActivityRecord: (updated: ActivityRecord2027) => void;
@@ -74,7 +73,6 @@ export const PlanningRegisterPage: React.FC<PlanningRegisterPageProps> = ({
   goals,
   registros,
   knowledgeBase,
-  serverHasEnvKey,
   requestedTab,
   onAddActivityRecord,
   onUpdateActivityRecord,
@@ -253,7 +251,6 @@ export const PlanningRegisterPage: React.FC<PlanningRegisterPageProps> = ({
         items: selectedItems.map((it) => ({ id: it.id, description: it.description })),
         goals,
         knowledgeBase,
-        serverHasEnvKey,
         modelSelection: selectedModel,
         onFallbackNotice: (msg) => setAiNotice(msg),
       });

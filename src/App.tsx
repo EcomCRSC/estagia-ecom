@@ -89,7 +89,6 @@ import {
   isMasterUser,
 } from './utils/authUtils';
 import { extractMonthFromRecord } from './utils/dateUtils';
-import { checkServerStatus, ServerStatus } from './services/geminiService';
 import {
   DEFAULT_GAS_URL,
   pullAllFromSheets,
@@ -212,12 +211,6 @@ export default function App() {
   const isSyncingSheetsRef = useRef<boolean>(false);
   isSyncingSheetsRef.current = isSyncingSheets;
 
-  const [serverStatus, setServerStatus] = useState<ServerStatus>({
-    online: false,
-    hasEnvKey: false,
-    mode: 'static',
-  });
-
   // Lifted multi-format editor state
   const [selectedFormats, setSelectedFormats] = useState<FormatType[]>(['noticia']);
   const [activeEditorFormat, setActiveEditorFormat] = useState<FormatType>('noticia');
@@ -241,12 +234,6 @@ export default function App() {
     tab: AdminTab;
     timestamp: number;
   } | null>(null);
-
-  useEffect(() => {
-    checkServerStatus().then((status) => {
-      setServerStatus(status);
-    });
-  }, []);
 
   useEffect(() => {
     return () => {
@@ -2165,9 +2152,7 @@ export default function App() {
     }));
   };
 
-  const hasAnyAiConfigured = Boolean(
-    knowledgeBase.gemini_key?.trim() || serverStatus.hasEnvKey
-  );
+  const hasAnyAiConfigured = Boolean(knowledgeBase.gemini_key?.trim());
 
   const hasAppsScriptConfigured = Boolean(
     knowledgeBase.appsScriptUrl?.trim() || DEFAULT_GAS_URL
@@ -2367,7 +2352,6 @@ export default function App() {
               onUpdateKnowledgeBase={handleUpdateKnowledgeBase}
               cerimonialAuthoritiesText={cerimonialAuthoritiesText}
               onChangeCerimonialAuthoritiesText={setCerimonialAuthoritiesText}
-              serverHasEnvKey={serverStatus.hasEnvKey}
               selectedFormats={selectedFormats}
               onChangeSelectedFormats={setSelectedFormats}
               activeEditorFormat={activeEditorFormat}
@@ -2399,7 +2383,6 @@ export default function App() {
           {activePage === 'design_studio' && (
             <DesignStudioPage
               knowledgeBase={knowledgeBase}
-              serverHasEnvKey={serverStatus.hasEnvKey}
               prefillRequest={prefillDesignRequest}
               onGoToSettings={() => setActivePage('settings')}
             />
@@ -2482,7 +2465,6 @@ export default function App() {
               goals={goals2027}
               registros={registros2027}
               knowledgeBase={knowledgeBase}
-              serverHasEnvKey={serverStatus.hasEnvKey}
               requestedTab={requestedRegisterTab}
               onAddActivityRecord={handleAddActivityRecord}
               onUpdateActivityRecord={handleUpdateActivityRecord}
@@ -2507,7 +2489,6 @@ export default function App() {
               registros={registros2027}
               knowledgeBase={knowledgeBase}
               currentUser={currentUser}
-              serverHasEnvKey={serverStatus.hasEnvKey}
               prefillReportRequest={prefillReportRequest}
               onUpdateActivityRecord={handleUpdateActivityRecord}
               onDeleteActivityRecord={handleDeleteActivityRecord}
@@ -2557,7 +2538,6 @@ export default function App() {
               apontamentos={apontamentos}
               solicitacoes={solicitacoes}
               solicitacoesArquivadas={solicitacoesArquivadas}
-              serverHasEnvKey={serverStatus.hasEnvKey}
               isSyncingSheets={isSyncingSheets}
               isCloudLoaded={isCloudLoaded}
               onUpdateKnowledgeBase={handleUpdateKnowledgeBase}

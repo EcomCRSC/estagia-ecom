@@ -78,7 +78,6 @@ interface PlanningReportsPageProps {
   registros: PlanningRegistros2027;
   knowledgeBase: KnowledgeBase;
   currentUser?: UserSession | null;
-  serverHasEnvKey: boolean;
   prefillReportRequest?: {
     goalId: string;
     actionId: string;
@@ -136,7 +135,6 @@ export const PlanningReportsPage: React.FC<PlanningReportsPageProps> = ({
   registros,
   knowledgeBase,
   currentUser,
-  serverHasEnvKey,
   prefillReportRequest,
   onUpdateActivityRecord,
   onDeleteActivityRecord,
@@ -440,7 +438,6 @@ export const PlanningReportsPage: React.FC<PlanningReportsPageProps> = ({
         reportIdCode,
         rawTopics,
         knowledgeBase,
-        serverHasEnvKey,
         modelSelection: selectedModel,
         onFallbackNotice: (msg) => setAiNotice(msg),
       });

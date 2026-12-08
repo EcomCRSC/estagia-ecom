@@ -46,7 +46,6 @@ export interface GenerateRequestPayload {
   // Exclusive Google Gemini Configuration
   modelSelection?: GeminiModelSelection;
   geminiKey?: string;
-  serverHasEnvKey?: boolean;
   onFallbackNotice?: (message: string) => void;
 }
 
@@ -134,27 +133,13 @@ class GeminiCallError extends Error {
   }
 }
 
+const GOOGLE_GEMINI_API_BASE =
+  'https://generativelanguage.googleapis.com/v1beta/models';
+
 /**
- * Checks if the backend server is reachable and whether an environment key is configured
+ * Static mode status helper (kept for compatibility; no /api/health request is made).
  */
 export async function checkServerStatus(): Promise<ServerStatus> {
-  try {
-    const res = await fetch('/api/health', {
-      method: 'GET',
-      headers: { Accept: 'application/json' },
-    });
-    const contentType = res.headers.get('content-type') || '';
-    if (res.ok && contentType.includes('application/json')) {
-      const data = await res.json();
-      return {
-        online: true,
-        hasEnvKey: Boolean(data.hasEnvKey),
-        mode: 'server',
-      };
-    }
-  } catch {
-    // Backend endpoint not found or network error, running in static mode
-  }
   return {
     online: false,
     hasEnvKey: false,
@@ -743,16 +728,20 @@ function extractHttpStatus(error: unknown): number | undefined {
 
 /**
  * Determines whether a Gemini model error should trigger fallback to the next model in the cascade
- * (HTTP 400, 403, 404, 429, 503 — excluding explicit malformed/invalid API key rejections).
+ * (HTTP 400, 403, 404, 429, 503 — excluding explicit malformed/invalid/missing API key rejections).
  */
 function shouldCascadeToNextModel(error: unknown): boolean {
   const status = extractHttpStatus(error);
   const msg = String((error as any)?.message || '').toLowerCase();
 
   if (
+    status === 401 ||
     msg.includes('api key not valid') ||
     msg.includes('api_key_invalid') ||
-    msg.includes('chave de api do gemini inválida')
+    msg.includes('api key expired') ||
+    msg.includes('chave de api do gemini inválida') ||
+    msg.includes('nenhuma chave da api') ||
+    msg.includes('não configurada')
   ) {
     return false;
   }
@@ -781,69 +770,120 @@ function shouldCascadeToNextModel(error: unknown): boolean {
 
 async function callSingleGeminiModel(params: {
   model: GeminiModelId;
+  apiKey?: string;
   systemInstruction: string;
   userPromptText: string;
-  metadata?: {
-    formatType?: FormatType;
-    cerimonialSubtype?: CerimonialSubtype;
-    authorCreditName?: string;
-  };
+  responseMimeType?: 'application/json' | 'text/plain';
 }): Promise<GenerateTextResult> {
-  const response = await fetch('/api/gemini/generate', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Accept: 'application/json',
-    },
-    body: JSON.stringify({
-      formatType: params.metadata?.formatType,
-      cerimonialSubtype: params.metadata?.cerimonialSubtype,
-      authorCreditName: params.metadata?.authorCreditName,
-      model: params.model,
-      disableServerFallback: true,
-      systemInstruction: params.systemInstruction,
-      userPromptText: params.userPromptText,
-    }),
-  });
-
-  const contentType = response.headers.get('content-type') || '';
-  const rawBody = await response.text();
-  let parsed: any = null;
-  const isJson = contentType.includes('application/json') || rawBody.trim().startsWith('{');
-  if (isJson) {
-    try {
-      parsed = JSON.parse(rawBody);
-    } catch {
-      parsed = null;
-    }
+  const cleanApiKey = params.apiKey?.trim() || '';
+  if (!cleanApiKey) {
+    throw new GeminiCallError(
+      401,
+      'Nenhuma chave da API Google Gemini configurada. Acesse Configurações e Sincronização e informe a chave em config.gemini_key (ou sincronize com o Google Sheets).'
+    );
   }
 
-  if (response.ok && parsed?.text) {
-    return {
-      text: parsed.text,
-      modelUsed: parsed.modelUsed || params.model,
+  const endpoint = `${GOOGLE_GEMINI_API_BASE}/${encodeURIComponent(params.model)}:generateContent`;
+  const requestBody: Record<string, unknown> = {
+    contents: [
+      {
+        role: 'user',
+        parts: [{ text: params.userPromptText }],
+      },
+    ],
+  };
+
+  if (params.systemInstruction && params.systemInstruction.trim()) {
+    requestBody.system_instruction = {
+      parts: [{ text: params.systemInstruction }],
     };
   }
 
-  const errMsg =
-    parsed?.error ||
-    (isJson
-      ? `Erro ${response.status} na API Gemini.`
-      : 'Não foi possível conectar ao servidor Gemini (/api/gemini/generate).');
-  throw new GeminiCallError(response.status || 500, errMsg);
+  if (params.responseMimeType) {
+    requestBody.generationConfig = {
+      responseMimeType: params.responseMimeType,
+    };
+  }
+
+  let response: Response;
+  try {
+    response = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-goog-api-key': cleanApiKey,
+      },
+      body: JSON.stringify(requestBody),
+    });
+  } catch (networkErr: any) {
+    throw new GeminiCallError(
+      0,
+      `Falha de conexão com a API oficial do Google Gemini (${networkErr?.message || 'erro de rede'}). Verifique sua conexão com a internet.`
+    );
+  }
+
+  const rawBody = await response.text();
+  let parsed: any = null;
+  try {
+    parsed = rawBody.trim() ? JSON.parse(rawBody) : null;
+  } catch {
+    parsed = null;
+  }
+
+  if (!response.ok) {
+    const apiErrorObj =
+      parsed?.error && typeof parsed.error === 'object' ? parsed.error : null;
+    const apiErrorMessage =
+      (typeof apiErrorObj?.message === 'string' && apiErrorObj.message.trim()) ||
+      (typeof parsed?.error === 'string' && parsed.error.trim()) ||
+      (typeof parsed?.message === 'string' && parsed.message.trim()) ||
+      rawBody.trim() ||
+      `Erro HTTP ${response.status} na API do Google Gemini.`;
+    const apiErrorStatus =
+      typeof apiErrorObj?.status === 'string' && apiErrorObj.status.trim()
+        ? ` (${apiErrorObj.status.trim()})`
+        : '';
+
+    throw new GeminiCallError(
+      response.status || 500,
+      `Erro ${response.status}${apiErrorStatus} na API Google Gemini: ${apiErrorMessage}`
+    );
+  }
+
+  const candidate = Array.isArray(parsed?.candidates) ? parsed.candidates[0] : null;
+  const parts = Array.isArray(candidate?.content?.parts) ? candidate.content.parts : [];
+  const generatedText = parts
+    .map((part: any) => (typeof part?.text === 'string' ? part.text : ''))
+    .join('')
+    .trim();
+
+  if (generatedText) {
+    return {
+      text: generatedText,
+      modelUsed: params.model,
+    };
+  }
+
+  const blockReason = parsed?.promptFeedback?.blockReason;
+  const finishReason = candidate?.finishReason;
+  throw new GeminiCallError(
+    500,
+    blockReason
+      ? `Solicitação bloqueada pela API Google Gemini (${blockReason}).`
+      : finishReason && finishReason !== 'STOP'
+      ? `A API Google Gemini encerrou a geração sem conteúdo (${finishReason}).`
+      : 'A API Google Gemini retornou uma resposta vazia.'
+  );
 }
 
 async function runGeminiWithCascade(params: {
   context: AITaskContext;
+  apiKey?: string;
   modelSelection?: GeminiModelSelection;
   systemInstruction: string;
   userPromptText: string;
+  responseMimeType?: 'application/json' | 'text/plain';
   onFallbackNotice?: (message: string) => void;
-  metadata?: {
-    formatType?: FormatType;
-    cerimonialSubtype?: CerimonialSubtype;
-    authorCreditName?: string;
-  };
 }): Promise<GenerateTextResult> {
   const modelsToTry = resolveGeminiModelsToTry(params.context, params.modelSelection);
   let lastError: unknown = null;
@@ -855,9 +895,10 @@ async function runGeminiWithCascade(params: {
     try {
       return await callSingleGeminiModel({
         model: currentModel,
+        apiKey: params.apiKey,
         systemInstruction: params.systemInstruction,
         userPromptText: params.userPromptText,
-        metadata: params.metadata,
+        responseMimeType: params.responseMimeType,
       });
     } catch (err: any) {
       lastError = err;
@@ -956,15 +997,11 @@ export async function generateInstitutionalText(
   const { systemInstruction, userPromptText } = buildPrompts(payload);
   const result = await runGeminiWithCascade({
     context: 'editorial',
+    apiKey: payload.geminiKey,
     modelSelection: payload.modelSelection || 'gemini-3.5-flash-lite',
     systemInstruction,
     userPromptText,
     onFallbackNotice: payload.onFallbackNotice,
-    metadata: {
-      formatType: payload.formatType,
-      cerimonialSubtype: payload.cerimonialSubtype,
-      authorCreditName: payload.authorCreditName,
-    },
   });
 
   if (payload.formatType === 'noticia' && payload.authorCreditName?.trim()) {
@@ -991,11 +1028,10 @@ export async function classifyDiaryEntryWithAI(params: {
   description: string;
   goals: Goal2027[];
   knowledgeBase: KnowledgeBase;
-  serverHasEnvKey?: boolean;
   modelSelection?: GeminiModelSelection;
   onFallbackNotice?: (msg: string) => void;
 }): Promise<DiaryClassificationResult> {
-  const { description, goals, knowledgeBase, serverHasEnvKey, modelSelection, onFallbackNotice } =
+  const { description, goals, knowledgeBase, modelSelection, onFallbackNotice } =
     params;
 
   const catalog = goals
@@ -1018,9 +1054,11 @@ export async function classifyDiaryEntryWithAI(params: {
 
   const res = await runGeminiWithCascade({
     context: 'administrative',
+    apiKey: knowledgeBase.gemini_key,
     modelSelection: modelSelection || knowledgeBase.defaultAdminModel || 'gemini-3.5-flash-lite',
     systemInstruction,
     userPromptText,
+    responseMimeType: 'application/json',
     onFallbackNotice,
   });
 
@@ -1063,11 +1101,10 @@ export async function classifyDiaryBatchWithAI(params: {
   items: Array<{ id: string; description: string }>;
   goals: Goal2027[];
   knowledgeBase: KnowledgeBase;
-  serverHasEnvKey?: boolean;
   modelSelection?: GeminiModelSelection;
   onFallbackNotice?: (msg: string) => void;
 }): Promise<BatchDiaryClassificationItem[]> {
-  const { items, goals, knowledgeBase, serverHasEnvKey, modelSelection, onFallbackNotice } =
+  const { items, goals, knowledgeBase, modelSelection, onFallbackNotice } =
     params;
 
   if (items.length === 0) return [];
@@ -1076,7 +1113,6 @@ export async function classifyDiaryBatchWithAI(params: {
       description: items[0].description,
       goals,
       knowledgeBase,
-      serverHasEnvKey,
       modelSelection,
       onFallbackNotice,
     });
@@ -1116,9 +1152,11 @@ export async function classifyDiaryBatchWithAI(params: {
 
   const res = await runGeminiWithCascade({
     context: 'administrative',
+    apiKey: knowledgeBase.gemini_key,
     modelSelection: modelSelection || knowledgeBase.defaultAdminModel || 'gemini-3.5-flash-lite',
     systemInstruction,
     userPromptText,
+    responseMimeType: 'application/json',
     onFallbackNotice,
   });
 
@@ -1217,7 +1255,6 @@ export async function draftIndividualActionReportWithAI(params: {
   reportIdCode: string;
   rawTopics: string;
   knowledgeBase: KnowledgeBase;
-  serverHasEnvKey?: boolean;
   modelSelection?: GeminiModelSelection;
   onFallbackNotice?: (msg: string) => void;
 }): Promise<GenerateTextResult> {
@@ -1254,6 +1291,7 @@ export async function draftIndividualActionReportWithAI(params: {
 
   return runGeminiWithCascade({
     context: 'administrative',
+    apiKey: params.knowledgeBase.gemini_key,
     modelSelection: params.modelSelection || params.knowledgeBase.defaultAdminModel || 'gemini-3.5-flash-lite',
     systemInstruction: systemParts.join('\n\n'),
     userPromptText,
@@ -1535,11 +1573,10 @@ function normalizeDesignStudioOutput(raw: any): DesignStudioOutput {
 export async function generateDesignStudioBriefing(params: {
   briefingText: string;
   knowledgeBase: KnowledgeBase;
-  serverHasEnvKey?: boolean;
   modelSelection?: GeminiModelSelection;
   onFallbackNotice?: (msg: string) => void;
 }): Promise<DesignStudioResult> {
-  const { briefingText, knowledgeBase, serverHasEnvKey, modelSelection, onFallbackNotice } = params;
+  const { briefingText, knowledgeBase, modelSelection, onFallbackNotice } = params;
   const { systemInstruction, userPromptText } = buildDesignStudioPrompts({
     briefingText,
     knowledgeBase,
@@ -1547,9 +1584,11 @@ export async function generateDesignStudioBriefing(params: {
 
   const res = await runGeminiWithCascade({
     context: 'editorial',
+    apiKey: knowledgeBase.gemini_key,
     modelSelection: modelSelection || knowledgeBase.defaultEditorialModel || 'gemini-3.5-flash-lite',
     systemInstruction,
     userPromptText,
+    responseMimeType: 'application/json',
     onFallbackNotice,
   });
 

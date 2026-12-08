@@ -46,7 +46,6 @@ interface SettingsPageProps {
   apontamentos?: SupportRecord[];
   solicitacoes?: PendingRequestItem[];
   solicitacoesArquivadas?: PendingRequestItem[];
-  serverHasEnvKey: boolean;
   isSyncingSheets: boolean;
   isCloudLoaded: boolean;
   onUpdateKnowledgeBase: (kb: KnowledgeBase) => void;
@@ -69,7 +68,6 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   apontamentos,
   solicitacoes,
   solicitacoesArquivadas,
-  serverHasEnvKey,
   isSyncingSheets,
   isCloudLoaded,
   onUpdateKnowledgeBase,
@@ -378,8 +376,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               Chave da API Google Gemini (Padrão AQ.Ab8... ou AIza...)
             </label>
             <span className="text-xs text-[#57534E]">
-              {serverHasEnvKey
-                ? 'Chave do ambiente servidor disponível'
+              {knowledgeBase.gemini_key?.trim()
+                ? 'Chave configurada · Envio direto via x-goog-api-key'
                 : 'Cabeçalho x-goog-api-key direto no navegador'}
             </span>
           </div>
@@ -392,11 +390,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               onChange={(e) =>
                 onUpdateKnowledgeBase({ ...knowledgeBase, gemini_key: e.target.value })
               }
-              placeholder={
-                serverHasEnvKey
-                  ? 'AQ.Ab8... ou AIzaSy... (opcional neste ambiente)'
-                  : 'Cole sua chave do Google Gemini (AQ.Ab8... ou AIzaSy...)'
-              }
+              placeholder="Cole sua chave do Google Gemini (AQ.Ab8... ou AIzaSy...)"
               className="flex-1 p-2.5 text-xs font-mono text-[#1C1917] bg-white border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E]"
             />
             <button
