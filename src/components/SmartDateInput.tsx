@@ -1,36 +1,36 @@
-import React, { useState, useRef, useEffect, useCallback } from 'react';
-import { createPortal } from 'react-dom';
-import { Calendar, ChevronLeft, ChevronRight } from 'lucide-react';
-import { formatBrDateInput } from '../utils/dateUtils';
-import { MONTH_NAMES_PT } from '../constants/defaultPlanning2027';
+import React, { useState, useRef, useEffect, useCallback } from'react';
+import { createPortal } from'react-dom';
+import { Calendar, ChevronLeft, ChevronRight } from'lucide-react';
+import { formatBrDateInput } from'../utils/dateUtils';
+import { MONTH_NAMES_PT } from'../constants/defaultPlanning2027';
 
 interface SmartDateInputProps {
-  value: string;
-  onChange: (value: string) => void;
-  placeholder?: string;
-  required?: boolean;
-  id?: string;
-  ariaLabel?: string;
-  className?: string;
-  inputClassName?: string;
+ value: string;
+ onChange: (value: string) => void;
+ placeholder?: string;
+ required?: boolean;
+ id?: string;
+ ariaLabel?: string;
+ className?: string;
+ inputClassName?: string;
 }
 
 const WEEKDAY_LABELS = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
 
 function parseBrDate(br: string): { day: number; month: number; year: number } | null {
-  const m = br.trim().match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
-  if (!m) return null;
-  const day = Number(m[1]);
-  const month = Number(m[2]);
-  const year = Number(m[3]);
-  if (month < 1 || month > 12 || day < 1 || day > 31 || year < 1900 || year > 2100) {
+ const m = br.trim().match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+ if (!m) return null;
+ const day = Number(m[1]);
+ const month = Number(m[2]);
+ const year = Number(m[3]);
+ if (month < 1 || month > 12 || day < 1 || day > 31 || year < 1900 || year > 2100) {
     return null;
-  }
-  return { day, month, year };
+ }
+ return { day, month, year };
 }
 
 function formatPartsToBr(day: number, month: number, year: number): string {
-  return `${String(day).padStart(2, '0')}/${String(month).padStart(2, '0')}/${year}`;
+ return `${String(day).padStart(2, '0')}/${String(month).padStart(2, '0')}/${year}`;
 }
 
 /**
@@ -39,35 +39,35 @@ function formatPartsToBr(day: number, month: number, year: number): string {
  * 2) Clickable Calendar icon opening a visual Calendar Popover via Portal (works inside modals & iframes).
  */
 export const SmartDateInput: React.FC<SmartDateInputProps> = ({
-  value,
-  onChange,
-  placeholder = 'DD/MM/AAAA',
-  required = false,
-  id,
-  ariaLabel = 'Data (DD/MM/AAAA)',
-  className = '',
-  inputClassName = '',
+ value,
+ onChange,
+ placeholder ='DD/MM/AAAA',
+ required = false,
+ id,
+ ariaLabel ='Data (DD/MM/AAAA)',
+ className ='',
+ inputClassName ='',
 }) => {
-  const [isOpen, setIsOpen] = useState(false);
-  const triggerBtnRef = useRef<HTMLButtonElement>(null);
-  const containerRef = useRef<HTMLDivElement>(null);
-  const popoverRef = useRef<HTMLDivElement>(null);
+ const [isOpen, setIsOpen] = useState(false);
+ const triggerBtnRef = useRef<HTMLButtonElement>(null);
+ const containerRef = useRef<HTMLDivElement>(null);
+ const popoverRef = useRef<HTMLDivElement>(null);
 
-  const parsedCurrent = parseBrDate(value);
-  const today = new Date();
-  const [viewMonth, setViewMonth] = useState<number>(
+ const parsedCurrent = parseBrDate(value);
+ const today = new Date();
+ const [viewMonth, setViewMonth] = useState<number>(
     parsedCurrent ? parsedCurrent.month : today.getMonth() + 1
-  );
-  const [viewYear, setViewYear] = useState<number>(
+ );
+ const [viewYear, setViewYear] = useState<number>(
     parsedCurrent ? parsedCurrent.year : today.getFullYear()
-  );
-  const [coords, setCoords] = useState<{ top: number; left: number; openAbove: boolean }>({
+ );
+ const [coords, setCoords] = useState<{ top: number; left: number; openAbove: boolean }>({
     top: 0,
     left: 0,
     openAbove: false,
-  });
+ });
 
-  const updatePopoverPosition = useCallback(() => {
+ const updatePopoverPosition = useCallback(() => {
     const btn = containerRef.current || triggerBtnRef.current;
     if (!btn) return;
     const rect = btn.getBoundingClientRect();
@@ -81,9 +81,9 @@ export const SmartDateInput: React.FC<SmartDateInputProps> = ({
       Math.min(rect.left, window.innerWidth - popoverWidth - 8)
     );
     setCoords({ top, left, openAbove });
-  }, []);
+ }, []);
 
-  const handleToggleCalendar = (e: React.MouseEvent) => {
+ const handleToggleCalendar = (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
     if (!isOpen) {
@@ -101,9 +101,9 @@ export const SmartDateInput: React.FC<SmartDateInputProps> = ({
     } else {
       setIsOpen(false);
     }
-  };
+ };
 
-  useEffect(() => {
+ useEffect(() => {
     if (!isOpen) return;
 
     const handleOutsideClick = (ev: MouseEvent) => {
@@ -137,58 +137,58 @@ export const SmartDateInput: React.FC<SmartDateInputProps> = ({
       window.removeEventListener('resize', handleScrollOrResize);
       window.removeEventListener('scroll', handleScrollOrResize, true);
     };
-  }, [isOpen, updatePopoverPosition]);
+ }, [isOpen, updatePopoverPosition]);
 
-  const handleTextChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+ const handleTextChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const raw = e.target.value;
     if (!raw.trim()) {
       onChange('');
       return;
     }
     onChange(formatBrDateInput(raw));
-  };
+ };
 
-  const handlePrevMonth = () => {
+ const handlePrevMonth = () => {
     if (viewMonth === 1) {
       setViewMonth(12);
       setViewYear((y) => y - 1);
     } else {
       setViewMonth((m) => m - 1);
     }
-  };
+ };
 
-  const handleNextMonth = () => {
+ const handleNextMonth = () => {
     if (viewMonth === 12) {
       setViewMonth(1);
       setViewYear((y) => y + 1);
     } else {
       setViewMonth((m) => m + 1);
     }
-  };
+ };
 
-  const handleSelectDay = (day: number) => {
+ const handleSelectDay = (day: number) => {
     onChange(formatPartsToBr(day, viewMonth, viewYear));
     setIsOpen(false);
-  };
+ };
 
-  const handleSelectToday = () => {
+ const handleSelectToday = () => {
     const now = new Date();
     onChange(formatPartsToBr(now.getDate(), now.getMonth() + 1, now.getFullYear()));
     setIsOpen(false);
-  };
+ };
 
-  const handleClear = () => {
+ const handleClear = () => {
     onChange('');
     setIsOpen(false);
-  };
+ };
 
-  // Compute calendar grid days
-  const firstDayOfWeek = new Date(viewYear, viewMonth - 1, 1).getDay();
-  const daysInMonth = new Date(viewYear, viewMonth, 0).getDate();
-  const leadingBlanks = Array.from({ length: firstDayOfWeek }, (_, i) => i);
-  const monthDays = Array.from({ length: daysInMonth }, (_, i) => i + 1);
+ // Compute calendar grid days
+ const firstDayOfWeek = new Date(viewYear, viewMonth - 1, 1).getDay();
+ const daysInMonth = new Date(viewYear, viewMonth, 0).getDate();
+ const leadingBlanks = Array.from({ length: firstDayOfWeek }, (_, i) => i);
+ const monthDays = Array.from({ length: daysInMonth }, (_, i) => i + 1);
 
-  return (
+ return (
     <div ref={containerRef} className={`relative flex items-center ${className}`}>
       <button
         ref={triggerBtnRef}
@@ -216,7 +216,7 @@ export const SmartDateInput: React.FC<SmartDateInputProps> = ({
         onChange={handleTextChange}
         placeholder={placeholder}
         aria-label={ariaLabel}
-        className={`w-full pl-8 pr-2.5 py-2.5 text-xs font-mono text-[#1C1917] bg-white border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E] ${inputClassName}`}
+        className={`w-full pl-8 pr-2.5 py-2.5 text-xs font-mono text-zinc-900 bg-white border border-zinc-200 rounded-sm focus:outline-none focus:ring-1 focus:border-[#4C1D24] focus:ring-[#4C1D24] ${inputClassName}`}
       />
 
       {isOpen &&
@@ -226,29 +226,29 @@ export const SmartDateInput: React.FC<SmartDateInputProps> = ({
             ref={popoverRef}
             onClick={(e) => e.stopPropagation()}
             style={{ top: `${coords.top}px`, left: `${coords.left}px` }}
-            className="fixed z-[100] w-[264px] bg-white rounded-xl border border-[#E7E5E4] shadow-xl p-3 space-y-2.5 select-none"
+            className="fixed z-[100] w-[264px] bg-white rounded border border-zinc-200 p-3 space-y-2.5 select-none"
             role="dialog"
             aria-label="Selecionar data"
           >
             {/* Month / Year Navigation */}
-            <div className="flex items-center justify-between gap-1 pb-2 border-b border-[#E7E5E4]">
+            <div className="flex items-center justify-between gap-1 pb-2 border-b border-zinc-200">
               <button
                 type="button"
                 onClick={handlePrevMonth}
-                className="p-1 rounded-md text-[#57534E] hover:text-[#4C1D24] hover:bg-[#F8F7F6] cursor-pointer"
+                className="p-1 rounded-sm text-zinc-500 hover:text-[#4C1D24] hover:bg-[#FAFAFA] cursor-pointer"
                 aria-label="Mês anterior"
               >
                 <ChevronLeft className="w-4 h-4" strokeWidth={1.75} />
               </button>
 
-              <div className="text-xs font-semibold text-[#1C1917]">
+              <div className="text-xs font-semibold text-zinc-900">
                 {MONTH_NAMES_PT[viewMonth - 1]} {viewYear}
               </div>
 
               <button
                 type="button"
                 onClick={handleNextMonth}
-                className="p-1 rounded-md text-[#57534E] hover:text-[#4C1D24] hover:bg-[#F8F7F6] cursor-pointer"
+                className="p-1 rounded-sm text-zinc-500 hover:text-[#4C1D24] hover:bg-[#FAFAFA] cursor-pointer"
                 aria-label="Próximo mês"
               >
                 <ChevronRight className="w-4 h-4" strokeWidth={1.75} />
@@ -260,7 +260,7 @@ export const SmartDateInput: React.FC<SmartDateInputProps> = ({
               {WEEKDAY_LABELS.map((wd, idx) => (
                 <span
                   key={idx}
-                  className="text-[10px] font-semibold text-[#57534E] py-0.5"
+                  className="text-[10px] font-semibold text-zinc-500 py-0.5"
                 >
                   {wd}
                 </span>
@@ -270,7 +270,7 @@ export const SmartDateInput: React.FC<SmartDateInputProps> = ({
             {/* Day Grid */}
             <div className="grid grid-cols-7 gap-1 text-center">
               {leadingBlanks.map((b) => (
-                <span key={`blank_${b}`} className="h-7" />
+                <span key={`blank_${b}`} className="h-7"/>
               ))}
 
               {monthDays.map((day) => {
@@ -288,12 +288,12 @@ export const SmartDateInput: React.FC<SmartDateInputProps> = ({
                     key={day}
                     type="button"
                     onClick={() => handleSelectDay(day)}
-                    className={`h-7 rounded-md text-xs font-mono tabular-nums transition-colors cursor-pointer ${
+                    className={`h-7 rounded-sm text-xs font-mono tabular-nums transition-colors cursor-pointer ${
                       isSelected
                         ? 'bg-[#4C1D24] text-white font-semibold'
                         : isToday
                         ? 'border border-[#854D0E] bg-[#FBF7EE] text-[#4C1D24] font-semibold hover:bg-[#F3E9D2]'
-                        : 'text-[#1C1917] hover:bg-[#F8F7F6]'
+                        : 'text-zinc-900 hover:bg-[#FAFAFA]'
                     }`}
                   >
                     {day}
@@ -303,11 +303,11 @@ export const SmartDateInput: React.FC<SmartDateInputProps> = ({
             </div>
 
             {/* Footer Quick Actions */}
-            <div className="pt-2 border-t border-[#E7E5E4] flex items-center justify-between gap-2">
+            <div className="pt-2 border-t border-zinc-200 flex items-center justify-between gap-2">
               <button
                 type="button"
                 onClick={handleClear}
-                className="px-2.5 py-1 rounded text-[11px] font-medium text-[#57534E] hover:text-[#991B1B] hover:bg-red-50 cursor-pointer"
+                className="px-2.5 py-1 rounded text-[11px] font-medium text-zinc-500 hover:text-[#991B1B] hover:bg-red-50 cursor-pointer"
               >
                 Limpar
               </button>
@@ -323,5 +323,5 @@ export const SmartDateInput: React.FC<SmartDateInputProps> = ({
           document.body
         )}
     </div>
-  );
+ );
 };

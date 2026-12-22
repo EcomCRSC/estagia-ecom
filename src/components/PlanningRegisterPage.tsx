@@ -1,58 +1,58 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect } from'react';
 import {
-  ClipboardCheck,
-  Zap,
-  Inbox,
-  Check,
-  Trash2,
-  ExternalLink,
-  Cpu,
-  AlertCircle,
-  Calendar,
-  Tag,
-  X,
-  CheckSquare,
-  Square,
-  Pencil,
-} from 'lucide-react';
+ ClipboardCheck,
+ Zap,
+ Inbox,
+ Check,
+ Trash2,
+ ExternalLink,
+ Cpu,
+ AlertCircle,
+ Calendar,
+ Tag,
+ X,
+ CheckSquare,
+ Square,
+ Pencil,
+} from'lucide-react';
 import {
-  Goal2027,
-  GoalAction2027,
-  KnowledgeBase,
-  PlanningRegistros2027,
-  ActivityRecord2027,
-  QuickDiaryItem2027,
-  ValidationStatus,
-  GeminiModelSelection,
-  AuditLogCategory,
-} from '../types';
-import { VALIDATION_STATUS_OPTIONS } from '../constants/defaultPlanning2027';
-import { getTodayBrDate } from '../services/storageService';
+ Goal2027,
+ GoalAction2027,
+ KnowledgeBase,
+ PlanningRegistros2027,
+ ActivityRecord2027,
+ QuickDiaryItem2027,
+ ValidationStatus,
+ GeminiModelSelection,
+ AuditLogCategory,
+} from'../types';
+import { VALIDATION_STATUS_OPTIONS } from'../constants/defaultPlanning2027';
+import { getTodayBrDate } from'../services/storageService';
 import {
-  classifyDiaryBatchWithAI,
-  GEMINI_MODEL_OPTIONS,
-  getGeminiModelLabel,
-} from '../services/geminiService';
-import { getStatusBadgeClasses } from '../utils/statusBadge';
-import { extractMonthFromRecord, parseBatchDiaryInput } from '../utils/dateUtils';
-import { SmartDateInput } from './SmartDateInput';
-import { GoalDetailModal, ActionExecutionsModal } from './DetailModals';
-import { extractFirstNameLabel } from '../utils/authUtils';
+ classifyDiaryBatchWithAI,
+ GEMINI_MODEL_OPTIONS,
+ getGeminiModelLabel,
+} from'../services/geminiService';
+import { getStatusBadgeClasses } from'../utils/statusBadge';
+import { extractMonthFromRecord, parseBatchDiaryInput } from'../utils/dateUtils';
+import { SmartDateInput } from'./SmartDateInput';
+import { GoalDetailModal, ActionExecutionsModal } from'./DetailModals';
+import { extractFirstNameLabel } from'../utils/authUtils';
 
-export type RegisterTab = 'diary' | 'linked';
+export type RegisterTab ='diary'|'linked';
 
 interface PlanningRegisterPageProps {
-  goals: Goal2027[];
-  registros: PlanningRegistros2027;
-  knowledgeBase: KnowledgeBase;
-  requestedTab?: RegisterTab;
-  onAddActivityRecord: (record: ActivityRecord2027) => void;
-  onUpdateActivityRecord: (updated: ActivityRecord2027) => void;
-  onDeleteActivityRecord: (id: string) => void;
-  onAddQuickDiaryBatch: (items: QuickDiaryItem2027[]) => void;
-  onUpdateQuickDiaryItems: (updatedItems: QuickDiaryItem2027[]) => void;
-  onDeleteQuickDiary: (id: string) => void;
-  onBatchClassifyDiaryItems: (params: {
+ goals: Goal2027[];
+ registros: PlanningRegistros2027;
+ knowledgeBase: KnowledgeBase;
+ requestedTab?: RegisterTab;
+ onAddActivityRecord: (record: ActivityRecord2027) => void;
+ onUpdateActivityRecord: (updated: ActivityRecord2027) => void;
+ onDeleteActivityRecord: (id: string) => void;
+ onAddQuickDiaryBatch: (items: QuickDiaryItem2027[]) => void;
+ onUpdateQuickDiaryItems: (updatedItems: QuickDiaryItem2027[]) => void;
+ onDeleteQuickDiary: (id: string) => void;
+ onBatchClassifyDiaryItems: (params: {
     diaryIds: string[];
     goalId: string;
     actionId: string;
@@ -60,122 +60,122 @@ interface PlanningRegisterPageProps {
     dateOverride?: string;
     validationStatus: ValidationStatus;
     useItemSuggestions: boolean;
-  }) => void;
-  onBatchMoveDiaryToExtraordinary: (diaryIds: string[]) => void;
-  onGoToExtraordinaryInGoals: () => void;
-  onGenerateReportForDelivery: (params: {
+ }) => void;
+ onBatchMoveDiaryToExtraordinary: (diaryIds: string[]) => void;
+ onGoToExtraordinaryInGoals: () => void;
+ onGenerateReportForDelivery: (params: {
     goalId: string;
     actionId: string;
     prefillTopics: string;
-  }) => void;
-  onAuditLog?: (acao: string, detalhes: string, categoria?: AuditLogCategory) => void;
+ }) => void;
+ onAuditLog?: (acao: string, detalhes: string, categoria?: AuditLogCategory) => void;
 }
 
 export const PlanningRegisterPage: React.FC<PlanningRegisterPageProps> = ({
-  goals,
-  registros,
-  knowledgeBase,
-  requestedTab,
-  onAddActivityRecord,
-  onUpdateActivityRecord,
-  onDeleteActivityRecord,
-  onAddQuickDiaryBatch,
-  onUpdateQuickDiaryItems,
-  onDeleteQuickDiary,
-  onBatchClassifyDiaryItems,
-  onBatchMoveDiaryToExtraordinary,
-  onGoToExtraordinaryInGoals,
-  onGenerateReportForDelivery,
-  onAuditLog,
+ goals,
+ registros,
+ knowledgeBase,
+ requestedTab,
+ onAddActivityRecord,
+ onUpdateActivityRecord,
+ onDeleteActivityRecord,
+ onAddQuickDiaryBatch,
+ onUpdateQuickDiaryItems,
+ onDeleteQuickDiary,
+ onBatchClassifyDiaryItems,
+ onBatchMoveDiaryToExtraordinary,
+ onGoToExtraordinaryInGoals,
+ onGenerateReportForDelivery,
+ onAuditLog,
 }) => {
-  // 2 Tabs: 1. Diário Rápido (Lote) | 2. Registro Vinculado a Meta/Ação
-  const [activeTab, setActiveTab] = useState<RegisterTab>(requestedTab || 'diary');
-  const [feedback, setFeedback] = useState<string | null>(null);
+ // 2 Tabs: 1. Diário Rápido (Lote) | 2. Registro Vinculado a Meta/Ação
+ const [activeTab, setActiveTab] = useState<RegisterTab>(requestedTab || 'diary');
+ const [feedback, setFeedback] = useState<string | null>(null);
 
-  useEffect(() => {
+ useEffect(() => {
     if (requestedTab) {
       setActiveTab(requestedTab);
     }
-  }, [requestedTab]);
+ }, [requestedTab]);
 
-  // 1. Diário Rápido (Entrada Livre em Lote + Seleção Múltipla)
-  const [diaryDescription, setDiaryDescription] = useState<string>('');
-  const [diaryDate, setDiaryDate] = useState<string>(''); // Opcional
-  const [selectedDiaryIds, setSelectedDiaryIds] = useState<string[]>([]);
-  const [selectedModel, setSelectedModel] = useState<GeminiModelSelection>(
+ // 1. Diário Rápido (Entrada Livre em Lote + Seleção Múltipla)
+ const [diaryDescription, setDiaryDescription] = useState<string>('');
+ const [diaryDate, setDiaryDate] = useState<string>(''); // Opcional
+ const [selectedDiaryIds, setSelectedDiaryIds] = useState<string[]>([]);
+ const [selectedModel, setSelectedModel] = useState<GeminiModelSelection>(
     !knowledgeBase.defaultAdminModel || knowledgeBase.defaultAdminModel === 'auto'
       ? 'gemini-3.5-flash-lite'
       : knowledgeBase.defaultAdminModel
-  );
-  const [isIdentifyingMeta, setIsIdentifyingMeta] = useState<boolean>(false);
-  const [aiError, setAiError] = useState<string | null>(null);
-  const [aiNotice, setAiNotice] = useState<string | null>(null);
-  const [editingDiaryId, setEditingDiaryId] = useState<string | null>(null);
-  const [editDiaryDescription, setEditDiaryDescription] = useState<string>('');
-  const [editDiaryDate, setEditDiaryDate] = useState<string>('');
+ );
+ const [isIdentifyingMeta, setIsIdentifyingMeta] = useState<boolean>(false);
+ const [aiError, setAiError] = useState<string | null>(null);
+ const [aiNotice, setAiNotice] = useState<string | null>(null);
+ const [editingDiaryId, setEditingDiaryId] = useState<string | null>(null);
+ const [editDiaryDescription, setEditDiaryDescription] = useState<string>('');
+ const [editDiaryDate, setEditDiaryDate] = useState<string>('');
 
-  // Batch Classify Modal State
-  const [classifyModalOpen, setClassifyModalOpen] = useState<boolean>(false);
-  const [batchGoalId, setBatchGoalId] = useState<string>(goals[0]?.id || 'meta_01');
-  const [batchActionId, setBatchActionId] = useState<string>(
+ // Batch Classify Modal State
+ const [classifyModalOpen, setClassifyModalOpen] = useState<boolean>(false);
+ const [batchGoalId, setBatchGoalId] = useState<string>(goals[0]?.id || 'meta_01');
+ const [batchActionId, setBatchActionId] = useState<string>(
     goals[0]?.actions[0]?.id || 'm01_a01'
-  );
-  const [batchUnit, setBatchUnit] = useState<string>('CRSC / Ecom');
-  const [batchDate, setBatchDate] = useState<string>('');
-  const [batchValidationStatus, setBatchValidationStatus] = useState<ValidationStatus>(
-    'Publicado/Concluído'
-  );
-  const [useAiSuggestionsWhenAvailable, setUseAiSuggestionsWhenAvailable] =
+ );
+ const [batchUnit, setBatchUnit] = useState<string>('CRSC / Ecom');
+ const [batchDate, setBatchDate] = useState<string>('');
+ const [batchValidationStatus, setBatchValidationStatus] = useState<ValidationStatus>(
+   'Publicado/Concluído'
+ );
+ const [useAiSuggestionsWhenAvailable, setUseAiSuggestionsWhenAvailable] =
     useState<boolean>(true);
 
-  // 2. Registro Vinculado a Meta/Ação
-  const [goalId, setGoalId] = useState<string>(goals[0]?.id || 'meta_01');
-  const [actionId, setActionId] = useState<string>(goals[0]?.actions[0]?.id || 'm01_a01');
-  const [title, setTitle] = useState<string>('');
-  const [unitOrLocation, setUnitOrLocation] = useState<string>('CRSC / Sede');
-  const [date, setDate] = useState<string>(getTodayBrDate());
-  const [quantity, setQuantity] = useState<number>(1);
-  const [validationStatus, setValidationStatus] = useState<ValidationStatus>(
-    'Publicado/Concluído'
-  );
-  const [evidenceLink, setEvidenceLink] = useState<string>('');
-  const [observations, setObservations] = useState<string>('');
+ // 2. Registro Vinculado a Meta/Ação
+ const [goalId, setGoalId] = useState<string>(goals[0]?.id || 'meta_01');
+ const [actionId, setActionId] = useState<string>(goals[0]?.actions[0]?.id || 'm01_a01');
+ const [title, setTitle] = useState<string>('');
+ const [unitOrLocation, setUnitOrLocation] = useState<string>('CRSC / Sede');
+ const [date, setDate] = useState<string>(getTodayBrDate());
+ const [quantity, setQuantity] = useState<number>(1);
+ const [validationStatus, setValidationStatus] = useState<ValidationStatus>(
+   'Publicado/Concluído'
+ );
+ const [evidenceLink, setEvidenceLink] = useState<string>('');
+ const [observations, setObservations] = useState<string>('');
 
-  // Detail Modals (Global Goal badge + Action execution records)
-  const [selectedGoalModal, setSelectedGoalModal] = useState<Goal2027 | null>(null);
-  const [selectedActionModal, setSelectedActionModal] = useState<{
+ // Detail Modals (Global Goal badge + Action execution records)
+ const [selectedGoalModal, setSelectedGoalModal] = useState<Goal2027 | null>(null);
+ const [selectedActionModal, setSelectedActionModal] = useState<{
     goal: Goal2027;
     action: GoalAction2027;
-  } | null>(null);
+ } | null>(null);
 
-  // Keep selectedDiaryIds clean if items were removed
-  useEffect(() => {
+ // Keep selectedDiaryIds clean if items were removed
+ useEffect(() => {
     const existing = new Set(registros.quickDiary.map((d) => d.id));
     setSelectedDiaryIds((prev) => prev.filter((id) => existing.has(id)));
-  }, [registros.quickDiary]);
+ }, [registros.quickDiary]);
 
-  useEffect(() => {
+ useEffect(() => {
     setSelectedModel(
       !knowledgeBase.defaultAdminModel || knowledgeBase.defaultAdminModel === 'auto'
         ? 'gemini-3.5-flash-lite'
         : knowledgeBase.defaultAdminModel
     );
-  }, [knowledgeBase.defaultAdminModel]);
+ }, [knowledgeBase.defaultAdminModel]);
 
-  const showToast = (msg: string) => {
+ const showToast = (msg: string) => {
     setFeedback(msg);
     setTimeout(() => setFeedback(null), 4000);
-  };
+ };
 
-  const goalMap = new Map<string, Goal2027>(goals.map((g) => [g.id, g]));
+ const goalMap = new Map<string, Goal2027>(goals.map((g) => [g.id, g]));
 
-  // Submit free-form batch text into Caixa de Entrada ("Demandas Pendentes de Classificação")
-  const handleAddBatchToDiary = (e: React.FormEvent) => {
+ // Submit free-form batch text into Caixa de Entrada ("Demandas Pendentes de Classificação")
+ const handleAddBatchToDiary = (e: React.FormEvent) => {
     e.preventDefault();
     const parsedItems = parseBatchDiaryInput(diaryDescription);
     if (parsedItems.length === 0) return;
 
-    const cleanDate = diaryDate.trim(); // Opcional — fica '' se não preenchida
+    const cleanDate = diaryDate.trim(); // Opcional — fica''se não preenchida
     const now = Date.now();
     const newItems: QuickDiaryItem2027[] = parsedItems.map((desc, idx) => ({
       id: `diary_${now}_${idx}_${Math.random().toString(36).substring(2, 6)}`,
@@ -193,15 +193,15 @@ export const PlanningRegisterPage: React.FC<PlanningRegisterPageProps> = ({
         ? '1 demanda adicionada em Demandas Pendentes de Classificação.'
         : `${newItems.length} demandas separadas e adicionadas em Demandas Pendentes de Classificação.`
     );
-  };
+ };
 
-  const handleStartEditDiary = (item: QuickDiaryItem2027) => {
+ const handleStartEditDiary = (item: QuickDiaryItem2027) => {
     setEditingDiaryId(item.id);
     setEditDiaryDescription(item.description);
     setEditDiaryDate(item.date || '');
-  };
+ };
 
-  const handleSaveEditDiary = (id: string) => {
+ const handleSaveEditDiary = (id: string) => {
     const cleanDesc = editDiaryDescription.trim();
     if (!cleanDesc) return;
     const updated = registros.quickDiary.map((item) =>
@@ -212,34 +212,34 @@ export const PlanningRegisterPage: React.FC<PlanningRegisterPageProps> = ({
     onUpdateQuickDiaryItems(updated);
     setEditingDiaryId(null);
     showToast('Demanda pendente atualizada.');
-  };
+ };
 
-  const handleCancelEditDiary = () => {
+ const handleCancelEditDiary = () => {
     setEditingDiaryId(null);
     setEditDiaryDescription('');
     setEditDiaryDate('');
-  };
+ };
 
-  const toggleSelectDiaryItem = (id: string) => {
+ const toggleSelectDiaryItem = (id: string) => {
     setSelectedDiaryIds((prev) =>
       prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
     );
-  };
+ };
 
-  const allSelected =
+ const allSelected =
     registros.quickDiary.length > 0 &&
     selectedDiaryIds.length === registros.quickDiary.length;
 
-  const toggleSelectAllDiary = () => {
+ const toggleSelectAllDiary = () => {
     if (allSelected) {
       setSelectedDiaryIds([]);
     } else {
       setSelectedDiaryIds(registros.quickDiary.map((d) => d.id));
     }
-  };
+ };
 
-  // Batch Action 1: Identificar Meta com IA
-  const handleBatchIdentifyWithAI = async () => {
+ // Batch Action 1: Identificar Meta com IA
+ const handleBatchIdentifyWithAI = async () => {
     if (selectedDiaryIds.length === 0) return;
     const selectedItems = registros.quickDiary.filter((d) =>
       selectedDiaryIds.includes(d.id)
@@ -276,9 +276,9 @@ export const PlanningRegisterPage: React.FC<PlanningRegisterPageProps> = ({
         .map((m) => getGeminiModelLabel(m))
         .join(', ');
       onAuditLog?.(
-        'Classificação do Diário Rápido com IA',
-        `${results.length} ${results.length === 1 ? 'demanda analisada' : 'demandas analisadas'} · Modelo: ${modelsLabel}`,
-        'ia'
+       'Classificação do Diário Rápido com IA',
+        `${results.length} ${results.length === 1 ? 'demanda analisada' : 'demandas analisadas' } · Modelo: ${modelsLabel}`,
+       'ia'
       );
       showToast(
         `${results.length} ${
@@ -292,10 +292,10 @@ export const PlanningRegisterPage: React.FC<PlanningRegisterPageProps> = ({
     } finally {
       setIsIdentifyingMeta(false);
     }
-  };
+ };
 
-  // Batch Action 2: Classificar em Meta (Open Modal)
-  const handleOpenBatchClassifyModal = () => {
+ // Batch Action 2: Classificar em Meta (Open Modal)
+ const handleOpenBatchClassifyModal = () => {
     if (selectedDiaryIds.length === 0) return;
     const firstSelected = registros.quickDiary.find(
       (d) => selectedDiaryIds.includes(d.id) && d.classifiedGoalId
@@ -315,9 +315,9 @@ export const PlanningRegisterPage: React.FC<PlanningRegisterPageProps> = ({
     setBatchValidationStatus('Publicado/Concluído');
     setUseAiSuggestionsWhenAvailable(true);
     setClassifyModalOpen(true);
-  };
+ };
 
-  const handleConfirmBatchClassify = (e: React.FormEvent) => {
+ const handleConfirmBatchClassify = (e: React.FormEvent) => {
     e.preventDefault();
     if (selectedDiaryIds.length === 0 || !batchGoalId || !batchActionId) return;
 
@@ -335,12 +335,12 @@ export const PlanningRegisterPage: React.FC<PlanningRegisterPageProps> = ({
     setClassifyModalOpen(false);
     setSelectedDiaryIds([]);
     showToast(
-      `${count} ${count === 1 ? 'demanda classificada e contabilizada' : 'demandas classificadas e contabilizadas'}.`
+      `${count} ${count === 1 ? 'demanda classificada e contabilizada' : 'demandas classificadas e contabilizadas' }.`
     );
-  };
+ };
 
-  // Batch Action 3: Mover diretamente para Demandas Extraordinárias
-  const handleBatchMoveToExtraordinary = () => {
+ // Batch Action 3: Mover diretamente para Demandas Extraordinárias
+ const handleBatchMoveToExtraordinary = () => {
     if (selectedDiaryIds.length === 0) return;
     const count = selectedDiaryIds.length;
     onBatchMoveDiaryToExtraordinary(selectedDiaryIds);
@@ -350,19 +350,19 @@ export const PlanningRegisterPage: React.FC<PlanningRegisterPageProps> = ({
         count === 1 ? 'demanda movida' : 'demandas movidas'
       } para Demandas Extraordinárias (em Metas e Ações).`
     );
-  };
+ };
 
-  // Linked Registration handlers
-  const selectedGoal = goals.find((g) => g.id === goalId) || goals[0];
-  const availableActions = selectedGoal?.actions || [];
+ // Linked Registration handlers
+ const selectedGoal = goals.find((g) => g.id === goalId) || goals[0];
+ const availableActions = selectedGoal?.actions || [];
 
-  const handleGoalSelect = (nextGoalId: string) => {
+ const handleGoalSelect = (nextGoalId: string) => {
     setGoalId(nextGoalId);
     const g = goals.find((item) => item.id === nextGoalId);
     setActionId(g?.actions[0]?.id || '');
-  };
+ };
 
-  const handleSubmitLinked = (e: React.FormEvent) => {
+ const handleSubmitLinked = (e: React.FormEvent) => {
     e.preventDefault();
     if (!goalId || !actionId) return;
 
@@ -388,19 +388,19 @@ export const PlanningRegisterPage: React.FC<PlanningRegisterPageProps> = ({
     setEvidenceLink('');
     setObservations('');
     showToast('Entrega registrada e contabilizada na meta selecionada.');
-  };
+ };
 
-  const batchSelectedGoalObj = goals.find((g) => g.id === batchGoalId) || goals[0];
-  const batchAvailableActions = batchSelectedGoalObj?.actions || [];
-  const selectedHaveAnyAiSuggestion = registros.quickDiary.some(
+ const batchSelectedGoalObj = goals.find((g) => g.id === batchGoalId) || goals[0];
+ const batchAvailableActions = batchSelectedGoalObj?.actions || [];
+ const selectedHaveAnyAiSuggestion = registros.quickDiary.some(
     (d) => selectedDiaryIds.includes(d.id) && Boolean(d.classifiedGoalId)
-  );
+ );
 
-  return (
+ return (
     <div className="space-y-6">
       {/* Selector de Tipo de Registro (2 Abas: 1. Diário Rápido, 2. Vinculado) */}
-      <div className="bg-white rounded-xl border border-[#E7E5E4] p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div className="flex flex-wrap items-center gap-1 p-1 bg-[#F8F7F6] rounded-lg border border-[#E7E5E4]">
+      <div className="bg-white rounded border border-zinc-200 p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="flex flex-wrap items-center gap-1 p-1 bg-[#FAFAFA] rounded-sm border border-zinc-200">
           {(
             [
               {
@@ -422,10 +422,10 @@ export const PlanningRegisterPage: React.FC<PlanningRegisterPageProps> = ({
                 key={tab.id}
                 type="button"
                 onClick={() => setActiveTab(tab.id)}
-                className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-md text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-sm text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   isActive
                     ? 'bg-[#4C1D24] text-white'
-                    : 'text-[#57534E] hover:text-[#1C1917]'
+                    : 'text-zinc-500 hover:text-zinc-900'
                 }`}
               >
                 <Icon className="w-3.5 h-3.5" strokeWidth={1.75} />
@@ -446,7 +446,7 @@ export const PlanningRegisterPage: React.FC<PlanningRegisterPageProps> = ({
           <button
             type="button"
             onClick={onGoToExtraordinaryInGoals}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-[#4C1D24] bg-[#FBF7EE] border border-[#854D0E]/40 hover:bg-[#F3E9D2] cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-sm text-xs font-medium text-[#4C1D24] bg-[#FBF7EE] border border-[#854D0E]/40 hover:bg-[#F3E9D2] cursor-pointer"
           >
             <Inbox className="w-3.5 h-3.5 text-[#854D0E]" strokeWidth={1.75} />
             <span>
@@ -462,19 +462,19 @@ export const PlanningRegisterPage: React.FC<PlanningRegisterPageProps> = ({
       {activeTab === 'diary' && (
         <div className="space-y-6">
           {/* Top Card: Free-form Batch Entry */}
-          <div className="bg-white rounded-xl border border-[#E7E5E4] p-5 space-y-4">
+          <div className="bg-white rounded border border-zinc-200 p-5 space-y-4">
             <div>
-              <h3 className="text-sm font-semibold text-[#1C1917]">
+              <h3 className="text-sm font-semibold text-zinc-900">
                 Diário Rápido — Entrada Livre em Lote
               </h3>
-              <p className="text-xs text-[#57534E] mt-0.5">
+              <p className="text-xs text-zinc-500 mt-0.5">
                 Digite ou cole uma ou várias atividades realizadas de uma só vez (uma por linha, tópicos ou separadas por ponto e vírgula). Cada demanda será separada automaticamente abaixo.
               </p>
             </div>
 
             <form onSubmit={handleAddBatchToDiary} className="space-y-4">
               <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-[#1C1917] block">
+                <label className="text-xs font-semibold text-zinc-900 block">
                   Atividades Realizadas
                 </label>
                 <textarea
@@ -483,13 +483,13 @@ export const PlanningRegisterPage: React.FC<PlanningRegisterPageProps> = ({
                   value={diaryDescription}
                   onChange={(e) => setDiaryDescription(e.target.value)}
                   placeholder={`Ex:\n- Triagem e resposta de 40 e-mails institucionais sobre Conexão Familiar\n- Publicação de matéria sobre Oficina PROCAP em Campinas\n- Apoio na revisão do roteiro de cerimonial da Jornada da Cidadania`}
-                  className="w-full p-3 text-xs text-[#1C1917] bg-[#F8F7F6]/40 border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E] leading-relaxed"
+                  className="w-full p-3 text-xs text-zinc-900 bg-[#FAFAFA]/40 border border-zinc-200 rounded-sm focus:outline-none focus:ring-1 focus:border-[#4C1D24] focus:ring-[#4C1D24] leading-relaxed"
                 />
               </div>
 
               <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
                 <div className="space-y-1.5 w-full sm:w-56">
-                  <label className="text-xs font-semibold text-[#1C1917] flex items-center gap-1.5">
+                  <label className="text-xs font-semibold text-zinc-900 flex items-center gap-1.5">
                     <Calendar size={14} className="text-[#854D0E] shrink-0" strokeWidth={1.75} />
                     <span>Data (Opcional)</span>
                   </label>
@@ -503,7 +503,7 @@ export const PlanningRegisterPage: React.FC<PlanningRegisterPageProps> = ({
                 <button
                   type="submit"
                   disabled={!diaryDescription.trim()}
-                  className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg text-xs font-semibold bg-[#4C1D24] hover:bg-[#632630] text-white transition-colors disabled:opacity-50 cursor-pointer"
+                  className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-sm text-xs font-semibold bg-[#4C1D24] hover:bg-[#3A151B] text-white transition-colors disabled:opacity-50 cursor-pointer"
                 >
                   <Zap className="w-3.5 h-3.5" strokeWidth={1.75} />
                   <span>Adicionar às Demandas Pendentes</span>
@@ -513,8 +513,8 @@ export const PlanningRegisterPage: React.FC<PlanningRegisterPageProps> = ({
           </div>
 
           {/* Bottom Card: Demandas Pendentes de Classificação (Caixa de Entrada com Seleção Múltipla) */}
-          <div className="bg-white rounded-xl border border-[#E7E5E4] overflow-hidden">
-            <div className="px-5 py-4 border-b border-[#E7E5E4] bg-[#FBF7EE]/60 space-y-3">
+          <div className="bg-white rounded border border-zinc-200 overflow-hidden">
+            <div className="px-5 py-4 border-b border-zinc-200 bg-[#FBF7EE]/60 space-y-3">
               <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
                   <button
@@ -535,7 +535,7 @@ export const PlanningRegisterPage: React.FC<PlanningRegisterPageProps> = ({
                   {selectedDiaryIds.length > 0 && (
                     <span className="text-xs font-mono font-semibold text-[#854D0E]">
                       · {selectedDiaryIds.length}{' '}
-                      {selectedDiaryIds.length === 1 ? 'selecionada' : 'selecionadas'}
+                      {selectedDiaryIds.length === 1 ? 'selecionada' : 'selecionadas' }
                     </span>
                   )}
                 </div>
@@ -544,7 +544,7 @@ export const PlanningRegisterPage: React.FC<PlanningRegisterPageProps> = ({
                 <div className="flex items-center gap-2">
                   <label
                     htmlFor="diary-model-select"
-                    className="text-[11px] font-semibold text-[#57534E] flex items-center gap-1 whitespace-nowrap"
+                    className="text-[11px] font-semibold text-zinc-500 flex items-center gap-1 whitespace-nowrap"
                   >
                     <Cpu className="w-3.5 h-3.5 text-[#854D0E]" strokeWidth={1.75} />
                     <span>Modelo Gemini:</span>
@@ -553,11 +553,11 @@ export const PlanningRegisterPage: React.FC<PlanningRegisterPageProps> = ({
                     id="diary-model-select"
                     value={selectedModel}
                     onChange={(e) => setSelectedModel(e.target.value as GeminiModelSelection)}
-                    className="p-1.5 text-xs font-medium text-[#1C1917] bg-white border border-[#E7E5E4] rounded-md focus:outline-none focus:ring-1 focus:ring-[#854D0E]"
+                    className="p-1.5 text-xs font-medium text-zinc-900 bg-white border border-zinc-200 rounded-sm focus:outline-none focus:ring-1 focus:border-[#4C1D24] focus:ring-[#4C1D24]"
                   >
                     {GEMINI_MODEL_OPTIONS.map((opt) => (
                       <option key={opt.id} value={opt.id}>
-                        {opt.id === 'auto' ? opt.label : `${opt.label} — ${opt.description}`}
+                        {opt.id === 'auto'? opt.label : `${opt.label} — ${opt.description}`}
                       </option>
                     ))}
                   </select>
@@ -570,11 +570,11 @@ export const PlanningRegisterPage: React.FC<PlanningRegisterPageProps> = ({
                   type="button"
                   onClick={handleBatchIdentifyWithAI}
                   disabled={selectedDiaryIds.length === 0 || isIdentifyingMeta}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold bg-white hover:bg-[#FBF7EE] text-[#4C1D24] border border-[#854D0E] transition-colors disabled:opacity-45 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-sm text-xs font-semibold bg-white hover:bg-[#FBF7EE] text-[#4C1D24] border border-[#854D0E] transition-colors disabled:opacity-45 cursor-pointer"
                 >
                   {isIdentifyingMeta ? (
                     <>
-                      <div className="w-3.5 h-3.5 border-2 border-[#4C1D24]/30 border-t-[#4C1D24] rounded-full animate-spin" />
+                      <div className="w-3.5 h-3.5 border-2 border-[#4C1D24]/30 border-t-[#4C1D24] rounded-full animate-spin"/>
                       <span>Analisando Selecionadas...</span>
                     </>
                   ) : (
@@ -589,7 +589,7 @@ export const PlanningRegisterPage: React.FC<PlanningRegisterPageProps> = ({
                   type="button"
                   onClick={handleOpenBatchClassifyModal}
                   disabled={selectedDiaryIds.length === 0 || isIdentifyingMeta}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold bg-[#4C1D24] hover:bg-[#632630] text-white transition-colors disabled:opacity-45 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-sm text-xs font-semibold bg-[#4C1D24] hover:bg-[#3A151B] text-white transition-colors disabled:opacity-45 cursor-pointer"
                 >
                   <Tag className="w-3.5 h-3.5" strokeWidth={1.75} />
                   <span>Classificar em Meta</span>
@@ -599,7 +599,7 @@ export const PlanningRegisterPage: React.FC<PlanningRegisterPageProps> = ({
                   type="button"
                   onClick={handleBatchMoveToExtraordinary}
                   disabled={selectedDiaryIds.length === 0 || isIdentifyingMeta}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold bg-[#854D0E] hover:bg-[#713F12] text-white transition-colors disabled:opacity-45 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-sm text-xs font-semibold bg-[#854D0E] hover:bg-[#713F12] text-white transition-colors disabled:opacity-45 cursor-pointer"
                 >
                   <Inbox className="w-3.5 h-3.5" strokeWidth={1.75} />
                   <span>Demandas Extraordinárias</span>
@@ -607,13 +607,13 @@ export const PlanningRegisterPage: React.FC<PlanningRegisterPageProps> = ({
               </div>
 
               {aiNotice && (
-                <div className="p-2.5 rounded-lg border border-amber-300 bg-amber-50 text-xs text-amber-900">
+                <div className="p-2.5 rounded-sm border border-amber-300 bg-amber-50 text-xs text-amber-900">
                   {aiNotice}
                 </div>
               )}
 
               {aiError && (
-                <div className="p-2.5 rounded-lg border border-red-200 bg-red-50 text-xs text-[#991B1B] flex items-start gap-2">
+                <div className="p-2.5 rounded-sm border border-red-200 bg-red-50 text-xs text-[#991B1B] flex items-start gap-2">
                   <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" strokeWidth={1.75} />
                   <span>{aiError}</span>
                 </div>
@@ -621,11 +621,11 @@ export const PlanningRegisterPage: React.FC<PlanningRegisterPageProps> = ({
             </div>
 
             {registros.quickDiary.length === 0 ? (
-              <div className="p-10 text-center text-xs text-[#57534E]">
+              <div className="p-10 text-center text-xs text-zinc-500">
                 Nenhuma demanda pendente de classificação. Cole ou digite suas atividades acima para começar.
               </div>
             ) : (
-              <div className="divide-y divide-[#E7E5E4]">
+              <div className="divide-y divide-zinc-200">
                 {registros.quickDiary.map((item) => {
                   const isChecked = selectedDiaryIds.includes(item.id);
                   const suggestedGoal = item.classifiedGoalId
@@ -649,7 +649,7 @@ export const PlanningRegisterPage: React.FC<PlanningRegisterPageProps> = ({
                           ? 'bg-[#FBF7EE]/80'
                           : isChecked
                           ? 'bg-[#FBF7EE]/70 cursor-pointer'
-                          : 'hover:bg-[#F8F7F6]/60 cursor-pointer'
+                          : 'hover:bg-[#FAFAFA]/60 cursor-pointer'
                       }`}
                     >
                       <input
@@ -658,7 +658,7 @@ export const PlanningRegisterPage: React.FC<PlanningRegisterPageProps> = ({
                         onChange={() => toggleSelectDiaryItem(item.id)}
                         onClick={(e) => e.stopPropagation()}
                         aria-label={`Selecionar demanda: ${item.description}`}
-                        className="mt-1 w-4 h-4 rounded border-[#D6D3D1] accent-[#4C1D24] cursor-pointer shrink-0"
+                        className="mt-1 w-4 h-4 rounded border-zinc-300 accent-[#4C1D24] cursor-pointer shrink-0"
                       />
 
                       {isEditingThis ? (
@@ -690,14 +690,14 @@ export const PlanningRegisterPage: React.FC<PlanningRegisterPageProps> = ({
                                 }
                               }}
                               placeholder="Descrição da demanda..."
-                              className="flex-1 px-3 py-1.5 text-xs text-[#1C1917] bg-white border border-[#854D0E] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#4C1D24]"
+                              className="flex-1 px-3 py-1.5 text-xs text-zinc-900 bg-white border border-[#854D0E] rounded-sm focus:outline-none focus:ring-1 focus:ring-[#4C1D24]"
                             />
                           </div>
                           <div className="flex items-center justify-end gap-2">
                             <button
                               type="button"
                               onClick={handleCancelEditDiary}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-medium bg-white border border-[#E7E5E4] text-[#57534E] hover:text-[#1C1917] cursor-pointer"
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-sm text-[11px] font-medium bg-white border border-zinc-200 text-zinc-500 hover:text-zinc-900 cursor-pointer"
                             >
                               <X className="w-3 h-3" strokeWidth={1.75} />
                               <span>Cancelar</span>
@@ -706,7 +706,7 @@ export const PlanningRegisterPage: React.FC<PlanningRegisterPageProps> = ({
                               type="button"
                               onClick={() => handleSaveEditDiary(item.id)}
                               disabled={!editDiaryDescription.trim()}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold bg-[#4C1D24] hover:bg-[#632630] text-white disabled:opacity-50 cursor-pointer"
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-sm text-[11px] font-semibold bg-[#4C1D24] hover:bg-[#3A151B] text-white disabled:opacity-50 cursor-pointer"
                             >
                               <Check className="w-3 h-3" strokeWidth={1.75} />
                               <span>Confirmar</span>
@@ -719,11 +719,11 @@ export const PlanningRegisterPage: React.FC<PlanningRegisterPageProps> = ({
                             <div className="flex flex-wrap items-center gap-2 text-[11px]">
                               <span className="inline-flex items-center gap-1 font-mono tabular-nums text-[#854D0E] font-semibold">
                                 <Calendar size={14} className="text-[#854D0E] shrink-0" strokeWidth={1.75} />
-                                <span>{item.date || 'Sem data'}</span>
+                                <span>{item.date || 'Sem data' }</span>
                               </span>
                               <span
-                                className={`inline-flex items-center px-2.5 py-0.5 rounded-full border text-[11px] font-semibold ${getStatusBadgeClasses(
-                                  'Pendente'
+                                className={`inline-flex items-center px-2.5 py-0.5 rounded-sm border text-[11px] font-semibold ${getStatusBadgeClasses(
+                                 'Pendente'
                                 )}`}
                               >
                                 Pendente
@@ -736,14 +736,14 @@ export const PlanningRegisterPage: React.FC<PlanningRegisterPageProps> = ({
                                     setSelectedGoalModal(suggestedGoal);
                                   }}
                                   title="Clique para abrir detalhes desta Meta"
-                                  className="inline-flex items-center px-2.5 py-0.5 rounded-full border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-800 font-semibold cursor-pointer transition-colors"
+                                  className="inline-flex items-center px-2.5 py-0.5 rounded-sm border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-800 font-semibold cursor-pointer transition-colors"
                                 >
                                   Pré-sugerida: {suggestedGoal.number}
                                   {suggestedAction ? ` · ${suggestedAction.code}` : ''}
                                 </button>
                               )}
                               {item.aiProviderLabel && (
-                                <span className="text-[10px] text-[#57534E]">
+                                <span className="text-[10px] text-zinc-500">
                                   via {item.aiProviderLabel}
                                 </span>
                               )}
@@ -755,20 +755,20 @@ export const PlanningRegisterPage: React.FC<PlanningRegisterPageProps> = ({
                                 handleStartEditDiary(item);
                               }}
                               title="Clique para editar esta demanda"
-                              className="text-xs text-[#1C1917] leading-relaxed font-medium hover:text-[#4C1D24] transition-colors cursor-text"
+                              className="text-xs text-zinc-900 leading-relaxed font-medium hover:text-[#4C1D24] transition-colors cursor-text"
                             >
                               {item.description}
                             </p>
 
                             {item.aiRationale && (
-                              <p className="text-[11px] text-[#57534E] leading-relaxed">
+                              <p className="text-[11px] text-zinc-500 leading-relaxed">
                                 Justificativa IA: {item.aiRationale}
                               </p>
                             )}
                             {item.criadoPor && (
-                              <p className="text-[11px] text-[#57534E]">
+                              <p className="text-[11px] text-zinc-500">
                                 Registrado por:{' '}
-                                <span className="font-medium text-[#1C1917]">
+                                <span className="font-medium text-zinc-900">
                                   {extractFirstNameLabel(item.criadoPor)}
                                 </span>
                                 {item.dataHoraAcao ? ` · ${item.dataHoraAcao}` : ''}
@@ -783,7 +783,7 @@ export const PlanningRegisterPage: React.FC<PlanningRegisterPageProps> = ({
                                 e.stopPropagation();
                                 handleStartEditDiary(item);
                               }}
-                              className="p-1.5 rounded-lg text-[#57534E] hover:text-[#4C1D24] hover:bg-[#FBF7EE] cursor-pointer"
+                              className="p-1.5 rounded-sm text-zinc-500 hover:text-[#4C1D24] hover:bg-[#FBF7EE] cursor-pointer"
                               title="Editar demanda"
                               aria-label="Editar demanda"
                             >
@@ -796,7 +796,7 @@ export const PlanningRegisterPage: React.FC<PlanningRegisterPageProps> = ({
                                 e.stopPropagation();
                                 onDeleteQuickDiary(item.id);
                               }}
-                              className="p-1.5 rounded-lg text-[#57534E] hover:text-[#991B1B] hover:bg-red-50 cursor-pointer"
+                              className="p-1.5 rounded-sm text-zinc-500 hover:text-[#991B1B] hover:bg-red-50 cursor-pointer"
                               title="Excluir demanda pendente"
                               aria-label="Excluir demanda pendente"
                             >
@@ -821,23 +821,23 @@ export const PlanningRegisterPage: React.FC<PlanningRegisterPageProps> = ({
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           <form
             onSubmit={handleSubmitLinked}
-            className="lg:col-span-5 bg-white rounded-xl border border-[#E7E5E4] p-5 space-y-4"
+            className="lg:col-span-5 bg-white rounded border border-zinc-200 p-5 space-y-4"
           >
             <div>
-              <h3 className="text-sm font-semibold text-[#1C1917]">
+              <h3 className="text-sm font-semibold text-zinc-900">
                 Contabilizar Entrega em Meta 2027
               </h3>
-              <p className="text-xs text-[#57534E] mt-0.5">
+              <p className="text-xs text-zinc-500 mt-0.5">
                 O lançamento incrementa automaticamente o contador realizado na ação selecionada.
               </p>
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-[#1C1917] block">Meta</label>
+              <label className="text-xs font-semibold text-zinc-900 block">Meta</label>
               <select
                 value={goalId}
                 onChange={(e) => handleGoalSelect(e.target.value)}
-                className="w-full p-2.5 text-xs text-[#1C1917] bg-white border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E]"
+                className="w-full p-2.5 text-xs text-zinc-900 bg-white border border-zinc-200 rounded-sm focus:outline-none focus:ring-1 focus:border-[#4C1D24] focus:ring-[#4C1D24]"
               >
                 {goals.map((g) => (
                   <option key={g.id} value={g.id}>
@@ -848,11 +848,11 @@ export const PlanningRegisterPage: React.FC<PlanningRegisterPageProps> = ({
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-[#1C1917] block">Ação Específica</label>
+              <label className="text-xs font-semibold text-zinc-900 block">Ação Específica</label>
               <select
                 value={actionId}
                 onChange={(e) => setActionId(e.target.value)}
-                className="w-full p-2.5 text-xs text-[#1C1917] bg-white border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E]"
+                className="w-full p-2.5 text-xs text-zinc-900 bg-white border border-zinc-200 rounded-sm focus:outline-none focus:ring-1 focus:border-[#4C1D24] focus:ring-[#4C1D24]"
               >
                 {availableActions.map((a) => (
                   <option key={a.id} value={a.id}>
@@ -863,7 +863,7 @@ export const PlanningRegisterPage: React.FC<PlanningRegisterPageProps> = ({
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-[#1C1917] block">
+              <label className="text-xs font-semibold text-zinc-900 block">
                 Título / Resumo da Entrega (Opcional)
               </label>
               <input
@@ -871,33 +871,33 @@ export const PlanningRegisterPage: React.FC<PlanningRegisterPageProps> = ({
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder="Ex: Matéria inauguração oficina de panificação"
-                className="w-full p-2.5 text-xs text-[#1C1917] bg-white border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E]"
+                className="w-full p-2.5 text-xs text-zinc-900 bg-white border border-zinc-200 rounded-sm focus:outline-none focus:ring-1 focus:border-[#4C1D24] focus:ring-[#4C1D24]"
               />
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-[#1C1917] flex items-center gap-1.5">
+                <label className="text-xs font-semibold text-zinc-900 flex items-center gap-1.5">
                   <Calendar size={14} className="text-[#854D0E] shrink-0" strokeWidth={1.75} />
                   <span>Data (Opcional)</span>
                 </label>
-                <SmartDateInput value={date} onChange={setDate} placeholder="DD/MM/AAAA" />
+                <SmartDateInput value={date} onChange={setDate} placeholder="DD/MM/AAAA"/>
               </div>
 
               <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-[#1C1917] block">Quantidade</label>
+                <label className="text-xs font-semibold text-zinc-900 block">Quantidade</label>
                 <input
                   type="number"
                   min={1}
                   required
                   value={quantity}
                   onChange={(e) => setQuantity(Math.max(1, Number(e.target.value) || 1))}
-                  className="w-full p-2.5 text-xs font-mono text-[#1C1917] bg-white border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E]"
+                  className="w-full p-2.5 text-xs font-mono text-zinc-900 bg-white border border-zinc-200 rounded-sm focus:outline-none focus:ring-1 focus:border-[#4C1D24] focus:ring-[#4C1D24]"
                 />
               </div>
 
               <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-[#1C1917] block">
+                <label className="text-xs font-semibold text-zinc-900 block">
                   Local / Unidade
                 </label>
                 <input
@@ -906,19 +906,19 @@ export const PlanningRegisterPage: React.FC<PlanningRegisterPageProps> = ({
                   value={unitOrLocation}
                   onChange={(e) => setUnitOrLocation(e.target.value)}
                   placeholder="Ex: CAEF Campinas"
-                  className="w-full p-2.5 text-xs text-[#1C1917] bg-white border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E]"
+                  className="w-full p-2.5 text-xs text-zinc-900 bg-white border border-zinc-200 rounded-sm focus:outline-none focus:ring-1 focus:border-[#4C1D24] focus:ring-[#4C1D24]"
                 />
               </div>
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-[#1C1917] block">
+              <label className="text-xs font-semibold text-zinc-900 block">
                 Status da Validação
               </label>
               <select
                 value={validationStatus}
                 onChange={(e) => setValidationStatus(e.target.value as ValidationStatus)}
-                className="w-full p-2.5 text-xs text-[#1C1917] bg-white border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E]"
+                className="w-full p-2.5 text-xs text-zinc-900 bg-white border border-zinc-200 rounded-sm focus:outline-none focus:ring-1 focus:border-[#4C1D24] focus:ring-[#4C1D24]"
               >
                 {VALIDATION_STATUS_OPTIONS.map((opt) => (
                   <option key={opt} value={opt}>
@@ -929,7 +929,7 @@ export const PlanningRegisterPage: React.FC<PlanningRegisterPageProps> = ({
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-[#1C1917] block">
+              <label className="text-xs font-semibold text-zinc-900 block">
                 Link de Evidência (Portal, Google Drive ou Nº SEI)
               </label>
               <input
@@ -937,43 +937,43 @@ export const PlanningRegisterPage: React.FC<PlanningRegisterPageProps> = ({
                 value={evidenceLink}
                 onChange={(e) => setEvidenceLink(e.target.value)}
                 placeholder="https://... ou SEI 006.000..."
-                className="w-full p-2.5 text-xs text-[#1C1917] bg-white border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E]"
+                className="w-full p-2.5 text-xs text-zinc-900 bg-white border border-zinc-200 rounded-sm focus:outline-none focus:ring-1 focus:border-[#4C1D24] focus:ring-[#4C1D24]"
               />
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-[#1C1917] block">Observações</label>
+              <label className="text-xs font-semibold text-zinc-900 block">Observações</label>
               <textarea
                 rows={3}
                 value={observations}
                 onChange={(e) => setObservations(e.target.value)}
                 placeholder="Detalhes adicionais sobre a entrega..."
-                className="w-full p-2.5 text-xs text-[#1C1917] bg-white border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E]"
+                className="w-full p-2.5 text-xs text-zinc-900 bg-white border border-zinc-200 rounded-sm focus:outline-none focus:ring-1 focus:border-[#4C1D24] focus:ring-[#4C1D24]"
               />
             </div>
 
             <button
               type="submit"
-              className="w-full py-2.5 px-4 rounded-lg text-xs font-semibold bg-[#4C1D24] hover:bg-[#632630] text-white transition-colors cursor-pointer"
+              className="w-full py-2.5 px-4 rounded-sm text-xs font-semibold bg-[#4C1D24] hover:bg-[#3A151B] text-white transition-colors cursor-pointer"
             >
               Registrar Entrega Vinculada
             </button>
           </form>
 
           {/* List of Linked Deliveries */}
-          <div className="lg:col-span-7 bg-white rounded-xl border border-[#E7E5E4] overflow-hidden">
-            <div className="px-5 py-4 border-b border-[#E7E5E4] flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-[#1C1917]">
+          <div className="lg:col-span-7 bg-white rounded border border-zinc-200 overflow-hidden">
+            <div className="px-5 py-4 border-b border-zinc-200 flex items-center justify-between">
+              <h3 className="text-sm font-semibold text-zinc-900">
                 Entregas Contabilizadas ({registros.activities.length})
               </h3>
             </div>
 
             {registros.activities.length === 0 ? (
-              <div className="p-10 text-center text-xs text-[#57534E]">
+              <div className="p-10 text-center text-xs text-zinc-500">
                 Nenhuma entrega vinculada registrada ainda. Utilize o formulário ao lado ou o Diário Rápido.
               </div>
             ) : (
-              <div className="divide-y divide-[#E7E5E4]">
+              <div className="divide-y divide-zinc-200">
                 {registros.activities.map((rec) => {
                   const g = goalMap.get(rec.goalId);
                   const a = g?.actions.find((act) => act.id === rec.actionId);
@@ -983,7 +983,7 @@ export const PlanningRegisterPage: React.FC<PlanningRegisterPageProps> = ({
                       onClick={() => {
                         if (g && a) setSelectedActionModal({ goal: g, action: a });
                       }}
-                      className="p-4 flex items-start justify-between gap-3 hover:bg-[#F8F7F6]/80 transition-colors cursor-pointer"
+                      className="p-4 flex items-start justify-between gap-3 hover:bg-[#FAFAFA]/80 transition-colors cursor-pointer"
                     >
                       <div className="space-y-1 min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -994,28 +994,28 @@ export const PlanningRegisterPage: React.FC<PlanningRegisterPageProps> = ({
                               if (g) setSelectedGoalModal(g);
                             }}
                             title="Clique para abrir detalhes desta Meta"
-                            className="px-2 py-0.5 rounded-md border border-[#854D0E]/40 bg-[#FBF7EE] hover:bg-[#F3E9D2] hover:border-[#854D0E] text-[11px] font-semibold text-[#854D0E] transition-colors cursor-pointer"
+                            className="px-2 py-0.5 rounded-sm border border-[#854D0E]/40 bg-[#FBF7EE] hover:bg-[#F3E9D2] hover:border-[#854D0E] text-[11px] font-semibold text-[#854D0E] transition-colors cursor-pointer"
                           >
-                            {g?.number || 'META'} · {a?.code || 'Ação'}
+                            {g?.number || 'META' } · {a?.code || 'Ação' }
                           </button>
-                          <span className="inline-flex items-center gap-1 font-mono tabular-nums text-[#57534E]">
+                          <span className="inline-flex items-center gap-1 font-mono tabular-nums text-zinc-500">
                             <Calendar size={14} className="text-[#854D0E] shrink-0" strokeWidth={1.75} />
-                            <span>{rec.date || 'Sem data'}</span>
+                            <span>{rec.date || 'Sem data' }</span>
                           </span>
                           <span aria-hidden="true">·</span>
-                          <span className="font-semibold text-[#1C1917]">
+                          <span className="font-semibold text-zinc-900">
                             Qtd: {rec.quantity}
                           </span>
                           <span aria-hidden="true">·</span>
-                          <span className="text-[#57534E]">{rec.unitOrLocation}</span>
+                          <span className="text-zinc-500">{rec.unitOrLocation}</span>
                         </div>
 
                         {rec.title && (
-                          <div className="text-xs font-semibold text-[#1C1917]">{rec.title}</div>
+                          <div className="text-xs font-semibold text-zinc-900">{rec.title}</div>
                         )}
                         <div className="pt-0.5">
                           <span
-                            className={`inline-flex items-center px-2.5 py-0.5 rounded-full border text-[11px] font-semibold ${getStatusBadgeClasses(
+                            className={`inline-flex items-center px-2.5 py-0.5 rounded-sm border text-[11px] font-semibold ${getStatusBadgeClasses(
                               rec.validationStatus
                             )}`}
                           >
@@ -1023,7 +1023,7 @@ export const PlanningRegisterPage: React.FC<PlanningRegisterPageProps> = ({
                           </span>
                         </div>
                         {rec.observations && (
-                          <p className="text-xs text-[#57534E] leading-relaxed">
+                          <p className="text-xs text-zinc-500 leading-relaxed">
                             {rec.observations}
                           </p>
                         )}
@@ -1034,9 +1034,9 @@ export const PlanningRegisterPage: React.FC<PlanningRegisterPageProps> = ({
                           </div>
                         )}
                         {rec.criadoPor && (
-                          <p className="text-[11px] text-[#57534E]">
+                          <p className="text-[11px] text-zinc-500">
                             Registrado por:{' '}
-                            <span className="font-medium text-[#1C1917]">
+                            <span className="font-medium text-zinc-900">
                               {extractFirstNameLabel(rec.criadoPor)}
                             </span>
                             {rec.dataHoraAcao ? ` · ${rec.dataHoraAcao}` : ''}
@@ -1050,7 +1050,7 @@ export const PlanningRegisterPage: React.FC<PlanningRegisterPageProps> = ({
                           e.stopPropagation();
                           onDeleteActivityRecord(rec.id);
                         }}
-                        className="p-1.5 rounded-lg text-[#57534E] hover:text-[#991B1B] hover:bg-red-50 cursor-pointer shrink-0"
+                        className="p-1.5 rounded-sm text-zinc-500 hover:text-[#991B1B] hover:bg-red-50 cursor-pointer shrink-0"
                         title="Excluir registro"
                         aria-label="Excluir registro"
                       >
@@ -1068,30 +1068,30 @@ export const PlanningRegisterPage: React.FC<PlanningRegisterPageProps> = ({
       {/* Batch Classify Selected Items Modal */}
       {classifyModalOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#1C1917]/50"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-zinc-900/50"
           onClick={() => setClassifyModalOpen(false)}
         >
           <div
-            className="bg-white rounded-xl border border-[#E7E5E4] w-full max-w-lg overflow-hidden"
+            className="bg-white rounded border border-zinc-200 w-full max-w-lg overflow-hidden"
             role="dialog"
             aria-modal="true"
             aria-labelledby="batch-classify-modal-title"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="px-6 py-4 border-b border-[#E7E5E4] bg-[#F8F7F6] flex items-center justify-between">
+            <div className="px-6 py-4 border-b border-zinc-200 bg-[#FAFAFA] flex items-center justify-between">
               <div>
-                <h3 id="batch-classify-modal-title" className="text-sm font-semibold text-[#1C1917]">
+                <h3 id="batch-classify-modal-title" className="text-sm font-semibold text-zinc-900">
                   Classificar {selectedDiaryIds.length}{' '}
-                  {selectedDiaryIds.length === 1 ? 'Demanda em Meta' : 'Demandas em Meta'}
+                  {selectedDiaryIds.length === 1 ? 'Demanda em Meta' : 'Demandas em Meta' }
                 </h3>
-                <p className="text-[11px] text-[#57534E] mt-0.5">
+                <p className="text-[11px] text-zinc-500 mt-0.5">
                   Vincule os itens selecionados ao Planejamento Estratégico 2027.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setClassifyModalOpen(false)}
-                className="p-1.5 rounded-lg text-[#57534E] hover:text-[#1C1917] cursor-pointer"
+                className="p-1.5 rounded-sm text-zinc-500 hover:text-zinc-900 cursor-pointer"
                 aria-label="Fechar modal"
               >
                 <X className="w-4 h-4" strokeWidth={1.75} />
@@ -1100,7 +1100,7 @@ export const PlanningRegisterPage: React.FC<PlanningRegisterPageProps> = ({
 
             <form onSubmit={handleConfirmBatchClassify} className="p-6 space-y-4">
               {selectedHaveAnyAiSuggestion && (
-                <label className="flex items-start gap-2.5 p-3 rounded-lg bg-[#FBF7EE] border border-[#854D0E]/40 text-xs text-[#1C1917] cursor-pointer">
+                <label className="flex items-start gap-2.5 p-3 rounded-sm bg-[#FBF7EE] border border-[#854D0E]/40 text-xs text-zinc-900 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={useAiSuggestionsWhenAvailable}
@@ -1114,7 +1114,7 @@ export const PlanningRegisterPage: React.FC<PlanningRegisterPageProps> = ({
               )}
 
               <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-[#1C1917] block">
+                <label className="text-xs font-semibold text-zinc-900 block">
                   Meta 2027 {selectedHaveAnyAiSuggestion && useAiSuggestionsWhenAvailable ? '(Padrão)' : ''}
                 </label>
                 <select
@@ -1125,7 +1125,7 @@ export const PlanningRegisterPage: React.FC<PlanningRegisterPageProps> = ({
                     const gObj = goals.find((g) => g.id === nextGId);
                     setBatchActionId(gObj?.actions[0]?.id || '');
                   }}
-                  className="w-full p-2.5 text-xs text-[#1C1917] bg-white border border-[#E7E5E4] rounded-lg"
+                  className="w-full p-2.5 text-xs text-zinc-900 bg-white border border-zinc-200 rounded-sm"
                 >
                   {goals.map((g) => (
                     <option key={g.id} value={g.id}>
@@ -1136,13 +1136,13 @@ export const PlanningRegisterPage: React.FC<PlanningRegisterPageProps> = ({
               </div>
 
               <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-[#1C1917] block">
+                <label className="text-xs font-semibold text-zinc-900 block">
                   Ação Específica
                 </label>
                 <select
                   value={batchActionId}
                   onChange={(e) => setBatchActionId(e.target.value)}
-                  className="w-full p-2.5 text-xs text-[#1C1917] bg-white border border-[#E7E5E4] rounded-lg"
+                  className="w-full p-2.5 text-xs text-zinc-900 bg-white border border-zinc-200 rounded-sm"
                 >
                   {batchAvailableActions.map((a) => (
                     <option key={a.id} value={a.id}>
@@ -1154,7 +1154,7 @@ export const PlanningRegisterPage: React.FC<PlanningRegisterPageProps> = ({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-[#1C1917] block">
+                  <label className="text-xs font-semibold text-zinc-900 block">
                     Data (Opcional — usa data do item ou hoje)
                   </label>
                   <SmartDateInput
@@ -1164,26 +1164,26 @@ export const PlanningRegisterPage: React.FC<PlanningRegisterPageProps> = ({
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <label className="text-xs font-semibold text-[#1C1917] block">
+                  <label className="text-xs font-semibold text-zinc-900 block">
                     Unidade / Local
                   </label>
                   <input
                     type="text"
                     value={batchUnit}
                     onChange={(e) => setBatchUnit(e.target.value)}
-                    className="w-full p-2.5 text-xs text-[#1C1917] bg-white border border-[#E7E5E4] rounded-lg"
+                    className="w-full p-2.5 text-xs text-zinc-900 bg-white border border-zinc-200 rounded-sm"
                   />
                 </div>
               </div>
 
               <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-[#1C1917] block">
+                <label className="text-xs font-semibold text-zinc-900 block">
                   Status de Validação
                 </label>
                 <select
                   value={batchValidationStatus}
                   onChange={(e) => setBatchValidationStatus(e.target.value as ValidationStatus)}
-                  className="w-full p-2.5 text-xs text-[#1C1917] bg-white border border-[#E7E5E4] rounded-lg"
+                  className="w-full p-2.5 text-xs text-zinc-900 bg-white border border-zinc-200 rounded-sm"
                 >
                   {VALIDATION_STATUS_OPTIONS.map((opt) => (
                     <option key={opt} value={opt}>
@@ -1193,17 +1193,17 @@ export const PlanningRegisterPage: React.FC<PlanningRegisterPageProps> = ({
                 </select>
               </div>
 
-              <div className="pt-2 border-t border-[#E7E5E4] flex justify-end gap-2">
+              <div className="pt-2 border-t border-zinc-200 flex justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setClassifyModalOpen(false)}
-                  className="px-4 py-2 rounded-lg text-xs font-medium bg-[#F8F7F6] border border-[#E7E5E4] text-[#57534E] cursor-pointer"
+                  className="px-4 py-2 rounded-sm text-xs font-medium bg-[#FAFAFA] border border-zinc-200 text-zinc-500 cursor-pointer"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold bg-[#4C1D24] hover:bg-[#632630] text-white cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-sm text-xs font-semibold bg-[#4C1D24] hover:bg-[#3A151B] text-white cursor-pointer"
                 >
                   <Check className="w-3.5 h-3.5" strokeWidth={1.75} />
                   <span>Confirmar Classificação</span>
@@ -1234,5 +1234,5 @@ export const PlanningRegisterPage: React.FC<PlanningRegisterPageProps> = ({
         onGenerateReportForDelivery={onGenerateReportForDelivery}
       />
     </div>
-  );
+ );
 };

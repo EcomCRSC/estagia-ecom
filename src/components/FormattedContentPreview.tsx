@@ -1,27 +1,27 @@
-import React from 'react';
-import { FormatType } from '../types';
-import { parseCerimonialDocument } from '../utils/cerimonialParser';
+import React from'react';
+import { FormatType } from'../types';
+import { parseCerimonialDocument } from'../utils/cerimonialParser';
 
 interface FormattedContentPreviewProps {
-  text: string;
-  formatType: FormatType;
-  className?: string;
+ text: string;
+ formatType: FormatType;
+ className?: string;
 }
 
 function isStandaloneItalicLine(trimmed: string): boolean {
-  return (
+ return (
     trimmed.startsWith('*') &&
     !trimmed.startsWith('**') &&
-    !trimmed.startsWith('* ') &&
+    !trimmed.startsWith('*') &&
     trimmed.endsWith('*') &&
     trimmed.length > 2 &&
     !trimmed.slice(1, -1).includes('*')
-  );
+ );
 }
 
 function renderStandardInline(text: string): React.ReactNode[] {
-  const parts = text.split(/(\*\*[^*]+\*\*|\*[^*]+\*)/g);
-  return parts.map((part, i) => {
+ const parts = text.split(/(\*\*[^*]+\*\*|\*[^*]+\*)/g);
+ return parts.map((part, i) => {
     if (part.startsWith('**') && part.endsWith('**') && part.length >= 4) {
       return (
         <strong key={i} className="font-bold text-black">
@@ -37,13 +37,13 @@ function renderStandardInline(text: string): React.ReactNode[] {
       );
     }
     return <React.Fragment key={i}>{part}</React.Fragment>;
-  });
+ });
 }
 
 function renderCerimonialInline(text: string, forceBold = false): React.ReactNode[] {
-  const normalized = text.replace(/\*\*MC(\s*[:–-])?\*\*/g, 'MC$1');
-  const parts = normalized.split(/(\[[^\]]+\]|\*\*[^*]+\*\*|\*[^*]+\*|\bMC(?:\s*[:–-])?)/g);
-  return parts.map((part, i) => {
+ const normalized = text.replace(/\*\*MC(\s*[:–-])?\*\*/g, 'MC$1');
+ const parts = normalized.split(/(\[[^\]]+\]|\*\*[^*]+\*\*|\*[^*]+\*|\bMC(?:\s*[:–-])?)/g);
+ return parts.map((part, i) => {
     if (!part) return null;
     if (part.startsWith('[') && part.endsWith(']')) {
       return (
@@ -103,21 +103,21 @@ function renderCerimonialInline(text: string, forceBold = false): React.ReactNod
       );
     }
     return <React.Fragment key={i}>{part}</React.Fragment>;
-  });
+ });
 }
 
 export const FormattedContentPreview: React.FC<FormattedContentPreviewProps> = ({
-  text,
-  formatType,
-  className = '',
+ text,
+ formatType,
+ className ='',
 }) => {
-  const isCerimonial = formatType === 'cerimonial';
+ const isCerimonial = formatType === 'cerimonial';
 
-  if (isCerimonial) {
+ if (isCerimonial) {
     const { header, blocks } = parseCerimonialDocument(text);
     return (
       <div
-        className={`text-[#1C1917] text-left ${className}`}
+        className={`text-zinc-900 text-left ${className}`}
         style={{ fontFamily: 'Arial, sans-serif' }}
       >
         {/* Cabeçalho Centralizado (18pt / 14pt / 12pt) */}
@@ -138,7 +138,7 @@ export const FormattedContentPreview: React.FC<FormattedContentPreviewProps> = (
         </div>
 
         {/* 1 linha em branco após o cabeçalho */}
-        <div className="h-6" aria-hidden="true" />
+        <div className="h-6" aria-hidden="true"/>
 
         {/* Corpo do Roteiro de Cerimonial */}
         {blocks.map((block, index) => (
@@ -181,14 +181,14 @@ export const FormattedContentPreview: React.FC<FormattedContentPreviewProps> = (
             )}
 
             {block.kind === 'bullet' && (
-              <div className="text-[16px] text-[#1C1917] text-left leading-[1.5] mb-2 pl-4 flex items-start gap-2">
+              <div className="text-[16px] text-zinc-900 text-left leading-[1.5] mb-2 pl-4 flex items-start gap-2">
                 <span aria-hidden="true">•</span>
                 <span>{renderCerimonialInline(block.text, false)}</span>
               </div>
             )}
 
             {block.kind === 'speech' && (
-              <p className="text-[16px] text-[#1C1917] text-left leading-[1.5] mb-3">
+              <p className="text-[16px] text-zinc-900 text-left leading-[1.5] mb-3">
                 {renderCerimonialInline(block.text, false)}
               </p>
             )}
@@ -196,16 +196,16 @@ export const FormattedContentPreview: React.FC<FormattedContentPreviewProps> = (
         ))}
       </div>
     );
-  }
+ }
 
-  const nonEmptyLines = text
+ const nonEmptyLines = text
     .split('\n')
     .map((l) => l.trim())
     .filter((l) => l.length > 0);
 
-  return (
+ return (
     <div
-      className={`text-[#1C1917] text-justify ${className}`}
+      className={`text-zinc-900 text-justify ${className}`}
       style={{ fontFamily: 'Arial, sans-serif' }}
     >
       {nonEmptyLines.map((trimmed, index) => {
@@ -213,7 +213,7 @@ export const FormattedContentPreview: React.FC<FormattedContentPreviewProps> = (
         // =====================================================================
         // PRÉVIA NOTÍCIA OU RELEASE
         // =====================================================================
-        if (trimmed.startsWith('# ')) {
+        if (trimmed.startsWith('#')) {
           const clean = trimmed.replace(/^#\s+/, '').replace(/^\*\*|\*\*$/g, '').trim();
           return (
             <h1
@@ -225,7 +225,7 @@ export const FormattedContentPreview: React.FC<FormattedContentPreviewProps> = (
           );
         }
 
-        if (isStandaloneItalicLine(trimmed) || (index === 1 && trimmed.startsWith('## '))) {
+        if (isStandaloneItalicLine(trimmed) || (index === 1 && trimmed.startsWith('##'))) {
           const clean = trimmed
             .replace(/^##\s+/, '')
             .replace(/^[\*_]+|[\*_]+$/g, '')
@@ -233,14 +233,14 @@ export const FormattedContentPreview: React.FC<FormattedContentPreviewProps> = (
           return (
             <p
               key={index}
-              className="text-[14px] italic text-[#1C1917] text-justify mb-3.5 leading-[1.35]"
+              className="text-[14px] italic text-zinc-900 text-justify mb-3.5 leading-[1.35]"
             >
               {clean}
             </p>
           );
         }
 
-        if (trimmed.startsWith('## ') || trimmed.startsWith('### ')) {
+        if (trimmed.startsWith('##') || trimmed.startsWith('###')) {
           const clean = trimmed
             .replace(/^#{2,3}\s+/, '')
             .replace(/^\*\*|\*\*$/g, '')
@@ -261,8 +261,8 @@ export const FormattedContentPreview: React.FC<FormattedContentPreviewProps> = (
           (index === 2 &&
             !trimmed.startsWith('#') &&
             !trimmed.startsWith('•') &&
-            !trimmed.startsWith('- ') &&
-            !trimmed.startsWith('* ') &&
+            !trimmed.startsWith('-') &&
+            !trimmed.startsWith('*') &&
             trimmed.length <= 100 &&
             !/[.!?:]$/.test(trimmed));
 
@@ -278,15 +278,15 @@ export const FormattedContentPreview: React.FC<FormattedContentPreviewProps> = (
         }
 
         if (
-          trimmed.startsWith('• ') ||
-          trimmed.startsWith('- ') ||
-          trimmed.startsWith('* ')
+          trimmed.startsWith('•') ||
+          trimmed.startsWith('-') ||
+          trimmed.startsWith('*')
         ) {
           const bulletText = trimmed.replace(/^[•\-*]\s+/, '');
           return (
             <div
               key={index}
-              className="text-[14px] text-[#1C1917] text-justify leading-[1.35] mb-2 pl-4 flex items-start gap-2"
+              className="text-[14px] text-zinc-900 text-justify leading-[1.35] mb-2 pl-4 flex items-start gap-2"
             >
               <span aria-hidden="true">•</span>
               <span>{renderStandardInline(bulletText)}</span>
@@ -297,12 +297,12 @@ export const FormattedContentPreview: React.FC<FormattedContentPreviewProps> = (
         return (
           <p
             key={index}
-            className="text-[14px] text-[#1C1917] text-justify leading-[1.35] mb-2.5"
+            className="text-[14px] text-zinc-900 text-justify leading-[1.35] mb-2.5"
           >
             {renderStandardInline(trimmed)}
           </p>
         );
       })}
     </div>
-  );
+ );
 };

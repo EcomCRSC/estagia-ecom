@@ -1,231 +1,231 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useState } from'react';
 import {
-  BookOpen,
-  Newspaper,
-  Send,
-  ScrollText,
-  Palette,
-  Users,
-  ShieldCheck,
-  Scale,
-  Building2,
-  Check,
-  Upload,
-  FileText,
-  Trash2,
-  AlertCircle,
-  RefreshCw,
-  Calendar,
-  ChevronDown,
-  ChevronUp,
-  Plus,
-  Pencil,
-  Layers,
-  LayoutTemplate,
-  Sparkles,
-  CheckCircle2,
-  XCircle,
-  Clock,
-  ArrowRight,
-  Cpu,
-} from 'lucide-react';
+ BookOpen,
+ Newspaper,
+ Send,
+ ScrollText,
+ Palette,
+ Users,
+ ShieldCheck,
+ Scale,
+ Building2,
+ Check,
+ Upload,
+ FileText,
+ Trash2,
+ AlertCircle,
+ RefreshCw,
+ Calendar,
+ ChevronDown,
+ ChevronUp,
+ Plus,
+ Pencil,
+ Layers,
+ LayoutTemplate,
+ Sparkles,
+ CheckCircle2,
+ XCircle,
+ Clock,
+ ArrowRight,
+ Cpu,
+} from'lucide-react';
 import {
-  KnowledgeBase,
-  FormatType,
-  CerimonialSubtype,
-  UploadedReferenceFile,
-  AuthorityEntry,
-  UserSession,
-  SupportRecord,
-  KnowledgeRuleFieldKey,
-  AuditLogCategory,
-} from '../types';
+ KnowledgeBase,
+ FormatType,
+ CerimonialSubtype,
+ UploadedReferenceFile,
+ AuthorityEntry,
+ UserSession,
+ SupportRecord,
+ KnowledgeRuleFieldKey,
+ AuditLogCategory,
+} from'../types';
 import {
-  DEFAULT_KNOWLEDGE_BASE,
-  CERIMONIAL_SUBTYPES,
-} from '../constants/defaultKnowledgeBase';
+ DEFAULT_KNOWLEDGE_BASE,
+ CERIMONIAL_SUBTYPES,
+} from'../constants/defaultKnowledgeBase';
 import {
-  KNOWLEDGE_RULE_FIELDS,
-  getKnowledgeRuleFieldLabel,
-} from '../constants/knowledgeRuleFields';
+ KNOWLEDGE_RULE_FIELDS,
+ getKnowledgeRuleFieldLabel,
+} from'../constants/knowledgeRuleFields';
 import {
-  readFileAsText,
-  structureKnowledgeRuleWithAI,
-  getGeminiModelLabel,
-} from '../services/geminiService';
-import { extractTextFromPdf, extractTextFromDocx } from '../services/pdfService';
+ readFileAsText,
+ structureKnowledgeRuleWithAI,
+ getGeminiModelLabel,
+} from'../services/geminiService';
+import { extractTextFromPdf, extractTextFromDocx } from'../services/pdfService';
 import {
-  parseAuthorityEntries,
-  serializeAuthorityEntries,
-} from '../utils/authoritiesUtils';
-import { extractFirstNameLabel, isAdminOrMaster } from '../utils/authUtils';
+ parseAuthorityEntries,
+ serializeAuthorityEntries,
+} from'../utils/authoritiesUtils';
+import { extractFirstNameLabel, isAdminOrMaster } from'../utils/authUtils';
 
 export type MainKnowledgeTab =
-  | 'manual_geral'
-  | 'manuais_especificos'
-  | 'bases_compartilhadas'
-  | 'incorporar_ia';
+ |'manual_geral'
+ |'manuais_especificos'
+ |'bases_compartilhadas'
+ |'incorporar_ia';
 
 interface KnowledgeBasePageProps {
-  currentUser: UserSession;
-  knowledgeBase: KnowledgeBase;
-  pendingRuleSuggestions?: SupportRecord[];
-  requestedTab?: { tab: MainKnowledgeTab; timestamp: number } | null;
-  onUpdateKnowledgeBase: (kb: KnowledgeBase) => void;
-  onApproveDirectRule: (params: {
+ currentUser: UserSession;
+ knowledgeBase: KnowledgeBase;
+ pendingRuleSuggestions?: SupportRecord[];
+ requestedTab?: { tab: MainKnowledgeTab; timestamp: number } | null;
+ onUpdateKnowledgeBase: (kb: KnowledgeBase) => void;
+ onApproveDirectRule: (params: {
     campoDestino: KnowledgeRuleFieldKey;
     textoFormatado: string;
     textoOriginal: string;
     modelUsed?: string;
-  }) => void;
-  onSubmitRuleSuggestion: (params: {
+ }) => void;
+ onSubmitRuleSuggestion: (params: {
     campoDestino: KnowledgeRuleFieldKey;
     textoFormatado: string;
     textoOriginal: string;
     modelUsed?: string;
-  }) => void;
-  onAuthorizeRuleSuggestion: (params: {
+ }) => void;
+ onAuthorizeRuleSuggestion: (params: {
     recordId: string;
     campoDestino: KnowledgeRuleFieldKey;
     textoFormatado: string;
-  }) => void;
-  onRejectRuleSuggestion: (recordId: string) => void;
-  onAuditLog?: (acao: string, detalhes: string, categoria?: AuditLogCategory) => void;
-  onGoToSettings?: () => void;
-  hasAppsScriptUrl?: boolean;
-  isSyncingSheets?: boolean;
-  isCloudLoaded?: boolean;
-  onSyncConfigToSheets?: () => void;
+ }) => void;
+ onRejectRuleSuggestion: (recordId: string) => void;
+ onAuditLog?: (acao: string, detalhes: string, categoria?: AuditLogCategory) => void;
+ onGoToSettings?: () => void;
+ hasAppsScriptUrl?: boolean;
+ isSyncingSheets?: boolean;
+ isCloudLoaded?: boolean;
+ onSyncConfigToSheets?: () => void;
 }
 
-type Block2Tab = FormatType | 'artes';
-type Block3Tab = 'autoridades_crsc' | 'autoridades_externas' | 'legislacao';
+type Block2Tab = FormatType |'artes';
+type Block3Tab ='autoridades_crsc'|'autoridades_externas'|'legislacao';
 
 const MAIN_TABS: Array<{
-  id: MainKnowledgeTab;
-  label: string;
-  icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
+ id: MainKnowledgeTab;
+ label: string;
+ icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
 }> = [
-  { id: 'manual_geral', label: '1. Manual Geral', icon: BookOpen },
-  { id: 'manuais_especificos', label: '2. Manuais Específicos', icon: LayoutTemplate },
-  { id: 'bases_compartilhadas', label: '3. Bases Compartilhadas', icon: Users },
-  { id: 'incorporar_ia', label: '4. Incorporar Regra com IA', icon: Sparkles },
+ { id: 'manual_geral', label: '1. Manual Geral', icon: BookOpen },
+ { id: 'manuais_especificos', label: '2. Manuais Específicos', icon: LayoutTemplate },
+ { id: 'bases_compartilhadas', label: '3. Bases Compartilhadas', icon: Users },
+ { id: 'incorporar_ia', label: '4. Incorporar Regra com IA', icon: Sparkles },
 ];
 
 const BLOCK2_TABS: Array<{
-  id: Block2Tab;
-  label: string;
-  icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
+ id: Block2Tab;
+ label: string;
+ icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
 }> = [
-  { id: 'noticia', label: 'Notícias', icon: Newspaper },
-  { id: 'release', label: 'Releases', icon: Send },
-  { id: 'cerimonial', label: 'Cerimonial', icon: ScrollText },
-  { id: 'artes', label: 'Artes / Design', icon: Palette },
+ { id: 'noticia', label: 'Notícias', icon: Newspaper },
+ { id: 'release', label: 'Releases', icon: Send },
+ { id: 'cerimonial', label: 'Cerimonial', icon: ScrollText },
+ { id: 'artes', label: 'Artes / Design', icon: Palette },
 ];
 
 const BLOCK3_TABS: Array<{
-  id: Block3Tab;
-  label: string;
-  icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
+ id: Block3Tab;
+ label: string;
+ icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
 }> = [
-  { id: 'autoridades_crsc', label: 'Autoridades da CRSC', icon: Building2 },
-  {
+ { id: 'autoridades_crsc', label: 'Autoridades da CRSC', icon: Building2 },
+ {
     id: 'autoridades_externas',
     label: 'Autoridades Externas (PPESP/SAP)',
     icon: ShieldCheck,
-  },
-  { id: 'legislacao', label: 'Legislação e Normas', icon: Scale },
+ },
+ { id: 'legislacao', label: 'Legislação e Normas', icon: Scale },
 ];
 
 export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
-  currentUser,
-  knowledgeBase,
-  pendingRuleSuggestions = [],
-  requestedTab,
-  onUpdateKnowledgeBase,
-  onApproveDirectRule,
-  onSubmitRuleSuggestion,
-  onAuthorizeRuleSuggestion,
-  onRejectRuleSuggestion,
-  onAuditLog,
-  onGoToSettings,
-  hasAppsScriptUrl,
-  isSyncingSheets,
-  isCloudLoaded = true,
-  onSyncConfigToSheets,
+ currentUser,
+ knowledgeBase,
+ pendingRuleSuggestions = [],
+ requestedTab,
+ onUpdateKnowledgeBase,
+ onApproveDirectRule,
+ onSubmitRuleSuggestion,
+ onAuthorizeRuleSuggestion,
+ onRejectRuleSuggestion,
+ onAuditLog,
+ onGoToSettings,
+ hasAppsScriptUrl,
+ isSyncingSheets,
+ isCloudLoaded = true,
+ onSyncConfigToSheets,
 }) => {
-  const userIsAdmin = isAdminOrMaster(currentUser.perfil);
-  const [activeMainTab, setActiveMainTab] = useState<MainKnowledgeTab>(
+ const userIsAdmin = isAdminOrMaster(currentUser.perfil);
+ const [activeMainTab, setActiveMainTab] = useState<MainKnowledgeTab>(
     requestedTab?.tab || 'manual_geral'
-  );
-  const [activeBlock2Tab, setActiveBlock2Tab] = useState<Block2Tab>('noticia');
-  const [activeBlock3Tab, setActiveBlock3Tab] = useState<Block3Tab>('autoridades_crsc');
+ );
+ const [activeBlock2Tab, setActiveBlock2Tab] = useState<Block2Tab>('noticia');
+ const [activeBlock3Tab, setActiveBlock3Tab] = useState<Block3Tab>('autoridades_crsc');
 
-  const [savedIndicator, setSavedIndicator] = useState<boolean>(false);
-  const [fileError, setFileError] = useState<string | null>(null);
+ const [savedIndicator, setSavedIndicator] = useState<boolean>(false);
+ const [fileError, setFileError] = useState<string | null>(null);
 
-  // Sync externally requested tab (e.g., from banner click)
-  React.useEffect(() => {
+ // Sync externally requested tab (e.g., from banner click)
+ React.useEffect(() => {
     if (requestedTab?.tab) {
       setActiveMainTab(requestedTab.tab);
     }
-  }, [requestedTab?.timestamp, requestedTab?.tab]);
+ }, [requestedTab?.timestamp, requestedTab?.tab]);
 
-  // Track textarea values on focus to emit clean audit logs only on real blur changes
-  const focusValueMapRef = React.useRef<Record<string, string>>({});
-  const handleTrackFocus = (fieldKey: string, currentValue: string) => {
+ // Track textarea values on focus to emit clean audit logs only on real blur changes
+ const focusValueMapRef = React.useRef<Record<string, string>>({});
+ const handleTrackFocus = (fieldKey: string, currentValue: string) => {
     focusValueMapRef.current[fieldKey] = currentValue;
-  };
-  const handleTrackBlur = (fieldKey: string, label: string, nextValue: string) => {
+ };
+ const handleTrackBlur = (fieldKey: string, label: string, nextValue: string) => {
     const prevValue = focusValueMapRef.current[fieldKey];
     if (prevValue !== undefined && prevValue !== nextValue) {
       onAuditLog?.(
-        'Edição Manual na Base de Conhecimento',
+       'Edição Manual na Base de Conhecimento',
         `Campo "${label}" (${fieldKey}) alterado manualmente.`,
-        'base_usuarios'
+       'base_usuarios'
       );
     }
     delete focusValueMapRef.current[fieldKey];
-  };
+ };
 
-  // Optional subtype accordion inside Cerimonial tab
-  const [showCerimonialSubtypes, setShowCerimonialSubtypes] = useState<boolean>(false);
-  const [activeCerimonialSubtype, setActiveCerimonialSubtype] =
+ // Optional subtype accordion inside Cerimonial tab
+ const [showCerimonialSubtypes, setShowCerimonialSubtypes] = useState<boolean>(false);
+ const [activeCerimonialSubtype, setActiveCerimonialSubtype] =
     useState<CerimonialSubtype>('inauguracao_unidade');
 
-  // Inline authority manager state (Bloco 3)
-  const [newCrscName, setNewCrscName] = useState('');
-  const [newCrscRole, setNewCrscRole] = useState('');
-  const [newExtName, setNewExtName] = useState('');
-  const [newExtRole, setNewExtRole] = useState('');
-  const [editingAuthId, setEditingAuthId] = useState<string | null>(null);
-  const [editAuthName, setEditAuthName] = useState('');
-  const [editAuthRole, setEditAuthRole] = useState('');
-  const [authError, setAuthError] = useState<string | null>(null);
+ // Inline authority manager state (Bloco 3)
+ const [newCrscName, setNewCrscName] = useState('');
+ const [newCrscRole, setNewCrscRole] = useState('');
+ const [newExtName, setNewExtName] = useState('');
+ const [newExtRole, setNewExtRole] = useState('');
+ const [editingAuthId, setEditingAuthId] = useState<string | null>(null);
+ const [editAuthName, setEditAuthName] = useState('');
+ const [editAuthRole, setEditAuthRole] = useState('');
+ const [authError, setAuthError] = useState<string | null>(null);
 
-  // Aba 4: Curadoria Inteligente ("Incorporar Regra com IA")
-  const [ruleRawInput, setRuleRawInput] = useState('');
-  const [isAnalyzingRule, setIsAnalyzingRule] = useState(false);
-  const [ruleAiError, setRuleAiError] = useState<string | null>(null);
-  const [ruleAiFeedback, setRuleAiFeedback] = useState<string | null>(null);
-  const [ruleDraft, setRuleDraft] = useState<{
+ // Aba 4: Curadoria Inteligente ("Incorporar Regra com IA")
+ const [ruleRawInput, setRuleRawInput] = useState('');
+ const [isAnalyzingRule, setIsAnalyzingRule] = useState(false);
+ const [ruleAiError, setRuleAiError] = useState<string | null>(null);
+ const [ruleAiFeedback, setRuleAiFeedback] = useState<string | null>(null);
+ const [ruleDraft, setRuleDraft] = useState<{
     campoDestino: KnowledgeRuleFieldKey;
     textoFormatado: string;
     textoOriginal: string;
     modelUsed: string;
-  } | null>(null);
+ } | null>(null);
 
-  // Per-suggestion editable overrides inside Admin/Master queue
-  const [suggestionEdits, setSuggestionEdits] = useState<
+ // Per-suggestion editable overrides inside Admin/Master queue
+ const [suggestionEdits, setSuggestionEdits] = useState<
     Record<string, { campoDestino: KnowledgeRuleFieldKey; textoFormatado: string }>
-  >({});
+ >({});
 
-  const triggerSaved = () => {
+ const triggerSaved = () => {
     setSavedIndicator(true);
     setTimeout(() => setSavedIndicator(false), 1800);
-  };
+ };
 
-  const handleAnalyzeRuleWithAI = async () => {
+ const handleAnalyzeRuleWithAI = async () => {
     const cleanInput = ruleRawInput.trim();
     if (!cleanInput) {
       setRuleAiError('Descreva a nova regra, correção de nomenclatura, norma ou formatação antes de analisar.');
@@ -247,18 +247,18 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
         modelUsed: res.modelUsed,
       });
       onAuditLog?.(
-        'Estruturação de Regra com IA',
+       'Estruturação de Regra com IA',
         `IA (${getGeminiModelLabel(res.modelUsed)}) sugeriu o campo "${res.nomeAmigavelCampo}" (${res.campoDestino}).`,
-        'ia'
+       'ia'
       );
     } catch (err: any) {
       setRuleAiError(err?.message || 'Não foi possível analisar e estruturar a regra com a IA.');
     } finally {
       setIsAnalyzingRule(false);
     }
-  };
+ };
 
-  const handleConfirmRuleDraft = () => {
+ const handleConfirmRuleDraft = () => {
     if (!ruleDraft || !ruleDraft.textoFormatado.trim()) return;
     if (userIsAdmin) {
       onApproveDirectRule({
@@ -280,26 +280,26 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
         modelUsed: ruleDraft.modelUsed,
       });
       setRuleAiFeedback(
-        'Sugestão enviada para validação com status "Aguardando Validação". Um administrador revisará e autorizará a incorporação.'
+       'Sugestão enviada para validação com status "Aguardando Validação". Um administrador revisará e autorizará a incorporação.'
       );
     }
     setRuleDraft(null);
     setRuleRawInput('');
     setRuleAiError(null);
     triggerSaved();
-  };
+ };
 
-  const getSuggestionDraftState = (rec: SupportRecord) => {
+ const getSuggestionDraftState = (rec: SupportRecord) => {
     const existing = suggestionEdits[rec.id];
     if (existing) return existing;
     return {
       campoDestino: rec.regraBase?.campoDestino || 'manual_geral',
       textoFormatado: rec.regraBase?.textoFormatado || rec.description,
     };
-  };
+ };
 
-  const formatSuggestionDate = (isoStr?: string) => {
-    if (!isoStr) return '';
+ const formatSuggestionDate = (isoStr?: string) => {
+    if (!isoStr) return'';
     try {
       const d = new Date(isoStr);
       if (Number.isNaN(d.getTime())) return isoStr;
@@ -313,41 +313,41 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
     } catch {
       return isoStr;
     }
-  };
+ };
 
-  const crscAuthorities = useMemo(
+ const crscAuthorities = useMemo(
     () => parseAuthorityEntries(knowledgeBase.autoridades_crsc, []),
     [knowledgeBase.autoridades_crsc]
-  );
+ );
 
-  const externalAuthorities = useMemo(
+ const externalAuthorities = useMemo(
     () => parseAuthorityEntries(knowledgeBase.autoridades_oficial, []),
     [knowledgeBase.autoridades_oficial]
-  );
+ );
 
-  // =========================================================================
-  // BLOCO 1 HANDLER: Manual Geral (manual_geral + generalRules)
-  // =========================================================================
-  const manualGeralValue =
+ // =========================================================================
+ // BLOCO 1 HANDLER: Manual Geral (manual_geral + generalRules)
+ // =========================================================================
+ const manualGeralValue =
     knowledgeBase.manual_geral ?? knowledgeBase.generalRules ?? '';
 
-  const handleManualGeralChange = (value: string) => {
+ const handleManualGeralChange = (value: string) => {
     onUpdateKnowledgeBase({
       ...knowledgeBase,
       manual_geral: value,
       generalRules: value,
     });
     triggerSaved();
-  };
+ };
 
-  // =========================================================================
-  // BLOCO 2 HANDLERS: Manuais Específicos, Formatação Padrão e Exemplos
-  // =========================================================================
-  const handleFormatTripletChange = (
+ // =========================================================================
+ // BLOCO 2 HANDLERS: Manuais Específicos, Formatação Padrão e Exemplos
+ // =========================================================================
+ const handleFormatTripletChange = (
     tab: Block2Tab,
-    part: 'manual' | 'formatacao' | 'exemplos',
+    part: 'manual'|'formatacao'|'exemplos',
     value: string
-  ) => {
+ ) => {
     if (tab === 'artes') {
       if (part === 'manual') {
         onUpdateKnowledgeBase({ ...knowledgeBase, arte_manual: value });
@@ -364,17 +364,17 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
       return;
     }
 
-    const sectionKey = part === 'manual' ? 'rules' : part === 'formatacao' ? 'formatting' : 'examples';
+    const sectionKey = part === 'manual' ? 'rules': part === 'formatacao' ? 'formatting' : 'examples';
     const flatKey = `${tab}_${part}` as
-      | 'noticia_manual'
-      | 'noticia_formatacao'
-      | 'noticia_exemplos'
-      | 'release_manual'
-      | 'release_formatacao'
-      | 'release_exemplos'
-      | 'cerimonial_manual'
-      | 'cerimonial_formatacao'
-      | 'cerimonial_exemplos';
+      |'noticia_manual'
+      |'noticia_formatacao'
+      |'noticia_exemplos'
+      |'release_manual'
+      |'release_formatacao'
+      |'release_exemplos'
+      |'cerimonial_manual'
+      |'cerimonial_formatacao'
+      |'cerimonial_exemplos';
 
     onUpdateKnowledgeBase({
       ...knowledgeBase,
@@ -385,13 +385,13 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
       },
     });
     triggerSaved();
-  };
+ };
 
-  const handleCerimonialSubtypeFieldChange = (
+ const handleCerimonialSubtypeFieldChange = (
     subtype: CerimonialSubtype,
-    field: 'rules' | 'examples',
+    field: 'rules'|'examples',
     value: string
-  ) => {
+ ) => {
     const current =
       knowledgeBase.cerimonialSubtypesConfig?.[subtype] ||
       DEFAULT_KNOWLEDGE_BASE.cerimonialSubtypesConfig[subtype];
@@ -408,19 +408,19 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
       },
     });
     triggerSaved();
-  };
+ };
 
-  const handleAddReferenceFiles = async (
+ const handleAddReferenceFiles = async (
     files: FileList | null,
     target: FormatType
-  ) => {
+ ) => {
     if (!files || files.length === 0) return;
     setFileError(null);
     const newFiles: UploadedReferenceFile[] = [];
 
     for (let i = 0; i < files.length; i++) {
       const file = files[i];
-      let extractedText = '';
+      let extractedText ='';
       const lower = file.name.toLowerCase();
 
       try {
@@ -433,7 +433,7 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
           extractedText = await extractTextFromDocx(file);
         }
       } catch (err) {
-        console.error('Erro ao ler arquivo de referência:', err);
+        console.error('Erro ao ler arquivo de referência: ', err);
       }
 
       if (!extractedText.trim()) {
@@ -464,14 +464,14 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
       },
     });
     onAuditLog?.(
-      'Edição Manual na Base de Conhecimento',
+     'Edição Manual na Base de Conhecimento',
       `Arquivo(s) modelo anexado(s) em "${target}": ${newFiles.map((f) => f.name).join(', ')}.`,
-      'base_usuarios'
+     'base_usuarios'
     );
     triggerSaved();
-  };
+ };
 
-  const handleRemoveReferenceFile = (fileId: string, target: FormatType) => {
+ const handleRemoveReferenceFile = (fileId: string, target: FormatType) => {
     const prevFiles = knowledgeBase[target].referenceFiles || [];
     const removed = prevFiles.find((f) => f.id === fileId);
     onUpdateKnowledgeBase({
@@ -483,21 +483,21 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
     });
     if (removed) {
       onAuditLog?.(
-        'Exclusão de Arquivo Modelo na Base',
+       'Exclusão de Arquivo Modelo na Base',
         `Arquivo "${removed.name}" removido de "${target}".`,
-        'exclusoes'
+       'exclusoes'
       );
     }
     triggerSaved();
-  };
+ };
 
-  // =========================================================================
-  // BLOCO 3 HANDLERS: Bases Compartilhadas (Autoridades CRSC, Externas, Legislação)
-  // =========================================================================
-  const handleAddAuthority = (group: 'crsc' | 'oficial', e: React.FormEvent) => {
+ // =========================================================================
+ // BLOCO 3 HANDLERS: Bases Compartilhadas (Autoridades CRSC, Externas, Legislação)
+ // =========================================================================
+ const handleAddAuthority = (group: 'crsc'|'oficial', e: React.FormEvent) => {
     e.preventDefault();
-    const rawName = group === 'crsc' ? newCrscName.trim() : newExtName.trim();
-    const rawRole = group === 'crsc' ? newCrscRole.trim() : newExtRole.trim();
+    const rawName = group === 'crsc'? newCrscName.trim() : newExtName.trim();
+    const rawRole = group === 'crsc'? newCrscRole.trim() : newExtRole.trim();
 
     if (!rawName && !rawRole) {
       setAuthError('Informe pelo menos o Cargo/Departamento ou o Nome da autoridade.');
@@ -526,15 +526,15 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
       setNewExtRole('');
     }
     onAuditLog?.(
-      'Edição Manual na Base de Conhecimento',
-      `Autoridade adicionada em "${group === 'crsc' ? 'Autoridades da CRSC' : 'Autoridades Externas'}": ${rawName || rawRole}${rawName && rawRole ? ` (${rawRole})` : ''}.`,
-      'base_usuarios'
+     'Edição Manual na Base de Conhecimento',
+      `Autoridade adicionada em "${group === 'crsc' ? 'Autoridades da CRSC' : 'Autoridades Externas' }": ${rawName || rawRole}${rawName && rawRole ? ` (${rawRole})` : ''}.`,
+     'base_usuarios'
     );
     setAuthError(null);
     triggerSaved();
-  };
+ };
 
-  const handleSaveAuthorityEdit = (group: 'crsc' | 'oficial', id: string) => {
+ const handleSaveAuthorityEdit = (group: 'crsc'|'oficial', id: string) => {
     const cleanName = editAuthName.trim();
     const cleanRole = editAuthRole.trim();
     if (!cleanName && !cleanRole) {
@@ -542,7 +542,7 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
       return;
     }
 
-    const source = group === 'crsc' ? crscAuthorities : externalAuthorities;
+    const source = group === 'crsc'? crscAuthorities : externalAuthorities;
     const updated = source.map((item) =>
       item.id === id ? { ...item, name: cleanName, role: cleanRole } : item
     );
@@ -559,20 +559,20 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
       });
     }
     onAuditLog?.(
-      'Edição Manual na Base de Conhecimento',
-      `Autoridade atualizada em "${group === 'crsc' ? 'Autoridades da CRSC' : 'Autoridades Externas'}": ${cleanName || cleanRole}${cleanName && cleanRole ? ` (${cleanRole})` : ''}.`,
-      'base_usuarios'
+     'Edição Manual na Base de Conhecimento',
+      `Autoridade atualizada em "${group === 'crsc' ? 'Autoridades da CRSC' : 'Autoridades Externas' }": ${cleanName || cleanRole}${cleanName && cleanRole ? ` (${cleanRole})` : ''}.`,
+     'base_usuarios'
     );
     setEditingAuthId(null);
     setAuthError(null);
     triggerSaved();
-  };
+ };
 
-  const handleRemoveAuthority = (group: 'crsc' | 'oficial', id: string) => {
+ const handleRemoveAuthority = (group: 'crsc'|'oficial', id: string) => {
     if (editingAuthId === id) {
       setEditingAuthId(null);
     }
-    const source = group === 'crsc' ? crscAuthorities : externalAuthorities;
+    const source = group === 'crsc'? crscAuthorities : externalAuthorities;
     const removed = source.find((item) => item.id === id);
     if (group === 'crsc') {
       onUpdateKnowledgeBase({
@@ -591,15 +591,15 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
     }
     if (removed) {
       onAuditLog?.(
-        'Exclusão de Autoridade na Base',
-        `Autoridade removida de "${group === 'crsc' ? 'Autoridades da CRSC' : 'Autoridades Externas'}": ${removed.name || removed.role}.`,
-        'exclusoes'
+       'Exclusão de Autoridade na Base',
+        `Autoridade removida de "${group === 'crsc' ? 'Autoridades da CRSC' : 'Autoridades Externas' }": ${removed.name || removed.role}.`,
+       'exclusoes'
       );
     }
     triggerSaved();
-  };
+ };
 
-  const handleLegislacaoGeralChange = (value: string) => {
+ const handleLegislacaoGeralChange = (value: string) => {
     onUpdateKnowledgeBase({
       ...knowledgeBase,
       legislacao_geral: value,
@@ -608,10 +608,10 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
       cerimonial: { ...knowledgeBase.cerimonial, legislation: value },
     });
     triggerSaved();
-  };
+ };
 
-  // Resolve values for Block 2 active tab
-  const block2Fields = useMemo(() => {
+ // Resolve values for Block 2 active tab
+ const block2Fields = useMemo(() => {
     if (activeBlock2Tab === 'artes') {
       return {
         manual: knowledgeBase.arte_manual ?? '',
@@ -622,13 +622,13 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
         exemplosKey: 'arte_exemplos',
         manualTitle: '1. Manual Específico de Redação / Criação',
         manualDesc:
-          'Paleta institucional de apoio, famílias tipográficas sugeridas, proibições de clichês punitivos e estilo de textos em peças gráficas.',
+         'Paleta institucional de apoio, famílias tipográficas sugeridas, proibições de clichês punitivos e estilo de textos em peças gráficas.',
         formatacaoTitle: '2. Formatação Padrão do Documento',
         formatacaoDesc:
-          'Régua de assinaturas e hierarquia de brasões (Governo SP, SAP, Polícia Penal, CRSC e parceiros), sangrias, CMYK/RGB e dimensões em pixels.',
+         'Régua de assinaturas e hierarquia de brasões (Governo SP, SAP, Polícia Penal, CRSC e parceiros), sangrias, CMYK/RGB e dimensões em pixels.',
         exemplosTitle: '3. Exemplos de Referência',
         exemplosDesc:
-          'Modelos aprovados de cartolas, headlines curtas, blocos de serviço e legendas institucionais para Instagram.',
+         'Modelos aprovados de cartolas, headlines curtas, blocos de serviço e legendas institucionais para Instagram.',
         referenceFiles: [] as UploadedReferenceFile[],
       };
     }
@@ -644,13 +644,13 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
         exemplosKey: 'noticia_exemplos',
         manualTitle: '1. Manual Específico de Redação / Criação',
         manualDesc:
-          'Regras de lide jornalístico, pirâmide invertida, atribuição de falas e construção contextualizada de legendas de fotos.',
+         'Regras de lide jornalístico, pirâmide invertida, atribuição de falas e construção contextualizada de legendas de fotos.',
         formatacaoTitle: '2. Formatação Padrão do Documento',
         formatacaoDesc:
-          'Padrão imprensa Word (.docx): Arial 12pt justificado (1.15), título # em 14pt negrito, linha-fina em itálico, assinatura e quebras de linha simples.',
+         'Padrão imprensa Word (.docx): Arial 12pt justificado (1.15), título # em 14pt negrito, linha-fina em itálico, assinatura e quebras de linha simples.',
         exemplosTitle: '3. Exemplos de Referência',
         exemplosDesc:
-          'Matérias institucionais aprovadas para a IA espelhar estrutura, ritmo e tom jornalístico da CRSC.',
+         'Matérias institucionais aprovadas para a IA espelhar estrutura, ritmo e tom jornalístico da CRSC.',
         referenceFiles: knowledgeBase.noticia.referenceFiles || [],
       };
     }
@@ -666,13 +666,13 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
         exemplosKey: 'release_exemplos',
         manualTitle: '1. Manual Específico de Redação / Criação',
         manualDesc:
-          'Critérios de sugestão de pauta para redações, gancho de interesse público, tópicos de destaque e bloco de Serviço à Imprensa.',
+         'Critérios de sugestão de pauta para redações, gancho de interesse público, tópicos de destaque e bloco de Serviço à Imprensa.',
         formatacaoTitle: '2. Formatação Padrão do Documento',
         formatacaoDesc:
-          'Padrão imprensa Word (.docx): Arial 12pt justificado (1.15), título # em 14pt negrito, linha-fina em itálico, intertítulos e assinatura final.',
+         'Padrão imprensa Word (.docx): Arial 12pt justificado (1.15), título # em 14pt negrito, linha-fina em itálico, intertítulos e assinatura final.',
         exemplosTitle: '3. Exemplos de Referência',
         exemplosDesc:
-          'Releases aprovados como referência estrutural para envio a jornais, portais, rádios e emissoras de TV.',
+         'Releases aprovados como referência estrutural para envio a jornais, portais, rádios e emissoras de TV.',
         referenceFiles: knowledgeBase.release.referenceFiles || [],
       };
     }
@@ -688,35 +688,35 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
       exemplosKey: 'cerimonial_exemplos',
       manualTitle: '1. Manual Específico de Redação / Criação',
       manualDesc:
-        'Sequência ritualística oficial (abertura, dispositivo de honra, Hino Nacional, pronunciamentos em ordem crescente e atos solenes).',
+       'Sequência ritualística oficial (abertura, dispositivo de honra, Hino Nacional, pronunciamentos em ordem crescente e atos solenes).',
       formatacaoTitle: '2. Formatação Padrão do Documento',
       formatacaoDesc:
-        'Padrão púlpito Word (.docx): cabeçalho 18/14/12pt, locução Arial 16pt (1.5), MC: em azul, rubricas [CAIXA ALTA] em vermelho 10pt itálico e 2 linhas em branco entre autoridades.',
+       'Padrão púlpito Word (.docx): cabeçalho 18/14/12pt, locução Arial 16pt (1.5), MC: em azul, rubricas [CAIXA ALTA] em vermelho 10pt itálico e 2 linhas em branco entre autoridades.',
       exemplosTitle: '3. Exemplos de Referência',
       exemplosDesc:
-        'Roteiros de Mestre de Cerimônias aprovados para solenidades, formaturas, jornadas e inaugurações.',
+       'Roteiros de Mestre de Cerimônias aprovados para solenidades, formaturas, jornadas e inaugurações.',
       referenceFiles: knowledgeBase.cerimonial.referenceFiles || [],
     };
-  }, [activeBlock2Tab, knowledgeBase]);
+ }, [activeBlock2Tab, knowledgeBase]);
 
-  const activeCerimonialSubtypeCfg =
+ const activeCerimonialSubtypeCfg =
     knowledgeBase.cerimonialSubtypesConfig?.[activeCerimonialSubtype] ||
     DEFAULT_KNOWLEDGE_BASE.cerimonialSubtypesConfig[activeCerimonialSubtype];
 
-  const renderAuthorityManager = (
-    group: 'crsc' | 'oficial',
+ const renderAuthorityManager = (
+    group: 'crsc'|'oficial',
     entries: AuthorityEntry[],
     newName: string,
     setNewName: (v: string) => void,
     newRole: string,
     setNewRole: (v: string) => void
-  ) => (
+ ) => (
     <div className="space-y-4">
       <form
         onSubmit={(e) => handleAddAuthority(group, e)}
-        className="p-4 rounded-lg bg-[#F8F7F6] border border-[#E7E5E4] space-y-2.5"
+        className="p-4 rounded-sm bg-[#FAFAFA] border border-zinc-200 space-y-2.5"
       >
-        <div className="text-xs font-semibold text-[#1C1917]">
+        <div className="text-xs font-semibold text-zinc-900">
           {group === 'crsc'
             ? 'Adicionar Autoridade da CRSC (integrado ao seletor do Cerimonial)'
             : 'Adicionar Autoridade Externa — PPESP, SAP e Órgãos (integrado ao seletor do Cerimonial)'}
@@ -727,7 +727,7 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
             value={newName}
             onChange={(e) => setNewName(e.target.value)}
             placeholder="Nome completo do titular (opcional)"
-            className="sm:col-span-5 px-3 py-2 text-xs text-[#1C1917] bg-white border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E]"
+            className="sm:col-span-5 px-3 py-2 text-xs text-zinc-900 bg-white border border-zinc-200 rounded-sm focus:outline-none focus:ring-1 focus:border-[#4C1D24] focus:ring-[#4C1D24]"
           />
           <input
             type="text"
@@ -738,11 +738,11 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
                 ? 'Cargo / Departamento na CRSC'
                 : 'Cargo / Órgão (PPESP, SAP, Prefeitura, VEC...)'
             }
-            className="sm:col-span-5 px-3 py-2 text-xs text-[#1C1917] bg-white border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E]"
+            className="sm:col-span-5 px-3 py-2 text-xs text-zinc-900 bg-white border border-zinc-200 rounded-sm focus:outline-none focus:ring-1 focus:border-[#4C1D24] focus:ring-[#4C1D24]"
           />
           <button
             type="submit"
-            className="sm:col-span-2 px-3 py-2 rounded-lg text-xs font-semibold bg-[#4C1D24] hover:bg-[#632630] text-white transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+            className="sm:col-span-2 px-3 py-2 rounded-sm text-xs font-semibold bg-[#4C1D24] hover:bg-[#3A151B] text-white transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
           >
             <Plus className="w-3.5 h-3.5 shrink-0" strokeWidth={2} />
             <span>Adicionar</span>
@@ -752,11 +752,11 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
       </form>
 
       {entries.length === 0 ? (
-        <div className="p-5 text-center rounded-lg border border-dashed border-[#E7E5E4] bg-[#F8F7F6]/40 text-xs text-[#57534E]">
+        <div className="p-5 text-center rounded-sm border border-dashed border-zinc-200 bg-[#FAFAFA]/40 text-xs text-zinc-500">
           Nenhuma autoridade cadastrada nesta lista. Utilize os campos acima para incluir titulares e cargos oficiais.
         </div>
       ) : (
-        <div className="divide-y divide-[#E7E5E4] border border-[#E7E5E4] rounded-lg bg-white">
+        <div className="divide-y divide-zinc-200 border border-zinc-200 rounded-sm bg-white">
           {entries.map((item) => {
             const isEditing = editingAuthId === item.id;
             const cleanName = item.name.trim();
@@ -774,23 +774,23 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
                       value={editAuthName}
                       onChange={(e) => setEditAuthName(e.target.value)}
                       placeholder="Nome completo (opcional)"
-                      className="px-2.5 py-1.5 text-xs text-[#1C1917] bg-[#F8F7F6] border border-[#854D0E] rounded-md focus:outline-none"
+                      className="px-2.5 py-1.5 text-xs text-zinc-900 bg-[#FAFAFA] border border-[#854D0E] rounded-sm focus:outline-none"
                     />
                     <input
                       type="text"
                       value={editAuthRole}
                       onChange={(e) => setEditAuthRole(e.target.value)}
                       placeholder="Cargo / Órgão ou Departamento"
-                      className="px-2.5 py-1.5 text-xs text-[#1C1917] bg-[#F8F7F6] border border-[#854D0E] rounded-md focus:outline-none"
+                      className="px-2.5 py-1.5 text-xs text-zinc-900 bg-[#FAFAFA] border border-[#854D0E] rounded-sm focus:outline-none"
                     />
                   </div>
                 ) : (
                   <div className="min-w-0 flex-1">
-                    <div className="text-xs font-semibold text-[#1C1917] truncate">
+                    <div className="text-xs font-semibold text-zinc-900 truncate">
                       {cleanName || cleanRole}
                     </div>
                     {cleanName && cleanRole && (
-                      <div className="text-[11px] text-[#57534E] truncate mt-0.5">
+                      <div className="text-[11px] text-zinc-500 truncate mt-0.5">
                         {cleanRole}
                       </div>
                     )}
@@ -803,7 +803,7 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
                       <button
                         type="button"
                         onClick={() => handleSaveAuthorityEdit(group, item.id)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md text-[11px] font-semibold bg-[#4C1D24] hover:bg-[#632630] text-white cursor-pointer"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-sm text-[11px] font-semibold bg-[#4C1D24] hover:bg-[#3A151B] text-white cursor-pointer"
                       >
                         <Check className="w-3 h-3" strokeWidth={2.25} />
                         <span>Salvar</span>
@@ -814,7 +814,7 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
                           setEditingAuthId(null);
                           setAuthError(null);
                         }}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md text-[11px] font-medium bg-white hover:bg-[#F8F7F6] text-[#57534E] border border-[#E7E5E4] cursor-pointer"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-sm text-[11px] font-medium bg-white hover:bg-[#FAFAFA] text-zinc-500 border border-zinc-200 cursor-pointer"
                       >
                         <span>Cancelar</span>
                       </button>
@@ -829,7 +829,7 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
                           setEditAuthRole(item.role);
                           setAuthError(null);
                         }}
-                        className="p-1.5 rounded-md text-[#57534E] hover:text-[#4C1D24] hover:bg-[#F8F7F6] border border-transparent hover:border-[#E7E5E4] cursor-pointer"
+                        className="p-1.5 rounded-sm text-zinc-500 hover:text-[#4C1D24] hover:bg-[#FAFAFA] border border-transparent hover:border-zinc-200 cursor-pointer"
                         aria-label={`Editar ${item.role || item.name}`}
                       >
                         <Pencil className="w-3.5 h-3.5" strokeWidth={1.75} />
@@ -837,7 +837,7 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
                       <button
                         type="button"
                         onClick={() => handleRemoveAuthority(group, item.id)}
-                        className="p-1.5 rounded-md text-[#57534E] hover:text-[#991B1B] hover:bg-red-50 border border-transparent hover:border-red-200 cursor-pointer"
+                        className="p-1.5 rounded-sm text-zinc-500 hover:text-[#991B1B] hover:bg-red-50 border border-transparent hover:border-red-200 cursor-pointer"
                         aria-label={`Remover ${item.role || item.name}`}
                       >
                         <Trash2 className="w-3.5 h-3.5" strokeWidth={1.75} />
@@ -851,27 +851,27 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
         </div>
       )}
     </div>
-  );
+ );
 
-  return (
+ return (
     <div className="space-y-8">
       {/* Top Bar: Hierarchical Overview & Auto-Save / Sync Controls */}
-      <div className="bg-white rounded-xl border border-[#E7E5E4] px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="bg-white rounded border border-zinc-200 px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-start gap-3 min-w-0">
-          <div className="w-9 h-9 rounded-lg bg-[#4C1D24]/10 text-[#4C1D24] flex items-center justify-center shrink-0 mt-0.5">
+          <div className="w-9 h-9 rounded-sm bg-[#4C1D24]/10 text-[#4C1D24] flex items-center justify-center shrink-0 mt-0.5">
             <Layers className="w-4 h-4" strokeWidth={1.75} />
           </div>
           <div className="min-w-0">
-            <h2 className="text-base font-bold text-[#1C1917] tracking-tight">
+            <h2 className="text-base font-bold text-zinc-900 tracking-tight">
               Base de Conhecimento Institucional
             </h2>
-            <p className="text-xs text-[#57534E] mt-0.5">
+            <p className="text-xs text-zinc-500 mt-0.5">
               Ordem obrigatória de consulta pela IA: Camada 1 (Manual Geral) · Camada 2 (Especialidade do Formato) · Camada 3 (Bases Compartilhadas).
             </p>
             {knowledgeBase.criadoPor && (
-              <p className="text-[11px] text-[#57534E] mt-1">
+              <p className="text-[11px] text-zinc-500 mt-1">
                 Última alteração por:{' '}
-                <span className="font-medium text-[#1C1917]">
+                <span className="font-medium text-zinc-900">
                   {extractFirstNameLabel(knowledgeBase.criadoPor)}
                 </span>
                 {knowledgeBase.dataHoraAcao ? ` · ${knowledgeBase.dataHoraAcao}` : ''}
@@ -881,15 +881,15 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
         </div>
 
         <div className="flex items-center gap-3 shrink-0 self-start sm:self-center">
-          <div className="flex items-center gap-1.5 text-xs text-[#57534E] whitespace-nowrap">
+          <div className="flex items-center gap-1.5 text-xs text-zinc-500 whitespace-nowrap">
             <Check
               className={`w-3.5 h-3.5 transition-opacity ${
-                savedIndicator ? 'text-[#854D0E] opacity-100' : 'text-[#57534E] opacity-60'
+                savedIndicator ? 'text-[#854D0E] opacity-100' : 'text-zinc-500 opacity-60'
               }`}
               strokeWidth={1.75}
             />
-            <span className={savedIndicator ? 'text-[#1C1917] font-medium' : ''}>
-              {savedIndicator ? 'Salvo' : 'Salvo automaticamente'}
+            <span className={savedIndicator ? 'text-zinc-900 font-medium' : ''}>
+              {savedIndicator ? 'Salvo' : 'Salvo automaticamente' }
             </span>
           </div>
 
@@ -898,14 +898,14 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
               type="button"
               onClick={onSyncConfigToSheets}
               disabled={!isCloudLoaded || isSyncingSheets}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold bg-white hover:bg-[#F8F7F6] text-[#4C1D24] border border-[#854D0E] transition-colors disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-sm text-xs font-semibold bg-white hover:bg-[#FAFAFA] text-[#4C1D24] border border-[#854D0E] transition-colors disabled:opacity-50 whitespace-nowrap shrink-0 cursor-pointer"
             >
               <RefreshCw
                 className={`w-3.5 h-3.5 ${isSyncingSheets ? 'animate-spin' : ''}`}
                 strokeWidth={1.75}
               />
               <span>
-                {!isCloudLoaded ? 'Aguardando nuvem...' : 'Forçar Sincronização'}
+                {!isCloudLoaded ? 'Aguardando nuvem...' : 'Forçar Sincronização' }
               </span>
             </button>
           )}
@@ -914,7 +914,7 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
 
       {/* Discreet Alert Banner for Admin / Master when rule suggestions await authorization */}
       {userIsAdmin && pendingRuleSuggestions.length > 0 && (
-        <div className="p-4 rounded-xl bg-amber-50 border border-amber-300 flex flex-wrap items-center justify-between gap-3 text-xs text-amber-950">
+        <div className="p-4 rounded bg-amber-50 border border-amber-300 flex flex-wrap items-center justify-between gap-3 text-xs text-amber-950">
           <div className="flex items-center gap-2.5">
             <Clock className="w-4 h-4 text-[#854D0E] shrink-0" strokeWidth={1.75} />
             <span>
@@ -927,7 +927,7 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
           <button
             type="button"
             onClick={() => setActiveMainTab('incorporar_ia')}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#4C1D24] hover:bg-[#632630] text-white transition-colors cursor-pointer whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-sm text-xs font-semibold bg-[#4C1D24] hover:bg-[#3A151B] text-white transition-colors cursor-pointer whitespace-nowrap"
           >
             <span>Revisar Sugestões</span>
             <ArrowRight className="w-3.5 h-3.5" strokeWidth={1.75} />
@@ -936,7 +936,7 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
       )}
 
       {fileError && (
-        <div className="p-3.5 rounded-xl border border-red-200 bg-red-50 text-xs text-[#991B1B] flex items-center gap-2.5">
+        <div className="p-3.5 rounded border border-red-200 bg-red-50 text-xs text-[#991B1B] flex items-center gap-2.5">
           <AlertCircle className="w-4 h-4 shrink-0" strokeWidth={1.75} />
           <span>{fileError}</span>
         </div>
@@ -945,7 +945,7 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
       {/* 4 Top-Level Main Tabs */}
       <nav
         aria-label="Blocos principais da Base de Conhecimento"
-        className="bg-white rounded-xl border border-[#E7E5E4] p-1.5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-1.5"
+        className="bg-white rounded border border-zinc-200 p-1.5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-1.5"
       >
         {MAIN_TABS.map((tab) => {
           const Icon = tab.icon;
@@ -957,16 +957,16 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
               key={tab.id}
               type="button"
               onClick={() => setActiveMainTab(tab.id)}
-              className={`inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-lg text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-sm text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 isActive
                   ? 'bg-[#4C1D24] text-white'
-                  : 'text-[#57534E] hover:bg-[#F8F7F6] hover:text-[#1C1917]'
+                  : 'text-zinc-500 hover:bg-[#FAFAFA] hover:text-zinc-900'
               }`}
             >
               <Icon className="w-4 h-4 shrink-0" strokeWidth={1.75} />
               <span className="truncate">{tab.label}</span>
               {showBadge && (
-                <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold font-mono tabular-nums bg-amber-400 text-[#1C1917] shrink-0">
+                <span className="px-1.5 py-0.5 rounded-sm text-[10px] font-bold font-mono tabular-nums bg-amber-400 text-zinc-900 shrink-0">
                   {pendingRuleSuggestions.length}
                 </span>
               )}
@@ -979,8 +979,8 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
           ABA 1: MANUAL GERAL DE REDAÇÃO INSTITUCIONAL (REGRAS GLOBAIS)
           ===================================================================== */}
       {activeMainTab === 'manual_geral' && (
-        <section className="bg-white rounded-xl border border-[#E7E5E4] overflow-hidden">
-          <div className="px-6 py-4 bg-[#FBF7EE]/60 border-b border-[#E7E5E4] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <section className="bg-white rounded border border-zinc-200 overflow-hidden">
+          <div className="px-6 py-4 bg-[#FBF7EE]/60 border-b border-zinc-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div className="flex items-start gap-3">
               <BookOpen className="w-4 h-4 text-[#4C1D24] shrink-0 mt-1" strokeWidth={1.75} />
               <div>
@@ -988,17 +988,17 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
                   <span className="text-[11px] font-semibold text-[#854D0E]">
                     Camada 1 · Base Global
                   </span>
-                  <span className="text-[#57534E] text-xs" aria-hidden="true">
+                  <span className="text-zinc-500 text-xs" aria-hidden="true">
                     /
                   </span>
-                  <span className="text-[11px] font-mono text-[#57534E]">
+                  <span className="text-[11px] font-mono text-zinc-500">
                     chave: manual_geral
                   </span>
                 </div>
-                <h3 className="text-base font-semibold text-[#1C1917] mt-0.5">
+                <h3 className="text-base font-semibold text-zinc-900 mt-0.5">
                   Manual Geral de Redação Institucional
                 </h3>
-                <p className="text-xs text-[#57534E] mt-1 leading-relaxed">
+                <p className="text-xs text-zinc-500 mt-1 leading-relaxed">
                   Diretrizes aplicadas automaticamente a todos os módulos (tom de voz institucional, impessoalidade, regras de LGPD, Lei de Execução Penal e estrutura administrativa da CRSC).
                 </p>
               </div>
@@ -1016,7 +1016,7 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
               }
               onChange={(e) => handleManualGeralChange(e.target.value)}
               placeholder="Registre aqui as diretrizes globais da CRSC e da Ecom (tom de voz, impessoalidade, sigilo LEP/LGPD, vocabulário institucional e regras válidas para todos os formatos)..."
-              className="w-full p-4 text-xs font-mono text-[#1C1917] bg-[#F8F7F6]/60 border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E] leading-relaxed resize-y"
+              className="w-full p-4 text-xs font-mono text-zinc-900 bg-[#FAFAFA]/60 border border-zinc-200 rounded-sm focus:outline-none focus:ring-1 focus:border-[#4C1D24] focus:ring-[#4C1D24] leading-relaxed resize-y"
             />
           </div>
         </section>
@@ -1026,25 +1026,25 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
           ABA 2: MANUAIS ESPECÍFICOS E FORMATAÇÃO PADRÃO (SUB-ABAS POR FORMATO)
           ===================================================================== */}
       {activeMainTab === 'manuais_especificos' && (
-        <section className="bg-white rounded-xl border border-[#E7E5E4] overflow-hidden">
-          <div className="px-6 py-4 border-b border-[#E7E5E4] flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-[#F8F7F6]/50">
+        <section className="bg-white rounded border border-zinc-200 overflow-hidden">
+          <div className="px-6 py-4 border-b border-zinc-200 flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-[#FAFAFA]/50">
             <div className="flex items-start gap-3">
               <LayoutTemplate className="w-4 h-4 text-[#4C1D24] shrink-0 mt-1" strokeWidth={1.75} />
               <div>
                 <div className="text-[11px] font-semibold text-[#854D0E]">
                   Camada 2 · Especialidade por Formato
                 </div>
-                <h3 className="text-base font-semibold text-[#1C1917] mt-0.5">
+                <h3 className="text-base font-semibold text-zinc-900 mt-0.5">
                   Manuais Específicos e Formatação Padrão
                 </h3>
-                <p className="text-xs text-[#57534E] mt-0.5">
+                <p className="text-xs text-zinc-500 mt-0.5">
                   A IA consulta apenas os manuais, padrões visuais e exemplos do(s) formato(s) selecionado(s) na entrega.
                 </p>
               </div>
             </div>
 
           {/* Segmented Tabs for Notícias, Releases, Cerimonial, Artes / Design */}
-          <div className="flex flex-wrap items-center gap-1 p-1 bg-[#F8F7F6] rounded-lg border border-[#E7E5E4] self-start lg:self-center">
+          <div className="flex flex-wrap items-center gap-1 p-1 bg-[#FAFAFA] rounded-sm border border-zinc-200 self-start lg:self-center">
             {BLOCK2_TABS.map((tab) => {
               const Icon = tab.icon;
               const isActive = activeBlock2Tab === tab.id;
@@ -1053,10 +1053,10 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
                   key={tab.id}
                   type="button"
                   onClick={() => setActiveBlock2Tab(tab.id)}
-                  className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-md text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-sm text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     isActive
                       ? 'bg-[#4C1D24] text-white'
-                      : 'text-[#57534E] hover:text-[#1C1917]'
+                      : 'text-zinc-500 hover:text-zinc-900'
                   }`}
                 >
                   <Icon className="w-3.5 h-3.5" strokeWidth={1.75} />
@@ -1067,20 +1067,20 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
           </div>
         </div>
 
-        <div className="p-6 space-y-6 divide-y divide-[#E7E5E4]">
+        <div className="p-6 space-y-6 divide-y divide-zinc-200">
           {/* Campo 1: Manual Específico de Redação / Criação */}
           <div className="space-y-2.5">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <div>
                 <label
                   htmlFor="block2-manual-textarea"
-                  className="text-sm font-semibold text-[#1C1917] block"
+                  className="text-sm font-semibold text-zinc-900 block"
                 >
                   {block2Fields.manualTitle}
                 </label>
-                <p className="text-xs text-[#57534E] mt-0.5">{block2Fields.manualDesc}</p>
+                <p className="text-xs text-zinc-500 mt-0.5">{block2Fields.manualDesc}</p>
               </div>
-              <span className="text-[11px] font-mono text-[#57534E] shrink-0">
+              <span className="text-[11px] font-mono text-zinc-500 shrink-0">
                 chave: {block2Fields.manualKey}
               </span>
             </div>
@@ -1100,7 +1100,7 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
                 handleFormatTripletChange(activeBlock2Tab, 'manual', e.target.value)
               }
               placeholder="Descreva as regras de estilo, estrutura, lide e abordagem próprias deste formato..."
-              className="w-full p-3.5 text-xs font-mono text-[#1C1917] bg-[#F8F7F6]/60 border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E] leading-relaxed resize-y"
+              className="w-full p-3.5 text-xs font-mono text-zinc-900 bg-[#FAFAFA]/60 border border-zinc-200 rounded-sm focus:outline-none focus:ring-1 focus:border-[#4C1D24] focus:ring-[#4C1D24] leading-relaxed resize-y"
             />
           </div>
 
@@ -1110,13 +1110,13 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
               <div>
                 <label
                   htmlFor="block2-formatacao-textarea"
-                  className="text-sm font-semibold text-[#1C1917] block"
+                  className="text-sm font-semibold text-zinc-900 block"
                 >
                   {block2Fields.formatacaoTitle}
                 </label>
-                <p className="text-xs text-[#57534E] mt-0.5">{block2Fields.formatacaoDesc}</p>
+                <p className="text-xs text-zinc-500 mt-0.5">{block2Fields.formatacaoDesc}</p>
               </div>
-              <span className="text-[11px] font-mono text-[#57534E] shrink-0">
+              <span className="text-[11px] font-mono text-zinc-500 shrink-0">
                 chave: {block2Fields.formatacaoKey}
               </span>
             </div>
@@ -1136,7 +1136,7 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
                 handleFormatTripletChange(activeBlock2Tab, 'formatacao', e.target.value)
               }
               placeholder="Defina as regras visuais, hierarquia de títulos, fontes, espaçamentos, rubricas e estrutura de saída..."
-              className="w-full p-3.5 text-xs font-mono text-[#1C1917] bg-[#F8F7F6]/60 border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E] leading-relaxed resize-y"
+              className="w-full p-3.5 text-xs font-mono text-zinc-900 bg-[#FAFAFA]/60 border border-zinc-200 rounded-sm focus:outline-none focus:ring-1 focus:border-[#4C1D24] focus:ring-[#4C1D24] leading-relaxed resize-y"
             />
           </div>
 
@@ -1147,19 +1147,19 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
                 <div className="flex flex-wrap items-baseline gap-2">
                   <label
                     htmlFor="block2-exemplos-textarea"
-                    className="text-sm font-semibold text-[#1C1917]"
+                    className="text-sm font-semibold text-zinc-900"
                   >
                     {block2Fields.exemplosTitle}
                   </label>
-                  <span className="text-[11px] font-mono text-[#57534E]">
+                  <span className="text-[11px] font-mono text-zinc-500">
                     chave: {block2Fields.exemplosKey}
                   </span>
                 </div>
-                <p className="text-xs text-[#57534E] mt-0.5">{block2Fields.exemplosDesc}</p>
+                <p className="text-xs text-zinc-500 mt-0.5">{block2Fields.exemplosDesc}</p>
               </div>
 
               {activeBlock2Tab !== 'artes' && (
-                <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-[#4C1D24] bg-white hover:bg-[#F8F7F6] border border-[#854D0E] transition-colors cursor-pointer shrink-0 self-start sm:self-auto whitespace-nowrap">
+                <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-sm text-xs font-semibold text-[#4C1D24] bg-white hover:bg-[#FAFAFA] border border-[#854D0E] transition-colors cursor-pointer shrink-0 self-start sm:self-auto whitespace-nowrap">
                   <Upload className="w-3.5 h-3.5" strokeWidth={1.75} />
                   <span>Anexar Arquivo Modelo (.pdf, .docx, .txt)</span>
                   <input
@@ -1176,7 +1176,7 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
             </div>
 
             {activeBlock2Tab !== 'artes' && block2Fields.referenceFiles.length > 0 && (
-              <div className="divide-y divide-[#E7E5E4] border border-[#E7E5E4] rounded-lg bg-[#F8F7F6]/50">
+              <div className="divide-y divide-zinc-200 border border-zinc-200 rounded-sm bg-[#FAFAFA]/50">
                 {block2Fields.referenceFiles.map((f) => (
                   <div
                     key={f.id}
@@ -1184,8 +1184,8 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
                   >
                     <div className="flex items-center gap-2 min-w-0">
                       <FileText className="w-4 h-4 text-[#854D0E] shrink-0" strokeWidth={1.75} />
-                      <span className="font-medium text-[#1C1917] truncate">{f.name}</span>
-                      <span className="inline-flex items-center gap-1 text-[#57534E] font-mono tabular-nums shrink-0">
+                      <span className="font-medium text-zinc-900 truncate">{f.name}</span>
+                      <span className="inline-flex items-center gap-1 text-zinc-500 font-mono tabular-nums shrink-0">
                         <span>{(f.size / 1024).toFixed(1)} KB ·</span>
                         <Calendar size={14} className="text-[#854D0E] shrink-0" strokeWidth={1.75} />
                         <span>{f.uploadedAt}</span>
@@ -1194,7 +1194,7 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
                     <button
                       type="button"
                       onClick={() => handleRemoveReferenceFile(f.id, activeBlock2Tab)}
-                      className="p-1 text-[#57534E] hover:text-[#991B1B] cursor-pointer"
+                      className="p-1 text-zinc-500 hover:text-[#991B1B] cursor-pointer"
                       aria-label="Remover arquivo de referência"
                     >
                       <Trash2 className="w-3.5 h-3.5" strokeWidth={1.75} />
@@ -1220,7 +1220,7 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
                 handleFormatTripletChange(activeBlock2Tab, 'exemplos', e.target.value)
               }
               placeholder="Cole aqui modelos aprovados de referência para a IA seguir..."
-              className="w-full p-3.5 text-xs font-mono text-[#1C1917] bg-[#F8F7F6]/60 border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E] leading-relaxed resize-y"
+              className="w-full p-3.5 text-xs font-mono text-zinc-900 bg-[#FAFAFA]/60 border border-zinc-200 rounded-sm focus:outline-none focus:ring-1 focus:border-[#4C1D24] focus:ring-[#4C1D24] leading-relaxed resize-y"
             />
           </div>
 
@@ -1230,15 +1230,15 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
               <button
                 type="button"
                 onClick={() => setShowCerimonialSubtypes((prev) => !prev)}
-                className="w-full px-4 py-3 rounded-lg bg-[#F8F7F6] border border-[#E7E5E4] flex items-center justify-between text-xs font-semibold text-[#1C1917] hover:border-[#854D0E] transition-colors cursor-pointer"
+                className="w-full px-4 py-3 rounded-sm bg-[#FAFAFA] border border-zinc-200 flex items-center justify-between text-xs font-semibold text-zinc-900 hover:border-[#854D0E] transition-colors cursor-pointer"
               >
                 <span>
                   Protocolos Complementares por Modalidade de Solenidade (Opcional)
                 </span>
                 {showCerimonialSubtypes ? (
-                  <ChevronUp className="w-4 h-4 text-[#57534E]" strokeWidth={1.75} />
+                  <ChevronUp className="w-4 h-4 text-zinc-500" strokeWidth={1.75} />
                 ) : (
-                  <ChevronDown className="w-4 h-4 text-[#57534E]" strokeWidth={1.75} />
+                  <ChevronDown className="w-4 h-4 text-zinc-500" strokeWidth={1.75} />
                 )}
               </button>
 
@@ -1252,10 +1252,10 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
                           key={sub.id}
                           type="button"
                           onClick={() => setActiveCerimonialSubtype(sub.id)}
-                          className={`p-2.5 rounded-lg border text-left text-xs transition-colors cursor-pointer ${
+                          className={`p-2.5 rounded-sm border text-left text-xs transition-colors cursor-pointer ${
                             isSelected
                               ? 'bg-[#4C1D24] text-white border-[#4C1D24] font-semibold'
-                              : 'bg-[#F8F7F6] text-[#1C1917] border-[#E7E5E4] hover:border-[#854D0E]'
+                              : 'bg-[#FAFAFA] text-zinc-900 border-zinc-200 hover:border-[#854D0E]'
                           }`}
                         >
                           <div className="truncate">{sub.title}</div>
@@ -1266,7 +1266,7 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
 
                   <div className="space-y-3">
                     <div>
-                      <label className="text-xs font-semibold text-[#1C1917] block mb-1.5">
+                      <label className="text-xs font-semibold text-zinc-900 block mb-1.5">
                         Regras Complementares — {activeCerimonialSubtypeCfg.title}
                       </label>
                       <textarea
@@ -1275,15 +1275,15 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
                         onChange={(e) =>
                           handleCerimonialSubtypeFieldChange(
                             activeCerimonialSubtype,
-                            'rules',
+                           'rules',
                             e.target.value
                           )
                         }
-                        className="w-full p-3 text-xs font-mono text-[#1C1917] bg-[#F8F7F6]/60 border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E] leading-relaxed"
+                        className="w-full p-3 text-xs font-mono text-zinc-900 bg-[#FAFAFA]/60 border border-zinc-200 rounded-sm focus:outline-none focus:ring-1 focus:border-[#4C1D24] focus:ring-[#4C1D24] leading-relaxed"
                       />
                     </div>
                     <div>
-                      <label className="text-xs font-semibold text-[#1C1917] block mb-1.5">
+                      <label className="text-xs font-semibold text-zinc-900 block mb-1.5">
                         Roteiro Modelo — {activeCerimonialSubtypeCfg.title}
                       </label>
                       <textarea
@@ -1292,11 +1292,11 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
                         onChange={(e) =>
                           handleCerimonialSubtypeFieldChange(
                             activeCerimonialSubtype,
-                            'examples',
+                           'examples',
                             e.target.value
                           )
                         }
-                        className="w-full p-3 text-xs font-mono text-[#1C1917] bg-[#F8F7F6]/60 border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E] leading-relaxed"
+                        className="w-full p-3 text-xs font-mono text-zinc-900 bg-[#FAFAFA]/60 border border-zinc-200 rounded-sm focus:outline-none focus:ring-1 focus:border-[#4C1D24] focus:ring-[#4C1D24] leading-relaxed"
                       />
                     </div>
                   </div>
@@ -1312,24 +1312,24 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
           ABA 3: BASES COMPARTILHADAS (CONSULTA TRANSVERSAL)
           ===================================================================== */}
       {activeMainTab === 'bases_compartilhadas' && (
-        <section className="bg-white rounded-xl border border-[#E7E5E4] overflow-hidden">
-          <div className="px-6 py-4 border-b border-[#E7E5E4] flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-[#F8F7F6]/50">
+        <section className="bg-white rounded border border-zinc-200 overflow-hidden">
+          <div className="px-6 py-4 border-b border-zinc-200 flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-[#FAFAFA]/50">
             <div className="flex items-start gap-3">
               <Users className="w-4 h-4 text-[#4C1D24] shrink-0 mt-1" strokeWidth={1.75} />
               <div>
                 <div className="text-[11px] font-semibold text-[#854D0E]">
                   Camada 3 · Consulta Transversal Oficial
                 </div>
-                <h3 className="text-base font-semibold text-[#1C1917] mt-0.5">
+                <h3 className="text-base font-semibold text-zinc-900 mt-0.5">
                   Bases Compartilhadas
                 </h3>
-                <p className="text-xs text-[#57534E] mt-0.5">
+                <p className="text-xs text-zinc-500 mt-0.5">
                   Fonte oficial de consulta pela IA (nunca inventa nomes, cargos ou normas ausentes) e integrada ao seletor do Cerimonial.
                 </p>
               </div>
             </div>
 
-          <div className="flex flex-wrap items-center gap-1 p-1 bg-[#F8F7F6] rounded-lg border border-[#E7E5E4] self-start lg:self-center">
+          <div className="flex flex-wrap items-center gap-1 p-1 bg-[#FAFAFA] rounded-sm border border-zinc-200 self-start lg:self-center">
             {BLOCK3_TABS.map((tab) => {
               const Icon = tab.icon;
               const isActive = activeBlock3Tab === tab.id;
@@ -1348,10 +1348,10 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
                     setEditingAuthId(null);
                     setAuthError(null);
                   }}
-                  className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-md text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-sm text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     isActive
                       ? 'bg-[#4C1D24] text-white'
-                      : 'text-[#57534E] hover:text-[#1C1917]'
+                      : 'text-zinc-500 hover:text-zinc-900'
                   }`}
                 >
                   <Icon className="w-3.5 h-3.5" strokeWidth={1.75} />
@@ -1378,20 +1378,20 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
               <div className="space-y-3">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <div>
-                    <h4 className="text-sm font-semibold text-[#1C1917]">
+                    <h4 className="text-sm font-semibold text-zinc-900">
                       Quadro de Autoridades da CRSC
                     </h4>
-                    <p className="text-xs text-[#57534E] mt-0.5">
+                    <p className="text-xs text-zinc-500 mt-0.5">
                       Titulares da Coordenadoria e departamentos. As alterações refletem imediatamente no seletor de Autoridades do Cerimonial.
                     </p>
                   </div>
-                  <span className="text-[11px] font-mono text-[#57534E]">
+                  <span className="text-[11px] font-mono text-zinc-500">
                     chave: autoridades_crsc
                   </span>
                 </div>
 
                 {renderAuthorityManager(
-                  'crsc',
+                 'crsc',
                   crscAuthorities,
                   newCrscName,
                   setNewCrscName,
@@ -1401,20 +1401,20 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
               </div>
 
               {/* Organograma e Estrutura Administrativa: organograma_crsc */}
-              <div className="pt-5 border-t border-[#E7E5E4] space-y-2.5">
+              <div className="pt-5 border-t border-zinc-200 space-y-2.5">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <div>
                     <label
                       htmlFor="organograma-crsc-textarea"
-                      className="text-sm font-semibold text-[#1C1917] block"
+                      className="text-sm font-semibold text-zinc-900 block"
                     >
                       Estrutura Administrativa e Organograma da CRSC
                     </label>
-                    <p className="text-xs text-[#57534E] mt-0.5">
+                    <p className="text-xs text-zinc-500 mt-0.5">
                       Hierarquia interna, departamentos, siglas oficiais e vinculações organizacionais da Coordenadoria.
                     </p>
                   </div>
-                  <span className="text-[11px] font-mono text-[#57534E]">
+                  <span className="text-[11px] font-mono text-zinc-500">
                     chave: organograma_crsc
                   </span>
                 </div>
@@ -1430,7 +1430,7 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
                     triggerSaved();
                   }}
                   placeholder="Descreva aqui a estrutura administrativa atual da CRSC, diretorias, núcleos, siglas oficiais e hierarquia..."
-                  className="w-full p-3.5 text-xs font-mono text-[#1C1917] bg-[#F8F7F6]/60 border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E] leading-relaxed resize-y"
+                  className="w-full p-3.5 text-xs font-mono text-zinc-900 bg-[#FAFAFA]/60 border border-zinc-200 rounded-sm focus:outline-none focus:ring-1 focus:border-[#4C1D24] focus:ring-[#4C1D24] leading-relaxed resize-y"
                 />
               </div>
             </div>
@@ -1441,20 +1441,20 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
               <div className="space-y-3">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <div>
-                    <h4 className="text-sm font-semibold text-[#1C1917]">
+                    <h4 className="text-sm font-semibold text-zinc-900">
                       Autoridades Externas (PPESP, SAP e Órgãos)
                     </h4>
-                    <p className="text-xs text-[#57534E] mt-0.5">
+                    <p className="text-xs text-zinc-500 mt-0.5">
                       Cargos e titulares externos (Polícia Penal, SAP, Judiciário, Prefeituras, Ministérios e parceiros), integrados ao seletor do Cerimonial.
                     </p>
                   </div>
-                  <span className="text-[11px] font-mono text-[#57534E]">
+                  <span className="text-[11px] font-mono text-zinc-500">
                     chave: autoridades_oficial
                   </span>
                 </div>
 
                 {renderAuthorityManager(
-                  'oficial',
+                 'oficial',
                   externalAuthorities,
                   newExtName,
                   setNewExtName,
@@ -1463,20 +1463,20 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
                 )}
               </div>
 
-              <div className="pt-5 border-t border-[#E7E5E4] space-y-2.5">
+              <div className="pt-5 border-t border-zinc-200 space-y-2.5">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <div>
                     <label
                       htmlFor="autoridades-externas-notas-textarea"
-                      className="text-sm font-semibold text-[#1C1917] block"
+                      className="text-sm font-semibold text-zinc-900 block"
                     >
                       Notas Complementares de Órgãos e Titulares Externos (Opcional)
                     </label>
-                    <p className="text-xs text-[#57534E] mt-0.5">
+                    <p className="text-xs text-zinc-500 mt-0.5">
                       Observações sobre tratamentos protocolares, secretarias ou órgãos parceiros frequentes.
                     </p>
                   </div>
-                  <span className="text-[11px] font-mono text-[#57534E]">
+                  <span className="text-[11px] font-mono text-zinc-500">
                     chave: authoritiesOfficial
                   </span>
                 </div>
@@ -1492,7 +1492,7 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
                     triggerSaved();
                   }}
                   placeholder="Opcional: registre observações complementares sobre autoridades da PPESP, SAP, Poder Judiciário ou Prefeituras..."
-                  className="w-full p-3.5 text-xs font-mono text-[#1C1917] bg-[#F8F7F6]/60 border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E] leading-relaxed resize-y"
+                  className="w-full p-3.5 text-xs font-mono text-zinc-900 bg-[#FAFAFA]/60 border border-zinc-200 rounded-sm focus:outline-none focus:ring-1 focus:border-[#4C1D24] focus:ring-[#4C1D24] leading-relaxed resize-y"
                 />
               </div>
             </div>
@@ -1504,15 +1504,15 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
                 <div>
                   <label
                     htmlFor="legislacao-geral-textarea"
-                    className="text-sm font-semibold text-[#1C1917] block"
+                    className="text-sm font-semibold text-zinc-900 block"
                   >
                     Legislação e Normas
                   </label>
-                  <p className="text-xs text-[#57534E] mt-0.5">
+                  <p className="text-xs text-zinc-500 mt-0.5">
                     Decretos de precedência, leis (LEP, LGPD, LAI, Símbolos Nacionais), resoluções e normas de cerimonial e comunicação pública consultadas pela IA.
                   </p>
                 </div>
-                <span className="text-[11px] font-mono text-[#57534E]">
+                <span className="text-[11px] font-mono text-zinc-500">
                   chave: legislacao_geral
                 </span>
               </div>
@@ -1526,7 +1526,7 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
                 }
                 onChange={(e) => handleLegislacaoGeralChange(e.target.value)}
                 placeholder="Cole aqui decretos de precedência, artigos da LEP, LGPD, resoluções da SAP/CRSC e normas de cerimonial público..."
-                className="w-full p-4 text-xs font-mono text-[#1C1917] bg-[#F8F7F6]/60 border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E] leading-relaxed resize-y"
+                className="w-full p-4 text-xs font-mono text-zinc-900 bg-[#FAFAFA]/60 border border-zinc-200 rounded-sm focus:outline-none focus:ring-1 focus:border-[#4C1D24] focus:ring-[#4C1D24] leading-relaxed resize-y"
               />
             </div>
           )}
@@ -1539,8 +1539,8 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
           ===================================================================== */}
       {activeMainTab === 'incorporar_ia' && (
         <div className="space-y-6">
-          <section className="bg-white rounded-xl border border-[#E7E5E4] overflow-hidden">
-            <div className="px-6 py-4 bg-[#FBF7EE]/60 border-b border-[#E7E5E4] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <section className="bg-white rounded border border-zinc-200 overflow-hidden">
+            <div className="px-6 py-4 bg-[#FBF7EE]/60 border-b border-zinc-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div className="flex items-start gap-3">
                 <Sparkles className="w-4 h-4 text-[#4C1D24] shrink-0 mt-1" strokeWidth={1.75} />
                 <div>
@@ -1548,24 +1548,24 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
                     <span className="text-[11px] font-semibold text-[#854D0E]">
                       Curadoria Inteligente
                     </span>
-                    <span className="text-[#57534E] text-xs" aria-hidden="true">
+                    <span className="text-zinc-500 text-xs" aria-hidden="true">
                       /
                     </span>
-                    <span className="text-[11px] font-mono text-[#57534E]">
+                    <span className="text-[11px] font-mono text-zinc-500">
                       Gemini 3.5 Flash-Lite
                     </span>
                   </div>
-                  <h3 className="text-base font-semibold text-[#1C1917] mt-0.5">
+                  <h3 className="text-base font-semibold text-zinc-900 mt-0.5">
                     Incorporar Regra com IA
                   </h3>
-                  <p className="text-xs text-[#57534E] mt-1 leading-relaxed">
+                  <p className="text-xs text-zinc-500 mt-1 leading-relaxed">
                     Descreva em linguagem natural uma nova regra, correção de nomenclatura, norma legal ou detalhe de formatação. A IA identifica o campo correto e redige o texto pronto para ser anexado sem apagar o conteúdo anterior.
                   </p>
                 </div>
               </div>
-              <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#57534E] whitespace-nowrap shrink-0">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-zinc-500 whitespace-nowrap shrink-0">
                 <Cpu className="w-3.5 h-3.5 text-[#854D0E]" strokeWidth={1.75} />
-                <span>{userIsAdmin ? 'Gravação direta (Admin/Master)' : 'Envio para validação'}</span>
+                <span>{userIsAdmin ? 'Gravação direta (Admin/Master)' : 'Envio para validação' }</span>
               </span>
             </div>
 
@@ -1573,7 +1573,7 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
               <div className="space-y-2">
                 <label
                   htmlFor="kb-ai-rule-input"
-                  className="text-xs font-semibold text-[#1C1917] block"
+                  className="text-xs font-semibold text-zinc-900 block"
                 >
                   Descreva a regra, correção ou atualização desejada
                 </label>
@@ -1585,13 +1585,13 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
                     setRuleRawInput(e.target.value);
                     if (ruleAiError) setRuleAiError(null);
                   }}
-                  placeholder="Exemplo: A partir de agora, em todas as notícias, ao citar o programa de qualificação profissional, usar sempre o nome oficial completo na primeira menção e evitar siglas isoladas. Também nunca usar o termo 'detento' em legendas de fotos."
-                  className="w-full p-4 text-xs text-[#1C1917] bg-[#F8F7F6]/60 border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E] leading-relaxed resize-y"
+                  placeholder="Exemplo: A partir de agora, em todas as notícias, ao citar o programa de qualificação profissional, usar sempre o nome oficial completo na primeira menção e evitar siglas isoladas. Também nunca usar o termo'detento'em legendas de fotos."
+                  className="w-full p-4 text-xs text-zinc-900 bg-[#FAFAFA]/60 border border-zinc-200 rounded-sm focus:outline-none focus:ring-1 focus:border-[#4C1D24] focus:ring-[#4C1D24] leading-relaxed resize-y"
                 />
               </div>
 
               {ruleAiError && (
-                <div className="p-3.5 rounded-xl border border-red-200 bg-red-50 text-xs text-[#991B1B] flex items-start gap-2.5">
+                <div className="p-3.5 rounded border border-red-200 bg-red-50 text-xs text-[#991B1B] flex items-start gap-2.5">
                   <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" strokeWidth={1.75} />
                   <div className="space-y-1">
                     <p className="leading-relaxed">{ruleAiError}</p>
@@ -1609,14 +1609,14 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
               )}
 
               {ruleAiFeedback && (
-                <div className="p-3.5 rounded-xl border border-emerald-200 bg-emerald-50 text-xs text-emerald-900 flex items-center gap-2.5">
+                <div className="p-3.5 rounded border border-emerald-200 bg-emerald-50 text-xs text-emerald-900 flex items-center gap-2.5">
                   <CheckCircle2 className="w-4 h-4 shrink-0" strokeWidth={1.75} />
                   <span>{ruleAiFeedback}</span>
                 </div>
               )}
 
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <span className="text-[11px] text-[#57534E]">
+                <span className="text-[11px] text-zinc-500">
                   {userIsAdmin
                     ? 'Após revisar o campo e o texto estruturado pela IA, clique em Aprovar e Gravar na Base.'
                     : 'Membros da equipe enviam sugestões que ficam aguardando autorização de um Administrador ou Master.'}
@@ -1626,7 +1626,7 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
                   type="button"
                   onClick={handleAnalyzeRuleWithAI}
                   disabled={isAnalyzingRule || !ruleRawInput.trim()}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-xs font-semibold bg-[#4C1D24] hover:bg-[#632630] text-white transition-colors disabled:opacity-50 cursor-pointer whitespace-nowrap"
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-sm text-xs font-semibold bg-[#4C1D24] hover:bg-[#3A151B] text-white transition-colors disabled:opacity-50 cursor-pointer whitespace-nowrap"
                 >
                   <Sparkles
                     className={`w-4 h-4 ${isAnalyzingRule ? 'animate-pulse' : ''}`}
@@ -1635,22 +1635,22 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
                   <span>
                     {isAnalyzingRule
                       ? 'Analisando e Estruturando...'
-                      : 'Analisar e Estruturar com IA'}
+                      : 'Analisar e Estruturar com IA' }
                   </span>
                 </button>
               </div>
 
               {/* Preview / Confirmation Panel after AI structuring */}
               {ruleDraft && (
-                <div className="mt-4 p-5 rounded-xl border border-[#854D0E]/60 bg-[#FBF7EE]/60 space-y-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E7E5E4] pb-3">
+                <div className="mt-4 p-5 rounded border border-[#854D0E]/60 bg-[#FBF7EE]/60 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-200 pb-3">
                     <div className="flex items-center gap-2">
                       <CheckCircle2 className="w-4 h-4 text-[#854D0E]" strokeWidth={1.75} />
-                      <h4 className="text-sm font-semibold text-[#1C1917]">
+                      <h4 className="text-sm font-semibold text-zinc-900">
                         Pré-visualização Estruturada pela IA
                       </h4>
                     </div>
-                    <span className="text-[11px] font-mono text-[#57534E]">
+                    <span className="text-[11px] font-mono text-zinc-500">
                       Modelo: {getGeminiModelLabel(ruleDraft.modelUsed)}
                     </span>
                   </div>
@@ -1659,7 +1659,7 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
                     <div className="space-y-1.5">
                       <label
                         htmlFor="kb-ai-target-field"
-                        className="text-xs font-semibold text-[#1C1917] block"
+                        className="text-xs font-semibold text-zinc-900 block"
                       >
                         Campo de Destino Sugerido
                       </label>
@@ -1676,7 +1676,7 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
                               : null
                           )
                         }
-                        className="w-full px-3 py-2 text-xs font-medium text-[#1C1917] bg-white border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E]"
+                        className="w-full px-3 py-2 text-xs font-medium text-zinc-900 bg-white border border-zinc-200 rounded-sm focus:outline-none focus:ring-1 focus:border-[#4C1D24] focus:ring-[#4C1D24]"
                       >
                         {KNOWLEDGE_RULE_FIELDS.map((opt) => (
                           <option key={opt.key} value={opt.key}>
@@ -1684,7 +1684,7 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
                           </option>
                         ))}
                       </select>
-                      <p className="text-[11px] text-[#57534E]">
+                      <p className="text-[11px] text-zinc-500">
                         O conteúdo abaixo será <strong>anexado</strong> ao final do manual selecionado, preservando integralmente o texto anterior.
                       </p>
                     </div>
@@ -1692,7 +1692,7 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
                     <div className="space-y-1.5">
                       <label
                         htmlFor="kb-ai-formatted-text"
-                        className="text-xs font-semibold text-[#1C1917] block"
+                        className="text-xs font-semibold text-zinc-900 block"
                       >
                         Texto Institucional Formatado (Editável)
                       </label>
@@ -1705,16 +1705,16 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
                             prev ? { ...prev, textoFormatado: e.target.value } : null
                           )
                         }
-                        className="w-full p-3.5 text-xs font-mono text-[#1C1917] bg-white border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E] leading-relaxed resize-y"
+                        className="w-full p-3.5 text-xs font-mono text-zinc-900 bg-white border border-zinc-200 rounded-sm focus:outline-none focus:ring-1 focus:border-[#4C1D24] focus:ring-[#4C1D24] leading-relaxed resize-y"
                       />
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center justify-end gap-2.5 pt-2 border-t border-[#E7E5E4]">
+                  <div className="flex flex-wrap items-center justify-end gap-2.5 pt-2 border-t border-zinc-200">
                     <button
                       type="button"
                       onClick={() => setRuleDraft(null)}
-                      className="px-4 py-2 rounded-lg text-xs font-medium text-[#57534E] hover:text-[#1C1917] bg-white border border-[#E7E5E4] cursor-pointer"
+                      className="px-4 py-2 rounded-sm text-xs font-medium text-zinc-500 hover:text-zinc-900 bg-white border border-zinc-200 cursor-pointer"
                     >
                       Descartar Pré-visualização
                     </button>
@@ -1723,7 +1723,7 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
                       type="button"
                       onClick={handleConfirmRuleDraft}
                       disabled={!isCloudLoaded || !ruleDraft.textoFormatado.trim()}
-                      className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold bg-[#4C1D24] hover:bg-[#632630] text-white transition-colors disabled:opacity-50 cursor-pointer"
+                      className="inline-flex items-center gap-2 px-4 py-2 rounded-sm text-xs font-semibold bg-[#4C1D24] hover:bg-[#3A151B] text-white transition-colors disabled:opacity-50 cursor-pointer"
                     >
                       {userIsAdmin ? (
                         <>
@@ -1745,15 +1745,15 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
 
           {/* Fila de Autorização: Exclusiva para Admin e Master */}
           {userIsAdmin && (
-            <section className="bg-white rounded-xl border border-[#E7E5E4] overflow-hidden">
-              <div className="px-6 py-4 bg-[#F8F7F6]/70 border-b border-[#E7E5E4] flex flex-wrap items-center justify-between gap-2">
+            <section className="bg-white rounded border border-zinc-200 overflow-hidden">
+              <div className="px-6 py-4 bg-[#FAFAFA]/70 border-b border-zinc-200 flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2.5">
                   <ShieldCheck className="w-4 h-4 text-[#4C1D24]" strokeWidth={1.75} />
                   <div>
-                    <h3 className="text-sm font-semibold text-[#1C1917]">
+                    <h3 className="text-sm font-semibold text-zinc-900">
                       Sugestões Pendentes de Autorização ({pendingRuleSuggestions.length})
                     </h3>
-                    <p className="text-[11px] text-[#57534E] mt-0.5">
+                    <p className="text-[11px] text-zinc-500 mt-0.5">
                       Revise o campo de destino e edite o texto formatado pela IA antes de incorporar à Base de Conhecimento.
                     </p>
                   </div>
@@ -1763,15 +1763,15 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
               {pendingRuleSuggestions.length === 0 ? (
                 <div className="p-8 text-center space-y-2">
                   <CheckCircle2 className="w-7 h-7 text-[#854D0E]/70 mx-auto" strokeWidth={1.75} />
-                  <p className="text-xs font-semibold text-[#1C1917]">
+                  <p className="text-xs font-semibold text-zinc-900">
                     Nenhuma sugestão pendente de autorização
                   </p>
-                  <p className="text-[11px] text-[#57534E]">
+                  <p className="text-[11px] text-zinc-500">
                     Quando membros da equipe enviarem novas sugestões de regras pela aba acima, elas aparecerão aqui para revisão.
                   </p>
                 </div>
               ) : (
-                <div className="divide-y divide-[#E7E5E4]">
+                <div className="divide-y divide-zinc-200">
                   {pendingRuleSuggestions.map((rec) => {
                     const draft = getSuggestionDraftState(rec);
                     const senderLabel = extractFirstNameLabel(
@@ -1783,33 +1783,33 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
                       <div key={rec.id} className="p-6 space-y-4">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="flex flex-wrap items-center gap-2 text-xs">
-                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-100 text-amber-900 border border-amber-300">
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-sm text-[11px] font-semibold bg-amber-100 text-amber-900 border border-amber-300">
                               <Clock className="w-3 h-3" strokeWidth={1.75} />
                               <span>Aguardando Validação</span>
                             </span>
-                            <span className="font-semibold text-[#1C1917]">
+                            <span className="font-semibold text-zinc-900">
                               {senderLabel}
                             </span>
                             {sentAt && (
-                              <span className="text-[11px] font-mono text-[#57534E]">
+                              <span className="text-[11px] font-mono text-zinc-500">
                                 · {sentAt}
                               </span>
                             )}
                           </div>
                         </div>
 
-                        <div className="p-3 rounded-lg bg-[#F8F7F6] border border-[#E7E5E4] space-y-1">
-                          <span className="text-[10px] font-semibold uppercase tracking-wider text-[#57534E] block">
+                        <div className="p-3 rounded-sm bg-[#FAFAFA] border border-zinc-200 space-y-1">
+                          <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500 block">
                             Texto Original Enviado
                           </span>
-                          <p className="text-xs text-[#1C1917] leading-relaxed whitespace-pre-wrap">
+                          <p className="text-xs text-zinc-900 leading-relaxed whitespace-pre-wrap">
                             {rec.regraBase?.textoOriginal || rec.description}
                           </p>
                         </div>
 
                         <div className="grid grid-cols-1 gap-3">
                           <div className="space-y-1">
-                            <label className="text-[11px] font-semibold text-[#1C1917] block">
+                            <label className="text-[11px] font-semibold text-zinc-900 block">
                               Campo de Destino Sugerido pela IA
                             </label>
                             <select
@@ -1823,7 +1823,7 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
                                   },
                                 }))
                               }
-                              className="w-full px-3 py-2 text-xs font-medium text-[#1C1917] bg-white border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E]"
+                              className="w-full px-3 py-2 text-xs font-medium text-zinc-900 bg-white border border-zinc-200 rounded-sm focus:outline-none focus:ring-1 focus:border-[#4C1D24] focus:ring-[#4C1D24]"
                             >
                               {KNOWLEDGE_RULE_FIELDS.map((opt) => (
                                 <option key={opt.key} value={opt.key}>
@@ -1834,7 +1834,7 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
                           </div>
 
                           <div className="space-y-1">
-                            <label className="text-[11px] font-semibold text-[#1C1917] block">
+                            <label className="text-[11px] font-semibold text-zinc-900 block">
                               Texto Formatado pela IA (Editável)
                             </label>
                             <textarea
@@ -1849,7 +1849,7 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
                                   },
                                 }))
                               }
-                              className="w-full p-3 text-xs font-mono text-[#1C1917] bg-white border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E] leading-relaxed resize-y"
+                              className="w-full p-3 text-xs font-mono text-zinc-900 bg-white border border-zinc-200 rounded-sm focus:outline-none focus:ring-1 focus:border-[#4C1D24] focus:ring-[#4C1D24] leading-relaxed resize-y"
                             />
                           </div>
                         </div>
@@ -1859,7 +1859,7 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
                             type="button"
                             onClick={() => onRejectRuleSuggestion(rec.id)}
                             disabled={!isCloudLoaded}
-                            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold bg-white hover:bg-red-50 text-[#991B1B] border border-red-200 transition-colors disabled:opacity-50 cursor-pointer"
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-sm text-xs font-semibold bg-white hover:bg-red-50 text-[#991B1B] border border-red-200 transition-colors disabled:opacity-50 cursor-pointer"
                           >
                             <XCircle className="w-3.5 h-3.5" strokeWidth={1.75} />
                             <span>Recusar / Descartar</span>
@@ -1881,7 +1881,7 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
                               triggerSaved();
                             }}
                             disabled={!isCloudLoaded || !draft.textoFormatado.trim()}
-                            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold bg-[#4C1D24] hover:bg-[#632630] text-white transition-colors disabled:opacity-50 cursor-pointer"
+                            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-sm text-xs font-semibold bg-[#4C1D24] hover:bg-[#3A151B] text-white transition-colors disabled:opacity-50 cursor-pointer"
                           >
                             <CheckCircle2 className="w-3.5 h-3.5" strokeWidth={1.75} />
                             <span>Autorizar e Incorporar à Base</span>
@@ -1897,5 +1897,5 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
         </div>
       )}
     </div>
-  );
+ );
 };

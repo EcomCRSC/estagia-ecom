@@ -1,131 +1,131 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo } from'react';
 import {
-  MessageSquarePlus,
-  Bug,
-  Lightbulb,
-  SlidersHorizontal,
-  Send,
-  Trash2,
-  Calendar,
-  User,
-  CheckCircle2,
-  MapPin,
-  CloudCheck,
-} from 'lucide-react';
+ MessageSquarePlus,
+ Bug,
+ Lightbulb,
+ SlidersHorizontal,
+ Send,
+ Trash2,
+ Calendar,
+ User,
+ CheckCircle2,
+ MapPin,
+ CloudCheck,
+} from'lucide-react';
 import {
-  SupportRecord,
-  SupportRecordType,
-  SupportRecordStatus,
-  UserSession,
-} from '../types';
-import { loadReportSignature } from '../services/storageService';
-import { getStatusBadgeClasses } from '../utils/statusBadge';
-import { extractFirstNameLabel } from '../utils/authUtils';
+ SupportRecord,
+ SupportRecordType,
+ SupportRecordStatus,
+ UserSession,
+} from'../types';
+import { loadReportSignature } from'../services/storageService';
+import { getStatusBadgeClasses } from'../utils/statusBadge';
+import { extractFirstNameLabel } from'../utils/authUtils';
 
 interface SupportFeedbackPageProps {
-  apontamentos: SupportRecord[];
-  currentUser?: UserSession | null;
-  hasAppsScriptUrl: boolean;
-  onAddRecord: (record: SupportRecord) => void;
-  onUpdateStatus: (id: string, status: SupportRecordStatus) => void;
-  onDeleteRecord: (id: string) => void;
+ apontamentos: SupportRecord[];
+ currentUser?: UserSession | null;
+ hasAppsScriptUrl: boolean;
+ onAddRecord: (record: SupportRecord) => void;
+ onUpdateStatus: (id: string, status: SupportRecordStatus) => void;
+ onDeleteRecord: (id: string) => void;
 }
 
 const PAGE_SECTIONS_MAP: Record<string, string[]> = {
-  'Solicitações Pendentes': [
-    'Listagem e Filtro de Demandas',
-    'Roteamento para Redação ou Design',
-    'Solicitações Arquivadas / Restauração',
-    'Exportação em PDF',
-    'Geral da Página',
-  ],
-  'Redação e Produção': [
-    'Seleção de Formatos (Notícia / Release / Cerimonial)',
-    'Entrada de Pauta / Upload de Documentos',
-    'Geração com IA / Motor IA',
-    'Editor de Texto e Formatação',
-    'Exportação Word (.docx) / ZIP',
-    'Histórico de Rascunhos (Rodapé)',
-    'Registrar Entrega no Planejamento',
-    'Geral da Página',
-  ],
-  'Estúdio Criativo (Design)': [
-    'Entrada de Briefing / Pré-preenchimento',
-    'Hierarquia de Texto para Camadas',
-    'Ficha Técnica (Photoshop / Illustrator / Canva)',
-    'Conceito Visual e Prompts Firefly',
-    'Checklist da Régua de Logos e Parceiros',
-    'Geral da Página',
-  ],
-  'Base de Conhecimento': [
-    'Estrutura Administrativa e Organograma da CRSC',
-    'Notícia / Release',
-    'Cerimonial (Subtipos)',
-    'Artes / Design',
-    'Manual Geral e Autoridades',
-    'Anexos de Referência',
-    'Geral da Página',
-  ],
-  'Painel Geral 2027': [
-    'Mês de Referência e Cards KPI',
-    'Ações para este Mês',
-    'Impressão Seletiva de Ações',
-    'Progresso Geral das 10 Metas',
-    'Modais de Detalhes',
-    'Geral da Página',
-  ],
-  'Metas e Ações': [
-    'Lista das 10 Metas Estratégicas',
-    'Tabela de Ações / Status / Nova Ação',
-    'Modais de Execução e Edição',
-    'Demandas Extraordinárias',
-    'Geral da Página',
-  ],
-  'Registro de Atividades': [
-    'Diário Rápido (Entrada em Lote)',
-    'Demandas Pendentes de Classificação (Caixa de Entrada)',
-    'Identificação de Meta com IA / Classificação em Lote',
-    'Registro Vinculado a Meta/Ação',
-    'Entregas Contabilizadas',
-    'Geral da Página',
-  ],
-  Relatórios: [
-    'Relatório Gerencial Consolidado',
-    'Cards de Indicadores / Modais',
-    'Relatório Individual / Circunstanciado',
-    'Upload de Evidências / Assinatura',
-    'Exportação Word (.docx) / PDF',
-    'Geral da Página',
-  ],
-  Configurações: [
-    'Sincronização Google Sheets (Apps Script)',
-    'Chaves de API e Roteamento de IA',
-    'Backup / Restauração JSON',
-    'Geral da Página',
-  ],
-  Geral: [
-    'Barra Lateral (Sidebar)',
-    'Cabeçalho / Layout Responsivo',
-    'Sincronização Automática na Nuvem',
-    'Desempenho / Outro',
-  ],
+'Solicitações Pendentes': [
+   'Listagem e Filtro de Demandas',
+   'Roteamento para Redação ou Design',
+   'Solicitações Arquivadas / Restauração',
+   'Exportação em PDF',
+   'Geral da Página',
+ ],
+'Redação e Produção': [
+   'Seleção de Formatos (Notícia / Release / Cerimonial)',
+   'Entrada de Pauta / Upload de Documentos',
+   'Geração com IA / Motor IA',
+   'Editor de Texto e Formatação',
+   'Exportação Word (.docx) / ZIP',
+   'Histórico de Rascunhos (Rodapé)',
+   'Registrar Entrega no Planejamento',
+   'Geral da Página',
+ ],
+'Estúdio Criativo (Design)': [
+   'Entrada de Briefing / Pré-preenchimento',
+   'Hierarquia de Texto para Camadas',
+   'Ficha Técnica (Photoshop / Illustrator / Canva)',
+   'Conceito Visual e Prompts Firefly',
+   'Checklist da Régua de Logos e Parceiros',
+   'Geral da Página',
+ ],
+'Base de Conhecimento': [
+   'Estrutura Administrativa e Organograma da CRSC',
+   'Notícia / Release',
+   'Cerimonial (Subtipos)',
+   'Artes / Design',
+   'Manual Geral e Autoridades',
+   'Anexos de Referência',
+   'Geral da Página',
+ ],
+'Painel Geral 2027': [
+   'Mês de Referência e Cards KPI',
+   'Ações para este Mês',
+   'Impressão Seletiva de Ações',
+   'Progresso Geral das 10 Metas',
+   'Modais de Detalhes',
+   'Geral da Página',
+ ],
+'Metas e Ações': [
+   'Lista das 10 Metas Estratégicas',
+   'Tabela de Ações / Status / Nova Ação',
+   'Modais de Execução e Edição',
+   'Demandas Extraordinárias',
+   'Geral da Página',
+ ],
+'Registro de Atividades': [
+   'Diário Rápido (Entrada em Lote)',
+   'Demandas Pendentes de Classificação (Caixa de Entrada)',
+   'Identificação de Meta com IA / Classificação em Lote',
+   'Registro Vinculado a Meta/Ação',
+   'Entregas Contabilizadas',
+   'Geral da Página',
+ ],
+ Relatórios: [
+   'Relatório Gerencial Consolidado',
+   'Cards de Indicadores / Modais',
+   'Relatório Individual / Circunstanciado',
+   'Upload de Evidências / Assinatura',
+   'Exportação Word (.docx) / PDF',
+   'Geral da Página',
+ ],
+ Configurações: [
+   'Sincronização Google Sheets (Apps Script)',
+   'Chaves de API e Roteamento de IA',
+   'Backup / Restauração JSON',
+   'Geral da Página',
+ ],
+ Geral: [
+   'Barra Lateral (Sidebar)',
+   'Cabeçalho / Layout Responsivo',
+   'Sincronização Automática na Nuvem',
+   'Desempenho / Outro',
+ ],
 };
 
 const PAGE_OPTIONS = Object.keys(PAGE_SECTIONS_MAP);
 
 const RECORD_TYPES: Array<{
-  id: SupportRecordType;
-  icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
+ id: SupportRecordType;
+ icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
 }> = [
-  { id: 'Erro / Falha Técnica', icon: Bug },
-  { id: 'Sugestão de Melhoria', icon: Lightbulb },
-  { id: 'Ajuste de Texto / Regra', icon: SlidersHorizontal },
+ { id: 'Erro / Falha Técnica', icon: Bug },
+ { id: 'Sugestão de Melhoria', icon: Lightbulb },
+ { id: 'Ajuste de Texto / Regra', icon: SlidersHorizontal },
 ];
 
 const STATUS_OPTIONS: SupportRecordStatus[] = ['Pendente', 'Em Análise', 'Concluído'];
 
 function formatDateTimeBr(isoStr: string): string {
-  try {
+ try {
     const d = new Date(isoStr);
     if (Number.isNaN(d.getTime())) return isoStr;
     return d.toLocaleString('pt-BR', {
@@ -135,40 +135,40 @@ function formatDateTimeBr(isoStr: string): string {
       hour: '2-digit',
       minute: '2-digit',
     });
-  } catch {
+ } catch {
     return isoStr;
-  }
+ }
 }
 
 export const SupportFeedbackPage: React.FC<SupportFeedbackPageProps> = ({
-  apontamentos,
-  currentUser,
-  hasAppsScriptUrl,
-  onAddRecord,
-  onUpdateStatus,
-  onDeleteRecord,
+ apontamentos,
+ currentUser,
+ hasAppsScriptUrl,
+ onAddRecord,
+ onUpdateStatus,
+ onDeleteRecord,
 }) => {
-  const [recordType, setRecordType] = useState<SupportRecordType>('Sugestão de Melhoria');
-  const [selectedPage, setSelectedPage] = useState<string>(PAGE_OPTIONS[0]);
-  const [selectedSection, setSelectedSection] = useState<string>(
+ const [recordType, setRecordType] = useState<SupportRecordType>('Sugestão de Melhoria');
+ const [selectedPage, setSelectedPage] = useState<string>(PAGE_OPTIONS[0]);
+ const [selectedSection, setSelectedSection] = useState<string>(
     PAGE_SECTIONS_MAP[PAGE_OPTIONS[0]][0]
-  );
-  const [description, setDescription] = useState<string>('');
-  const [author, setAuthor] = useState<string>(
+ );
+ const [description, setDescription] = useState<string>('');
+ const [author, setAuthor] = useState<string>(
     () => currentUser?.nomeCompleto || loadReportSignature().serverName || ''
-  );
-  const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null);
-  const [statusFilter, setStatusFilter] = useState<'all' | SupportRecordStatus>('all');
+ );
+ const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null);
+ const [statusFilter, setStatusFilter] = useState<'all'| SupportRecordStatus>('all');
 
-  const availableSections = PAGE_SECTIONS_MAP[selectedPage] || ['Geral da Página'];
+ const availableSections = PAGE_SECTIONS_MAP[selectedPage] || ['Geral da Página'];
 
-  const handlePageChange = (nextPage: string) => {
+ const handlePageChange = (nextPage: string) => {
     setSelectedPage(nextPage);
     const nextSections = PAGE_SECTIONS_MAP[nextPage] || ['Geral da Página'];
     setSelectedSection(nextSections[0]);
-  };
+ };
 
-  const handleSubmit = (e: React.FormEvent) => {
+ const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!description.trim()) return;
 
@@ -191,19 +191,19 @@ export const SupportFeedbackPage: React.FC<SupportFeedbackPageProps> = ({
         : 'Apontamento registrado localmente com sucesso.'
     );
     setTimeout(() => setFeedbackMsg(null), 4000);
-  };
+ };
 
-  const supportOnlyRecords = useMemo(
+ const supportOnlyRecords = useMemo(
     () => apontamentos.filter((item) => !item.isRegraBase),
     [apontamentos]
-  );
+ );
 
-  const filteredRecords = useMemo(() => {
+ const filteredRecords = useMemo(() => {
     if (statusFilter === 'all') return supportOnlyRecords;
     return supportOnlyRecords.filter((item) => item.status === statusFilter);
-  }, [supportOnlyRecords, statusFilter]);
+ }, [supportOnlyRecords, statusFilter]);
 
-  const counts = useMemo(
+ const counts = useMemo(
     () => ({
       total: supportOnlyRecords.length,
       pendente: supportOnlyRecords.filter((a) => a.status === 'Pendente').length,
@@ -211,23 +211,23 @@ export const SupportFeedbackPage: React.FC<SupportFeedbackPageProps> = ({
       concluido: supportOnlyRecords.filter((a) => a.status === 'Concluído').length,
     }),
     [supportOnlyRecords]
-  );
+ );
 
-  return (
+ return (
     <div className="space-y-6 max-w-5xl">
       {/* Page Header */}
-      <div className="bg-white rounded-xl border border-[#E7E5E4] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="bg-white rounded border border-zinc-200 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h2 className="text-lg font-semibold text-[#1C1917] flex items-center gap-2">
+          <h2 className="text-lg font-semibold text-zinc-900 flex items-center gap-2">
             <MessageSquarePlus className="w-5 h-5 text-[#4C1D24]" strokeWidth={1.75} />
             <span>Aprimoramento e Suporte</span>
           </h2>
-          <p className="text-xs text-[#57534E] mt-1">
+          <p className="text-xs text-zinc-500 mt-1">
             Canal interno da equipe Ecom para registrar erros técnicos, sugestões de melhoria e ajustes de regras ou textos do aplicativo.
           </p>
         </div>
 
-        <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#E7E5E4] bg-[#F8F7F6] text-[11px] font-medium text-[#57534E] shrink-0">
+        <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-sm border border-zinc-200 bg-[#FAFAFA] text-[11px] font-medium text-zinc-500 shrink-0">
           <CloudCheck className="w-3.5 h-3.5 text-[#854D0E]" strokeWidth={1.75} />
           <span>
             {hasAppsScriptUrl
@@ -240,19 +240,19 @@ export const SupportFeedbackPage: React.FC<SupportFeedbackPageProps> = ({
       {/* Registration Form */}
       <form
         onSubmit={handleSubmit}
-        className="bg-white rounded-xl border border-[#E7E5E4] p-6 space-y-5"
+        className="bg-white rounded border border-zinc-200 p-6 space-y-5"
       >
-        <div className="border-b border-[#E7E5E4] pb-3">
-          <h3 className="text-sm font-semibold text-[#1C1917]">
+        <div className="border-b border-zinc-200 pb-3">
+          <h3 className="text-sm font-semibold text-zinc-900">
             Registrar Novo Apontamento
           </h3>
-          <p className="text-xs text-[#57534E] mt-0.5">
+          <p className="text-xs text-zinc-500 mt-0.5">
             Indique o tipo de ocorrência, o local exato no sistema e descreva o que aconteceu ou o ajuste desejado.
           </p>
         </div>
 
         {feedbackMsg && (
-          <div className="p-3 rounded-lg border border-emerald-200 bg-emerald-50 text-xs font-medium text-emerald-800 flex items-center gap-2">
+          <div className="p-3 rounded-sm border border-emerald-200 bg-emerald-50 text-xs font-medium text-emerald-800 flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 shrink-0" strokeWidth={1.75} />
             <span>{feedbackMsg}</span>
           </div>
@@ -260,7 +260,7 @@ export const SupportFeedbackPage: React.FC<SupportFeedbackPageProps> = ({
 
         {/* 1. Segmented Type Selector */}
         <div className="space-y-1.5">
-          <label className="text-xs font-semibold text-[#1C1917] block">
+          <label className="text-xs font-semibold text-zinc-900 block">
             1. Tipo de Registro
           </label>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
@@ -272,10 +272,10 @@ export const SupportFeedbackPage: React.FC<SupportFeedbackPageProps> = ({
                   key={opt.id}
                   type="button"
                   onClick={() => setRecordType(opt.id)}
-                  className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-lg border text-xs font-semibold transition-colors cursor-pointer ${
+                  className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-sm border text-xs font-semibold transition-colors cursor-pointer ${
                     active
                       ? 'bg-[#4C1D24] text-white border-[#4C1D24]'
-                      : 'bg-[#F8F7F6] text-[#57534E] border-[#E7E5E4] hover:border-[#854D0E]/60 hover:text-[#1C1917]'
+                      : 'bg-[#FAFAFA] text-zinc-500 border-zinc-200 hover:border-[#854D0E]/60 hover:text-zinc-900'
                   }`}
                 >
                   <Icon className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
@@ -288,19 +288,19 @@ export const SupportFeedbackPage: React.FC<SupportFeedbackPageProps> = ({
 
         {/* 2. Cascading Location Selectors */}
         <div className="space-y-1.5">
-          <label className="text-xs font-semibold text-[#1C1917] flex items-center gap-1.5">
+          <label className="text-xs font-semibold text-zinc-900 flex items-center gap-1.5">
             <MapPin className="w-3.5 h-3.5 text-[#854D0E]" strokeWidth={1.75} />
             <span>2. Localização no Sistema</span>
           </label>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <div className="space-y-1">
-              <span className="text-[11px] font-medium text-[#57534E] block">
+              <span className="text-[11px] font-medium text-zinc-500 block">
                 Módulo / Página
               </span>
               <select
                 value={selectedPage}
                 onChange={(e) => handlePageChange(e.target.value)}
-                className="w-full p-2.5 text-xs font-medium text-[#1C1917] bg-white border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E]"
+                className="w-full p-2.5 text-xs font-medium text-zinc-900 bg-white border border-zinc-200 rounded-sm focus:outline-none focus:ring-1 focus:border-[#4C1D24] focus:ring-[#4C1D24]"
               >
                 {PAGE_OPTIONS.map((pageName) => (
                   <option key={pageName} value={pageName}>
@@ -311,13 +311,13 @@ export const SupportFeedbackPage: React.FC<SupportFeedbackPageProps> = ({
             </div>
 
             <div className="space-y-1">
-              <span className="text-[11px] font-medium text-[#57534E] block">
+              <span className="text-[11px] font-medium text-zinc-500 block">
                 Aba / Seção Específica
               </span>
               <select
                 value={selectedSection}
                 onChange={(e) => setSelectedSection(e.target.value)}
-                className="w-full p-2.5 text-xs font-medium text-[#1C1917] bg-white border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E]"
+                className="w-full p-2.5 text-xs font-medium text-zinc-900 bg-white border border-zinc-200 rounded-sm focus:outline-none focus:ring-1 focus:border-[#4C1D24] focus:ring-[#4C1D24]"
               >
                 {availableSections.map((secName) => (
                   <option key={secName} value={secName}>
@@ -331,7 +331,7 @@ export const SupportFeedbackPage: React.FC<SupportFeedbackPageProps> = ({
 
         {/* 3. Detailed Description */}
         <div className="space-y-1.5">
-          <label htmlFor="support-description" className="text-xs font-semibold text-[#1C1917] block">
+          <label htmlFor="support-description" className="text-xs font-semibold text-zinc-900 block">
             3. Descrição Detalhada
           </label>
           <textarea
@@ -341,7 +341,7 @@ export const SupportFeedbackPage: React.FC<SupportFeedbackPageProps> = ({
             value={description}
             onChange={(e) => setDescription(e.target.value)}
             placeholder="Descreva com clareza o erro encontrado, a melhoria sugerida ou a alteração de texto/regra necessária..."
-            className="w-full p-3 text-xs text-[#1C1917] bg-white border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E] leading-relaxed"
+            className="w-full p-3 text-xs text-zinc-900 bg-white border border-zinc-200 rounded-sm focus:outline-none focus:ring-1 focus:border-[#4C1D24] focus:ring-[#4C1D24] leading-relaxed"
           />
         </div>
 
@@ -350,7 +350,7 @@ export const SupportFeedbackPage: React.FC<SupportFeedbackPageProps> = ({
           <div className="space-y-1.5 w-full sm:w-72">
             <label
               htmlFor="support-author"
-              className="text-xs font-semibold text-[#1C1917] flex items-center gap-1.5"
+              className="text-xs font-semibold text-zinc-900 flex items-center gap-1.5"
             >
               <User className="w-3.5 h-3.5 text-[#854D0E]" strokeWidth={1.75} />
               <span>4. Autor / Servidor (Opcional)</span>
@@ -361,14 +361,14 @@ export const SupportFeedbackPage: React.FC<SupportFeedbackPageProps> = ({
               value={author}
               onChange={(e) => setAuthor(e.target.value)}
               placeholder="Nome do servidor"
-              className="w-full p-2.5 text-xs text-[#1C1917] bg-white border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E]"
+              className="w-full p-2.5 text-xs text-zinc-900 bg-white border border-zinc-200 rounded-sm focus:outline-none focus:ring-1 focus:border-[#4C1D24] focus:ring-[#4C1D24]"
             />
           </div>
 
           <button
             type="submit"
             disabled={!description.trim()}
-            className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg text-xs font-semibold bg-[#4C1D24] hover:bg-[#632630] text-white transition-colors disabled:opacity-50 cursor-pointer shrink-0"
+            className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-sm text-xs font-semibold bg-[#4C1D24] hover:bg-[#3A151B] text-white transition-colors disabled:opacity-50 cursor-pointer shrink-0"
           >
             <Send className="w-3.5 h-3.5" strokeWidth={1.75} />
             <span>Enviar Apontamento</span>
@@ -377,19 +377,19 @@ export const SupportFeedbackPage: React.FC<SupportFeedbackPageProps> = ({
       </form>
 
       {/* History List */}
-      <section className="bg-white rounded-xl border border-[#E7E5E4] overflow-hidden">
-        <div className="px-6 py-4 border-b border-[#E7E5E4] bg-[#F8F7F6] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <section className="bg-white rounded border border-zinc-200 overflow-hidden">
+        <div className="px-6 py-4 border-b border-zinc-200 bg-[#FAFAFA] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <h3 className="text-sm font-semibold text-[#1C1917]">
+            <h3 className="text-sm font-semibold text-zinc-900">
               Histórico de Apontamentos ({counts.total})
             </h3>
-            <p className="text-[11px] text-[#57534E] mt-0.5">
+            <p className="text-[11px] text-zinc-500 mt-0.5">
               {counts.pendente} pendente(s) · {counts.emAnalise} em análise · {counts.concluido}{' '}
               concluído(s)
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1 p-1 bg-white rounded-lg border border-[#E7E5E4]">
+          <div className="flex flex-wrap items-center gap-1 p-1 bg-white rounded-sm border border-zinc-200">
             {(
               [
                 { id: 'all', label: 'Todos' },
@@ -405,7 +405,7 @@ export const SupportFeedbackPage: React.FC<SupportFeedbackPageProps> = ({
                 className={`px-2.5 py-1 rounded text-[11px] font-semibold transition-colors cursor-pointer ${
                   statusFilter === f.id
                     ? 'bg-[#4C1D24] text-white'
-                    : 'text-[#57534E] hover:text-[#1C1917]'
+                    : 'text-zinc-500 hover:text-zinc-900'
                 }`}
               >
                 {f.label}
@@ -415,24 +415,24 @@ export const SupportFeedbackPage: React.FC<SupportFeedbackPageProps> = ({
         </div>
 
         {filteredRecords.length === 0 ? (
-          <div className="p-10 text-center text-xs text-[#57534E]">
+          <div className="p-10 text-center text-xs text-zinc-500">
             Nenhum apontamento encontrado neste filtro.
           </div>
         ) : (
-          <div className="divide-y divide-[#E7E5E4]">
+          <div className="divide-y divide-zinc-200">
             {filteredRecords.map((item) => (
               <div
                 key={item.id}
-                className="p-5 flex flex-col md:flex-row md:items-start justify-between gap-4 hover:bg-[#F8F7F6]/60 transition-colors"
+                className="p-5 flex flex-col md:flex-row md:items-start justify-between gap-4 hover:bg-[#FAFAFA]/60 transition-colors"
               >
                 <div className="space-y-2 min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2 text-[11px]">
-                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-md border border-[#854D0E]/40 bg-[#FBF7EE] font-semibold text-[#4C1D24]">
+                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-sm border border-[#854D0E]/40 bg-[#FBF7EE] font-semibold text-[#4C1D24]">
                       {item.type}
                     </span>
 
                     <span
-                      className={`inline-flex items-center px-2.5 py-0.5 rounded-full border text-[11px] font-semibold ${getStatusBadgeClasses(
+                      className={`inline-flex items-center px-2.5 py-0.5 rounded-sm border text-[11px] font-semibold ${getStatusBadgeClasses(
                         item.status
                       )}`}
                     >
@@ -445,25 +445,25 @@ export const SupportFeedbackPage: React.FC<SupportFeedbackPageProps> = ({
                     </span>
 
                     {item.author && (
-                      <span className="inline-flex items-center gap-1 text-[#57534E]">
+                      <span className="inline-flex items-center gap-1 text-zinc-500">
                         <User className="w-3 h-3" strokeWidth={1.75} />
                         <span>{item.author}</span>
                       </span>
                     )}
                   </div>
 
-                  <div className="text-[11px] font-semibold text-[#57534E]">
-                    Local: <span className="text-[#1C1917]">{item.page}</span> ·{' '}
+                  <div className="text-[11px] font-semibold text-zinc-500">
+                    Local: <span className="text-zinc-900">{item.page}</span> ·{' '}
                     <span className="text-[#4C1D24]">{item.section}</span>
                   </div>
 
-                  <p className="text-xs text-[#1C1917] leading-relaxed whitespace-pre-wrap">
+                  <p className="text-xs text-zinc-900 leading-relaxed whitespace-pre-wrap">
                     {item.description}
                   </p>
                   {item.criadoPor && (
-                    <p className="text-[11px] text-[#57534E]">
+                    <p className="text-[11px] text-zinc-500">
                       Registrado por:{' '}
-                      <span className="font-medium text-[#1C1917]">
+                      <span className="font-medium text-zinc-900">
                         {extractFirstNameLabel(item.criadoPor)}
                       </span>
                       {item.dataHoraAcao ? ` · ${item.dataHoraAcao}` : ''}
@@ -479,12 +479,12 @@ export const SupportFeedbackPage: React.FC<SupportFeedbackPageProps> = ({
                       onUpdateStatus(item.id, e.target.value as SupportRecordStatus)
                     }
                     aria-label="Alterar status do apontamento"
-                    className={`px-3 py-1.5 text-[11px] font-semibold border rounded-full focus:outline-none focus:ring-1 focus:ring-[#854D0E] cursor-pointer ${getStatusBadgeClasses(
+                    className={`px-3 py-1.5 text-[11px] font-semibold border rounded-sm focus:outline-none focus:ring-1 focus:border-[#4C1D24] focus:ring-[#4C1D24] cursor-pointer ${getStatusBadgeClasses(
                       item.status
                     )}`}
                   >
                     {STATUS_OPTIONS.map((st) => (
-                      <option key={st} value={st} className="bg-white text-[#1C1917]">
+                      <option key={st} value={st} className="bg-white text-zinc-900">
                         {st}
                       </option>
                     ))}
@@ -493,7 +493,7 @@ export const SupportFeedbackPage: React.FC<SupportFeedbackPageProps> = ({
                   <button
                     type="button"
                     onClick={() => onDeleteRecord(item.id)}
-                    className="p-1.5 rounded-lg text-[#57534E] hover:text-[#991B1B] hover:bg-red-50 cursor-pointer"
+                    className="p-1.5 rounded-sm text-zinc-500 hover:text-[#991B1B] hover:bg-red-50 cursor-pointer"
                     title="Excluir apontamento"
                     aria-label="Excluir apontamento"
                   >
@@ -506,5 +506,5 @@ export const SupportFeedbackPage: React.FC<SupportFeedbackPageProps> = ({
         )}
       </section>
     </div>
-  );
+ );
 };

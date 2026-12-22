@@ -70,7 +70,7 @@ export function getStatusBadgeClasses(status: string): string {
   }
 
   // Não iniciada (default neutral)
-  return 'bg-stone-100 text-stone-700 border-stone-300';
+  return 'bg-zinc-100 text-zinc-700 border-zinc-300';
 }
 
 export function getStatusDotClass(status: string): string {
@@ -109,5 +109,5 @@ export function getStatusDotClass(status: string): string {
     return 'bg-red-600';
   }
 
-  return 'bg-stone-500';
+  return 'bg-zinc-500';
 }

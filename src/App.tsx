@@ -3,200 +3,200 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { Menu, Clock, ArrowRight } from 'lucide-react';
-import { Sidebar } from './components/Sidebar';
-import { LoginScreen } from './components/LoginScreen';
-import { PendingRequestsPage } from './components/PendingRequestsPage';
-import { ProductionPage, PrefillProductionRequest } from './components/ProductionPage';
-import { DesignStudioPage, PrefillDesignRequest } from './components/DesignStudioPage';
-import { KnowledgeBasePage, MainKnowledgeTab } from './components/KnowledgeBasePage';
-import { PlanningDashboardPage } from './components/PlanningDashboardPage';
-import { PlanningGoalsPage } from './components/PlanningGoalsPage';
-import { PlanningRegisterPage, RegisterTab } from './components/PlanningRegisterPage';
-import { PlanningReportsPage } from './components/PlanningReportsPage';
-import { AdminManagementPage, AdminTab } from './components/AdminManagementPage';
-import { SupportFeedbackPage } from './components/SupportFeedbackPage';
-import { SettingsPage } from './components/SettingsPage';
-import { RegisterDeliveryModal } from './components/RegisterDeliveryModal';
-import { ProfileModal } from './components/ProfileModal';
+import React, { useState, useEffect, useRef, useCallback } from'react';
+import { Menu, Clock, ArrowRight } from'lucide-react';
+import { Sidebar } from'./components/Sidebar';
+import { LoginScreen } from'./components/LoginScreen';
+import { PendingRequestsPage } from'./components/PendingRequestsPage';
+import { ProductionPage, PrefillProductionRequest } from'./components/ProductionPage';
+import { DesignStudioPage, PrefillDesignRequest } from'./components/DesignStudioPage';
+import { KnowledgeBasePage, MainKnowledgeTab } from'./components/KnowledgeBasePage';
+import { PlanningDashboardPage } from'./components/PlanningDashboardPage';
+import { PlanningGoalsPage } from'./components/PlanningGoalsPage';
+import { PlanningRegisterPage, RegisterTab } from'./components/PlanningRegisterPage';
+import { PlanningReportsPage } from'./components/PlanningReportsPage';
+import { AdminManagementPage, AdminTab } from'./components/AdminManagementPage';
+import { SupportFeedbackPage } from'./components/SupportFeedbackPage';
+import { SettingsPage } from'./components/SettingsPage';
+import { RegisterDeliveryModal } from'./components/RegisterDeliveryModal';
+import { ProfileModal } from'./components/ProfileModal';
 import {
-  NavPage,
-  FormatType,
-  KnowledgeBase,
-  KnowledgeRuleFieldKey,
-  DraftHistoryItem,
-  CloudSyncStatus,
-  Goal2027,
-  GoalAction2027,
-  PlanningRegistros2027,
-  ActivityRecord2027,
-  QuickDiaryItem2027,
-  ExtraordinaryDemand2027,
-  ValidationStatus,
-  SupportRecord,
-  SupportRecordStatus,
-  PendingRequestItem,
-  SystemUser,
-  UserSession,
-  UserProfileRole,
-  UserStatus,
-  AuditLogCategory,
-  AuditLogEntry,
-  DeletedAuditPayload,
-} from './types';
+ NavPage,
+ FormatType,
+ KnowledgeBase,
+ KnowledgeRuleFieldKey,
+ DraftHistoryItem,
+ CloudSyncStatus,
+ Goal2027,
+ GoalAction2027,
+ PlanningRegistros2027,
+ ActivityRecord2027,
+ QuickDiaryItem2027,
+ ExtraordinaryDemand2027,
+ ValidationStatus,
+ SupportRecord,
+ SupportRecordStatus,
+ PendingRequestItem,
+ SystemUser,
+ UserSession,
+ UserProfileRole,
+ UserStatus,
+ AuditLogCategory,
+ AuditLogEntry,
+ DeletedAuditPayload,
+} from'./types';
 import {
-  applyKnowledgeRuleToBase,
-  getKnowledgeRuleFieldLabel,
-} from './constants/knowledgeRuleFields';
+ applyKnowledgeRuleToBase,
+ getKnowledgeRuleFieldLabel,
+} from'./constants/knowledgeRuleFields';
 import {
-  loadKnowledgeBase,
-  saveKnowledgeBase,
-  mergeKnowledgeBaseWithDefaults,
-  loadDraftHistory,
-  saveDraftHistory,
-  addDraftToHistory,
-  removeDraftFromHistory,
-  loadGoals2027,
-  saveGoals2027,
-  normalizeGoals2027,
-  loadRegistros2027,
-  saveRegistros2027,
-  normalizeRegistros2027,
-  loadApontamentos,
-  saveApontamentos,
-  normalizeApontamentos,
-  loadSolicitacoes,
-  saveSolicitacoes,
-  loadSolicitacoesArquivadas,
-  saveSolicitacoesArquivadas,
-  normalizeSolicitacoes,
-  loadUsuarios,
-  saveUsuarios,
-  normalizeUsuarios,
-  loadAuditoria,
-  saveAuditoria,
-  normalizeAuditoria,
-  loadUserSession,
-  saveUserSession,
-  clearUserSession,
-  getTodayBrDate,
-  saveReportSignature,
-} from './services/storageService';
+ loadKnowledgeBase,
+ saveKnowledgeBase,
+ mergeKnowledgeBaseWithDefaults,
+ loadDraftHistory,
+ saveDraftHistory,
+ addDraftToHistory,
+ removeDraftFromHistory,
+ loadGoals2027,
+ saveGoals2027,
+ normalizeGoals2027,
+ loadRegistros2027,
+ saveRegistros2027,
+ normalizeRegistros2027,
+ loadApontamentos,
+ saveApontamentos,
+ normalizeApontamentos,
+ loadSolicitacoes,
+ saveSolicitacoes,
+ loadSolicitacoesArquivadas,
+ saveSolicitacoesArquivadas,
+ normalizeSolicitacoes,
+ loadUsuarios,
+ saveUsuarios,
+ normalizeUsuarios,
+ loadAuditoria,
+ saveAuditoria,
+ normalizeAuditoria,
+ loadUserSession,
+ saveUserSession,
+ clearUserSession,
+ getTodayBrDate,
+ saveReportSignature,
+} from'./services/storageService';
 import {
-  buildSessionFromUser,
-  createBootstrapAdminUser,
-  formatUserAttribution,
-  getCurrentActionDateTimeBr,
-  getTodayBrDateFormatted,
-  hashUserPassword,
-  verifyUserPassword,
-  isAdminOrMaster,
-  isMasterUser,
-} from './utils/authUtils';
-import { extractMonthFromRecord } from './utils/dateUtils';
+ buildSessionFromUser,
+ createBootstrapAdminUser,
+ formatUserAttribution,
+ getCurrentActionDateTimeBr,
+ getTodayBrDateFormatted,
+ hashUserPassword,
+ verifyUserPassword,
+ isAdminOrMaster,
+ isMasterUser,
+} from'./utils/authUtils';
+import { extractMonthFromRecord } from'./utils/dateUtils';
 import {
-  DEFAULT_GAS_URL,
-  pullAllFromSheets,
-  pushAllToSheets,
-} from './services/sheetsSyncService';
+ DEFAULT_GAS_URL,
+ pullAllFromSheets,
+ pushAllToSheets,
+} from'./services/sheetsSyncService';
 
 const EMPTY_CONTENTS: Record<FormatType, string> = {
-  noticia: '',
-  release: '',
-  cerimonial: '',
+ noticia: '',
+ release: '',
+ cerimonial: '',
 };
 
 function inferDefaultGoalAndAction(formatType: FormatType, title: string): {
-  goalId: string;
-  actionId: string;
+ goalId: string;
+ actionId: string;
 } {
-  const lower = title.toLowerCase();
-  if (formatType === 'cerimonial') {
+ const lower = title.toLowerCase();
+ if (formatType === 'cerimonial') {
     if (lower.includes('jornada') || lower.includes('mutirão') || lower.includes('mutirao')) {
       return { goalId: 'meta_04', actionId: 'm04_a02' };
     }
     return { goalId: 'meta_05', actionId: 'm05_a05' };
-  }
-  if (formatType === 'release') {
+ }
+ if (formatType === 'release') {
     if (lower.includes('inaugura') || lower.includes('procap') || lower.includes('oficina')) {
       return { goalId: 'meta_05', actionId: 'm05_a04' };
     }
     return { goalId: 'meta_01', actionId: 'm01_a01' };
-  }
-  // Notícia
-  if (lower.includes('inaugura') || lower.includes('procap')) {
+ }
+ // Notícia
+ if (lower.includes('inaugura') || lower.includes('procap')) {
     return { goalId: 'meta_05', actionId: 'm05_a07' };
-  }
-  if (lower.includes('jornada') || lower.includes('mutirão') || lower.includes('mutirao')) {
+ }
+ if (lower.includes('jornada') || lower.includes('mutirão') || lower.includes('mutirao')) {
     return { goalId: 'meta_04', actionId: 'm04_a06' };
-  }
-  return { goalId: 'meta_01', actionId: 'm01_a01' };
+ }
+ return { goalId: 'meta_01', actionId: 'm01_a01' };
 }
 
 export default function App() {
-  const [initialSessionCheck] = useState(() => loadUserSession());
-  const [currentUser, setCurrentUser] = useState<UserSession | null>(
+ const [initialSessionCheck] = useState(() => loadUserSession());
+ const [currentUser, setCurrentUser] = useState<UserSession | null>(
     initialSessionCheck.session
-  );
-  const [sessionNotice, setSessionNotice] = useState<string | null>(
+ );
+ const [sessionNotice, setSessionNotice] = useState<string | null>(
     initialSessionCheck.expiredByDay
       ? 'Sua sessão diária expirou com a virada do dia. Faça login novamente.'
       : null
-  );
-  const currentUserRef = useRef<UserSession | null>(currentUser);
-  currentUserRef.current = currentUser;
+ );
+ const currentUserRef = useRef<UserSession | null>(currentUser);
+ currentUserRef.current = currentUser;
 
-  const [activePage, setActivePage] = useState<NavPage>('pending_requests');
-  const [mobileSidebarOpen, setMobileSidebarOpen] = useState<boolean>(false);
-  const [focusedGoalId, setFocusedGoalId] = useState<string | null>(null);
-  const [focusExtraordinarySection, setFocusExtraordinarySection] = useState<boolean>(false);
-  const [requestedRegisterTab, setRequestedRegisterTab] = useState<RegisterTab | undefined>(
+ const [activePage, setActivePage] = useState<NavPage>('pending_requests');
+ const [mobileSidebarOpen, setMobileSidebarOpen] = useState<boolean>(false);
+ const [focusedGoalId, setFocusedGoalId] = useState<string | null>(null);
+ const [focusExtraordinarySection, setFocusExtraordinarySection] = useState<boolean>(false);
+ const [requestedRegisterTab, setRequestedRegisterTab] = useState<RegisterTab | undefined>(
     undefined
-  );
-  const [prefillReportRequest, setPrefillReportRequest] = useState<{
+ );
+ const [prefillReportRequest, setPrefillReportRequest] = useState<{
     goalId: string;
     actionId: string;
     prefillTopics: string;
     timestamp: number;
-  } | null>(null);
-  const [prefillProductionRequest, setPrefillProductionRequest] =
+ } | null>(null);
+ const [prefillProductionRequest, setPrefillProductionRequest] =
     useState<PrefillProductionRequest | null>(null);
-  const [prefillDesignRequest, setPrefillDesignRequest] =
+ const [prefillDesignRequest, setPrefillDesignRequest] =
     useState<PrefillDesignRequest | null>(null);
-  const [requestedKnowledgeTab, setRequestedKnowledgeTab] = useState<{
+ const [requestedKnowledgeTab, setRequestedKnowledgeTab] = useState<{
     tab: MainKnowledgeTab;
     timestamp: number;
-  } | null>(null);
+ } | null>(null);
 
-  const [knowledgeBase, setKnowledgeBase] = useState<KnowledgeBase>(loadKnowledgeBase);
-  const [draftHistory, setDraftHistory] = useState<DraftHistoryItem[]>(loadDraftHistory);
-  const [goals2027, setGoals2027] = useState<Goal2027[]>(loadGoals2027);
-  const [registros2027, setRegistros2027] =
+ const [knowledgeBase, setKnowledgeBase] = useState<KnowledgeBase>(loadKnowledgeBase);
+ const [draftHistory, setDraftHistory] = useState<DraftHistoryItem[]>(loadDraftHistory);
+ const [goals2027, setGoals2027] = useState<Goal2027[]>(loadGoals2027);
+ const [registros2027, setRegistros2027] =
     useState<PlanningRegistros2027>(loadRegistros2027);
-  const [apontamentos, setApontamentos] = useState<SupportRecord[]>(loadApontamentos);
-  const [solicitacoes, setSolicitacoes] = useState<PendingRequestItem[]>(loadSolicitacoes);
-  const [solicitacoesArquivadas, setSolicitacoesArquivadas] = useState<PendingRequestItem[]>(
+ const [apontamentos, setApontamentos] = useState<SupportRecord[]>(loadApontamentos);
+ const [solicitacoes, setSolicitacoes] = useState<PendingRequestItem[]>(loadSolicitacoes);
+ const [solicitacoesArquivadas, setSolicitacoesArquivadas] = useState<PendingRequestItem[]>(
     loadSolicitacoesArquivadas
-  );
-  const [usuarios, setUsuarios] = useState<SystemUser[]>(() => {
+ );
+ const [usuarios, setUsuarios] = useState<SystemUser[]>(() => {
     const loaded = loadUsuarios();
     return loaded.length > 0 ? loaded : [];
-  });
-  const [auditoria, setAuditoria] = useState<AuditLogEntry[]>(loadAuditoria);
+ });
+ const [auditoria, setAuditoria] = useState<AuditLogEntry[]>(loadAuditoria);
 
-  const [isRefreshingSolicitacoes, setIsRefreshingSolicitacoes] = useState<boolean>(false);
-  const [isSyncingSheets, setIsSyncingSheets] = useState<boolean>(false);
-  const [isCloudLoaded, setIsCloudLoaded] = useState<boolean>(false);
-  const isCloudLoadedRef = useRef<boolean>(false);
-  const [cloudSyncStatus, setCloudSyncStatus] = useState<CloudSyncStatus>(() => {
+ const [isRefreshingSolicitacoes, setIsRefreshingSolicitacoes] = useState<boolean>(false);
+ const [isSyncingSheets, setIsSyncingSheets] = useState<boolean>(false);
+ const [isCloudLoaded, setIsCloudLoaded] = useState<boolean>(false);
+ const isCloudLoadedRef = useRef<boolean>(false);
+ const [cloudSyncStatus, setCloudSyncStatus] = useState<CloudSyncStatus>(() => {
     const initialKb = loadKnowledgeBase();
     const url = (initialKb.appsScriptUrl?.trim() || DEFAULT_GAS_URL).trim();
     return url.startsWith('https://') ? 'syncing' : 'unconfigured';
-  });
-  const [cloudSyncError, setCloudSyncError] = useState<string | null>(null);
+ });
+ const [cloudSyncError, setCloudSyncError] = useState<string | null>(null);
 
-  const latestDataRef = useRef({
+ const latestDataRef = useRef({
     knowledgeBase,
     goals2027,
     registros2027,
@@ -205,8 +205,8 @@ export default function App() {
     solicitacoesArquivadas,
     usuarios,
     auditoria,
-  });
-  latestDataRef.current = {
+ });
+ latestDataRef.current = {
     knowledgeBase,
     goals2027,
     registros2027,
@@ -215,46 +215,46 @@ export default function App() {
     solicitacoesArquivadas,
     usuarios,
     auditoria,
-  };
-  const autoSyncTimerRef = useRef<number | null>(null);
-  const syncSeqRef = useRef<number>(0);
-  const isSyncingSheetsRef = useRef<boolean>(false);
-  isSyncingSheetsRef.current = isSyncingSheets;
+ };
+ const autoSyncTimerRef = useRef<number | null>(null);
+ const syncSeqRef = useRef<number>(0);
+ const isSyncingSheetsRef = useRef<boolean>(false);
+ isSyncingSheetsRef.current = isSyncingSheets;
 
-  // Lifted multi-format editor state
-  const [selectedFormats, setSelectedFormats] = useState<FormatType[]>(['noticia']);
-  const [activeEditorFormat, setActiveEditorFormat] = useState<FormatType>('noticia');
-  const [editorContents, setEditorContents] = useState<Record<FormatType, string>>(EMPTY_CONTENTS);
-  const [editorMeta, setEditorMeta] = useState<
+ // Lifted multi-format editor state
+ const [selectedFormats, setSelectedFormats] = useState<FormatType[]>(['noticia']);
+ const [activeEditorFormat, setActiveEditorFormat] = useState<FormatType>('noticia');
+ const [editorContents, setEditorContents] = useState<Record<FormatType, string>>(EMPTY_CONTENTS);
+ const [editorMeta, setEditorMeta] = useState<
     Partial<Record<FormatType, { modelUsed?: string }>>
-  >({});
-  const [cerimonialAuthoritiesText, setCerimonialAuthoritiesText] = useState<string>('');
+ >({});
+ const [cerimonialAuthoritiesText, setCerimonialAuthoritiesText] = useState<string>('');
 
-  // Register Delivery Modal state
-  const [deliveryModalState, setDeliveryModalState] = useState<{
+ // Register Delivery Modal state
+ const [deliveryModalState, setDeliveryModalState] = useState<{
     isOpen: boolean;
     initialGoalId?: string;
     initialActionId?: string;
     initialTitle?: string;
-    initialContentType?: FormatType | 'outro';
+    initialContentType?: FormatType |'outro';
     initialObservations?: string;
-  }>({ isOpen: false });
-  const [isProfileModalOpen, setIsProfileModalOpen] = useState<boolean>(false);
-  const [requestedAdminTab, setRequestedAdminTab] = useState<{
+ }>({ isOpen: false });
+ const [isProfileModalOpen, setIsProfileModalOpen] = useState<boolean>(false);
+ const [requestedAdminTab, setRequestedAdminTab] = useState<{
     tab: AdminTab;
     timestamp: number;
-  } | null>(null);
+ } | null>(null);
 
-  useEffect(() => {
+ useEffect(() => {
     return () => {
       if (autoSyncTimerRef.current !== null) {
         window.clearTimeout(autoSyncTimerRef.current);
       }
     };
-  }, []);
+ }, []);
 
-  // Daily session expiration check (if midnight passes while tab stays open)
-  useEffect(() => {
+ // Daily session expiration check (if midnight passes while tab stays open)
+ useEffect(() => {
     const checkDailyRollover = () => {
       const session = currentUserRef.current;
       if (!session) return;
@@ -272,17 +272,17 @@ export default function App() {
       window.clearInterval(intervalId);
       window.removeEventListener('focus', checkDailyRollover);
     };
-  }, []);
+ }, []);
 
-  // Redirect non-admins away from admin_management
-  useEffect(() => {
+ // Redirect non-admins away from admin_management
+ useEffect(() => {
     if (activePage === 'admin_management' && !isAdminOrMaster(currentUser?.perfil)) {
       setActivePage('pending_requests');
     }
-  }, [activePage, currentUser]);
+ }, [activePage, currentUser]);
 
-  const performCloudPush = useCallback(async (seqAtDispatch?: number) => {
-    // Regra "Ler Antes de Salvar": proibição estrita de POST antes de concluir o GET inicial
+ const performCloudPush = useCallback(async (seqAtDispatch?: number) => {
+    // Regra"Ler Antes de Salvar": proibição estrita de POST antes de concluir o GET inicial
     if (!isCloudLoadedRef.current) {
       return;
     }
@@ -328,9 +328,9 @@ export default function App() {
     } finally {
       setIsSyncingSheets(false);
     }
-  }, []);
+ }, []);
 
-  const scheduleAutoSync = useCallback(
+ const scheduleAutoSync = useCallback(
     (overrideAppsScriptUrl?: string) => {
       // Proibição estrita: nunca disparar auto-sync (POST) enquanto isCloudLoaded for false
       if (!isCloudLoadedRef.current) {
@@ -369,9 +369,9 @@ export default function App() {
       }, 1500);
     },
     [performCloudPush]
-  );
+ );
 
-  const appendAuditLog = useCallback(
+ const appendAuditLog = useCallback(
     (
       acao: string,
       detalhes: string,
@@ -395,21 +395,21 @@ export default function App() {
       scheduleAutoSync();
     },
     [scheduleAutoSync]
-  );
+ );
 
-  const handlePageAuditLog = useCallback(
+ const handlePageAuditLog = useCallback(
     (acao: string, detalhes: string, categoria?: AuditLogCategory) => {
       appendAuditLog(acao, detalhes, undefined, undefined, categoria);
     },
     [appendAuditLog]
-  );
+ );
 
-  const getActionStamp = () => ({
+ const getActionStamp = () => ({
     criadoPor: formatUserAttribution(currentUserRef.current),
     dataHoraAcao: getCurrentActionDateTimeBr(),
-  });
+ });
 
-  const handleUpdateKnowledgeBase = (updatedKb: KnowledgeBase) => {
+ const handleUpdateKnowledgeBase = (updatedKb: KnowledgeBase) => {
     const stampedKb: KnowledgeBase = {
       ...updatedKb,
       ...getActionStamp(),
@@ -418,14 +418,14 @@ export default function App() {
     saveKnowledgeBase(stampedKb);
     latestDataRef.current = { ...latestDataRef.current, knowledgeBase: stampedKb };
     scheduleAutoSync(stampedKb.appsScriptUrl);
-  };
+ };
 
-  const handleApproveDirectRule = (params: {
+ const handleApproveDirectRule = (params: {
     campoDestino: KnowledgeRuleFieldKey;
     textoFormatado: string;
     textoOriginal: string;
     modelUsed?: string;
-  }) => {
+ }) => {
     if (!isAdminOrMaster(currentUserRef.current?.perfil)) return;
     const updatedKb = applyKnowledgeRuleToBase(
       latestDataRef.current.knowledgeBase,
@@ -446,27 +446,27 @@ export default function App() {
         ? `${params.textoFormatado.slice(0, 137)}...`
         : params.textoFormatado;
     appendAuditLog(
-      'Incorporação de Regra via IA',
+     'Incorporação de Regra via IA',
       `Regra incorporada em "${fieldLabel}"${
         params.modelUsed ? ` (IA: ${params.modelUsed})` : ''
       }: "${snippet}"`,
       undefined,
       undefined,
-      'base_usuarios'
+     'base_usuarios'
     );
-  };
+ };
 
-  const handleSubmitRuleSuggestion = (params: {
+ const handleSubmitRuleSuggestion = (params: {
     campoDestino: KnowledgeRuleFieldKey;
     textoFormatado: string;
     textoOriginal: string;
     modelUsed?: string;
-  }) => {
+ }) => {
     const nowIso = new Date().toISOString();
     const authorName =
       currentUserRef.current?.nomeCompleto ||
       currentUserRef.current?.usuario ||
-      'Servidor';
+     'Servidor';
     const fieldLabel = getKnowledgeRuleFieldLabel(params.campoDestino);
     const record: SupportRecord = {
       id: `regkb_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
@@ -500,19 +500,19 @@ export default function App() {
         ? `${params.textoFormatado.slice(0, 127)}...`
         : params.textoFormatado;
     appendAuditLog(
-      'Sugestão de Regra para Validação',
+     'Sugestão de Regra para Validação',
       `Sugestão enviada para "${fieldLabel}" (status: Aguardando Validação): "${snippet}"`,
       undefined,
       undefined,
-      'base_usuarios'
+     'base_usuarios'
     );
-  };
+ };
 
-  const handleAuthorizeRuleSuggestion = (params: {
+ const handleAuthorizeRuleSuggestion = (params: {
     recordId: string;
     campoDestino: KnowledgeRuleFieldKey;
     textoFormatado: string;
-  }) => {
+ }) => {
     if (!isAdminOrMaster(currentUserRef.current?.perfil)) return;
     const target = latestDataRef.current.apontamentos.find((a) => a.id === params.recordId);
 
@@ -545,15 +545,15 @@ export default function App() {
         ? `${params.textoFormatado.slice(0, 127)}...`
         : params.textoFormatado;
     appendAuditLog(
-      'Autorização de Regra na Base',
+     'Autorização de Regra na Base',
       `Sugestão${target?.author ? ` de ${target.author}` : ''} aprovada e incorporada em "${fieldLabel}": "${snippet}"`,
       undefined,
       undefined,
-      'base_usuarios'
+     'base_usuarios'
     );
-  };
+ };
 
-  const handleRejectRuleSuggestion = (recordId: string) => {
+ const handleRejectRuleSuggestion = (recordId: string) => {
     if (!isAdminOrMaster(currentUserRef.current?.perfil)) return;
     const target = latestDataRef.current.apontamentos.find((a) => a.id === recordId);
     const nextApontamentos = latestDataRef.current.apontamentos.filter(
@@ -569,15 +569,15 @@ export default function App() {
         ? getKnowledgeRuleFieldLabel(target.regraBase.campoDestino)
         : 'Base de Conhecimento');
     appendAuditLog(
-      'Recusa de Sugestão na Base',
+     'Recusa de Sugestão na Base',
       `Sugestão${target?.author ? ` de ${target.author}` : ''} destinada a "${fieldLabel}" foi recusada/descartada.`,
       undefined,
       undefined,
-      'base_usuarios'
+     'base_usuarios'
     );
-  };
+ };
 
-  const handleUpdateGoals2027 = (updatedGoals: Goal2027[]) => {
+ const handleUpdateGoals2027 = (updatedGoals: Goal2027[]) => {
     const prevGoals = latestDataRef.current.goals2027;
     const stamp = getActionStamp();
     const statusChanges: Array<{ goalNumber: string; code: string; title: string; from: string; to: string }> = [];
@@ -627,32 +627,32 @@ export default function App() {
       appendAuditLog('Alteração de Status de Ação', details, undefined, undefined, 'solicitacoes_metas');
     } else if (otherChanges.length > 0) {
       appendAuditLog(
-        'Edição de Meta / Ação',
+       'Edição de Meta / Ação',
         `Campos atualizados em: ${otherChanges.join(' | ')}`,
         undefined,
         undefined,
-        'solicitacoes_metas'
+       'solicitacoes_metas'
       );
     } else {
       scheduleAutoSync();
     }
-  };
+ };
 
-  const handleUpdateRegistros2027 = (updatedRegistros: PlanningRegistros2027) => {
+ const handleUpdateRegistros2027 = (updatedRegistros: PlanningRegistros2027) => {
     setRegistros2027(updatedRegistros);
     saveRegistros2027(updatedRegistros);
     latestDataRef.current = { ...latestDataRef.current, registros2027: updatedRegistros };
     scheduleAutoSync();
-  };
+ };
 
-  const handleUpdateApontamentos = (updatedApontamentos: SupportRecord[]) => {
+ const handleUpdateApontamentos = (updatedApontamentos: SupportRecord[]) => {
     setApontamentos(updatedApontamentos);
     saveApontamentos(updatedApontamentos);
     latestDataRef.current = { ...latestDataRef.current, apontamentos: updatedApontamentos };
     scheduleAutoSync();
-  };
+ };
 
-  const handleAddSupportRecord = (record: SupportRecord) => {
+ const handleAddSupportRecord = (record: SupportRecord) => {
     const stamp = getActionStamp();
     const stampedRecord: SupportRecord = {
       ...record,
@@ -665,15 +665,15 @@ export default function App() {
         ? `${stampedRecord.description.slice(0, 87)}...`
         : stampedRecord.description;
     appendAuditLog(
-      'Registro de Apontamento de Suporte',
+     'Registro de Apontamento de Suporte',
       `[${stampedRecord.type}] ${stampedRecord.page} · ${stampedRecord.section}: "${snippet}"`,
       undefined,
       undefined,
-      'base_usuarios'
+     'base_usuarios'
     );
-  };
+ };
 
-  const handleUpdateSupportStatus = (id: string, status: SupportRecordStatus) => {
+ const handleUpdateSupportStatus = (id: string, status: SupportRecordStatus) => {
     const nowIso = new Date().toISOString();
     const stamp = getActionStamp();
     const target = apontamentos.find((item) => item.id === id);
@@ -683,16 +683,16 @@ export default function App() {
     handleUpdateApontamentos(updated);
     if (target) {
       appendAuditLog(
-        'Atualização de Status de Apontamento',
+       'Atualização de Status de Apontamento',
         `[${target.type}] ${target.page} · ${target.section}: "${target.status}" -> "${status}"`,
         undefined,
         undefined,
-        'base_usuarios'
+       'base_usuarios'
       );
     }
-  };
+ };
 
-  const handleDeleteSupportRecord = (id: string) => {
+ const handleDeleteSupportRecord = (id: string) => {
     const target = apontamentos.find((item) => item.id === id);
     const nextList = apontamentos.filter((item) => item.id !== id);
     setApontamentos(nextList);
@@ -701,7 +701,7 @@ export default function App() {
     if (target) {
       const snippet = target.description.length > 90 ? `${target.description.slice(0, 87)}...` : target.description;
       appendAuditLog(
-        'Exclusão de Apontamento de Suporte',
+       'Exclusão de Apontamento de Suporte',
         `[${target.type}] ${target.page} · ${target.section}: "${snippet}"`,
         undefined,
         {
@@ -711,30 +711,30 @@ export default function App() {
           restauravel: true,
           item: { ...target },
         },
-        'exclusoes'
+       'exclusoes'
       );
     } else {
       scheduleAutoSync();
     }
-  };
+ };
 
-  const handleUpdateSolicitacoes = (updatedSolicitacoes: PendingRequestItem[]) => {
+ const handleUpdateSolicitacoes = (updatedSolicitacoes: PendingRequestItem[]) => {
     const normalized = normalizeSolicitacoes(updatedSolicitacoes);
     setSolicitacoes(normalized);
     saveSolicitacoes(normalized);
     latestDataRef.current = { ...latestDataRef.current, solicitacoes: normalized };
     scheduleAutoSync();
-  };
+ };
 
-  const handleUpdateSolicitacoesArquivadas = (updatedArchived: PendingRequestItem[]) => {
+ const handleUpdateSolicitacoesArquivadas = (updatedArchived: PendingRequestItem[]) => {
     const normalized = normalizeSolicitacoes(updatedArchived);
     setSolicitacoesArquivadas(normalized);
     saveSolicitacoesArquivadas(normalized);
     latestDataRef.current = { ...latestDataRef.current, solicitacoesArquivadas: normalized };
     scheduleAutoSync();
-  };
+ };
 
-  const handleAddManualSolicitacao = (newItem: PendingRequestItem) => {
+ const handleAddManualSolicitacao = (newItem: PendingRequestItem) => {
     const stampedItem: PendingRequestItem = {
       ...newItem,
       ...getActionStamp(),
@@ -747,15 +747,15 @@ export default function App() {
     saveSolicitacoes(nextPending);
     latestDataRef.current = { ...latestDataRef.current, solicitacoes: nextPending };
     appendAuditLog(
-      'Criação de Solicitação Manual',
-      `[${stampedItem.type}] "${stampedItem.subject}" (Recebida em: ${stampedItem.dataRecebimento || 'Data não informada'})`,
+     'Criação de Solicitação Manual',
+      `[${stampedItem.type}] "${stampedItem.subject}" (Recebida em: ${stampedItem.dataRecebimento || 'Data não informada' })`,
       undefined,
       undefined,
-      'solicitacoes_metas'
+     'solicitacoes_metas'
     );
-  };
+ };
 
-  const handleUpdateSolicitacao = (updatedItem: PendingRequestItem) => {
+ const handleUpdateSolicitacao = (updatedItem: PendingRequestItem) => {
     const stamp = getActionStamp();
     const nextPending = normalizeSolicitacoes(
       solicitacoes.map((item) =>
@@ -776,15 +776,15 @@ export default function App() {
     saveSolicitacoes(nextPending);
     latestDataRef.current = { ...latestDataRef.current, solicitacoes: nextPending };
     appendAuditLog(
-      'Edição de Solicitação',
+     'Edição de Solicitação',
       `[${updatedItem.type}] "${updatedItem.subject}" atualizada na fila de solicitações.`,
       undefined,
       undefined,
-      'solicitacoes_metas'
+     'solicitacoes_metas'
     );
-  };
+ };
 
-  const handleDeleteSolicitacao = (id: string) => {
+ const handleDeleteSolicitacao = (id: string) => {
     const target = solicitacoes.find((item) => item.id === id);
     const nextList = normalizeSolicitacoes(solicitacoes.filter((item) => item.id !== id));
     setSolicitacoes(nextList);
@@ -792,8 +792,8 @@ export default function App() {
     latestDataRef.current = { ...latestDataRef.current, solicitacoes: nextList };
     if (target) {
       appendAuditLog(
-        'Exclusão de Solicitação Pendente',
-        `[${target.type}] "${target.subject}" (Recebida em: ${target.dataRecebimento || 'Data não informada'})`,
+       'Exclusão de Solicitação Pendente',
+        `[${target.type}] "${target.subject}" (Recebida em: ${target.dataRecebimento || 'Data não informada' })`,
         undefined,
         {
           tipoRegistro: 'solicitacao_pendente',
@@ -802,14 +802,14 @@ export default function App() {
           restauravel: true,
           item: { ...target },
         },
-        'exclusoes'
+       'exclusoes'
       );
     } else {
       scheduleAutoSync();
     }
-  };
+ };
 
-  const handleDeleteSolicitacaoArquivada = (id: string) => {
+ const handleDeleteSolicitacaoArquivada = (id: string) => {
     const target = solicitacoesArquivadas.find((item) => item.id === id);
     const nextList = normalizeSolicitacoes(
       solicitacoesArquivadas.filter((item) => item.id !== id)
@@ -819,8 +819,8 @@ export default function App() {
     latestDataRef.current = { ...latestDataRef.current, solicitacoesArquivadas: nextList };
     if (target) {
       appendAuditLog(
-        'Exclusão de Solicitação Arquivada',
-        `[${target.type}] "${target.subject}" (Recebida em: ${target.dataRecebimento || 'Data não informada'})`,
+       'Exclusão de Solicitação Arquivada',
+        `[${target.type}] "${target.subject}" (Recebida em: ${target.dataRecebimento || 'Data não informada' })`,
         undefined,
         {
           tipoRegistro: 'solicitacao_arquivada',
@@ -829,14 +829,14 @@ export default function App() {
           restauravel: true,
           item: { ...target },
         },
-        'exclusoes'
+       'exclusoes'
       );
     } else {
       scheduleAutoSync();
     }
-  };
+ };
 
-  const handleArchiveSolicitacao = (id: string) => {
+ const handleArchiveSolicitacao = (id: string) => {
     const target = solicitacoes.find((item) => item.id === id);
     if (!target) return;
 
@@ -861,15 +861,15 @@ export default function App() {
       solicitacoesArquivadas: nextArchived,
     };
     appendAuditLog(
-      'Arquivamento de Solicitação (Concluída)',
+     'Arquivamento de Solicitação (Concluída)',
       `[${target.type}] "${target.subject}" marcada como concluída e movida para o arquivo.`,
       undefined,
       undefined,
-      'solicitacoes_metas'
+     'solicitacoes_metas'
     );
-  };
+ };
 
-  const handleRestoreSolicitacao = (id: string) => {
+ const handleRestoreSolicitacao = (id: string) => {
     const target = solicitacoesArquivadas.find((item) => item.id === id);
     if (!target) return;
 
@@ -894,19 +894,19 @@ export default function App() {
       solicitacoesArquivadas: nextArchived,
     };
     appendAuditLog(
-      'Restauração de Solicitação para a Fila',
+     'Restauração de Solicitação para a Fila',
       `[${target.type}] "${target.subject}" retornada do arquivo para a fila pendente.`,
       undefined,
       undefined,
-      'solicitacoes_metas'
+     'solicitacoes_metas'
     );
-  };
+ };
 
-  // User authentication & Admin CRUD handlers
-  const handleLogin = (
+ // User authentication & Admin CRUD handlers
+ const handleLogin = (
     loginInput: string,
     passwordInput: string
-  ): { ok: boolean; error?: string } => {
+ ): { ok: boolean; error?: string } => {
     const cleanLogin = loginInput.trim().toLowerCase();
     let pool = latestDataRef.current.usuarios;
     if (pool.length === 0) {
@@ -919,13 +919,13 @@ export default function App() {
 
     const found = pool.find((u) => u.usuario.toLowerCase() === cleanLogin);
     if (!found || !verifyUserPassword(passwordInput, found)) {
-      return { ok: false, error: 'Login ou senha inválidos.' };
+      return { ok: false, error: 'Login ou senha inválidos.'};
     }
     if (found.status === 'pendente') {
       return {
         ok: false,
         error:
-          'Seu cadastro está pendente de aprovação. Aguarde a liberação do administrador.',
+         'Seu cadastro está pendente de aprovação. Aguarde a liberação do administrador.',
       };
     }
     if (found.status === 'bloqueado') {
@@ -941,28 +941,28 @@ export default function App() {
     setSessionNotice(null);
     setActivePage('pending_requests');
     return { ok: true };
-  };
+ };
 
-  const handleLogout = () => {
+ const handleLogout = () => {
     clearUserSession();
     setCurrentUser(null);
     setIsProfileModalOpen(false);
     setActivePage('pending_requests');
-  };
+ };
 
-  const handleRequestAccess = (input: {
+ const handleRequestAccess = (input: {
     usuario: string;
     senha: string;
     nomeCompleto: string;
     nomeCreditos?: string;
     cargo: string;
     setor: string;
-  }): { ok: boolean; error?: string } => {
+ }): { ok: boolean; error?: string } => {
     if (!isCloudLoadedRef.current && cloudSyncStatus === 'error') {
       return {
         ok: false,
         error:
-          'Não foi possível conectar à planilha na nuvem. Clique em "Tentar Recarregar" antes de enviar sua solicitação.',
+         'Não foi possível conectar à planilha na nuvem. Clique em "Tentar Recarregar" antes de enviar sua solicitação.',
       };
     }
 
@@ -973,16 +973,16 @@ export default function App() {
     const cleanSetor = input.setor.trim() || 'Equipe de Comunicação CRSC';
 
     if (!cleanLogin || /\s/.test(cleanLogin)) {
-      return { ok: false, error: 'O login não pode ser vazio nem conter espaços.' };
+      return { ok: false, error: 'O login não pode ser vazio nem conter espaços.'};
     }
     if (input.senha.length < 4) {
-      return { ok: false, error: 'A senha deve ter no mínimo 4 dígitos/caracteres.' };
+      return { ok: false, error: 'A senha deve ter no mínimo 4 dígitos/caracteres.'};
     }
     if (!cleanName) {
-      return { ok: false, error: 'Informe seu nome completo.' };
+      return { ok: false, error: 'Informe seu nome completo.'};
     }
     if (!cleanCargo) {
-      return { ok: false, error: 'Informe seu cargo ou função.' };
+      return { ok: false, error: 'Informe seu cargo ou função.'};
     }
 
     const pool = latestDataRef.current.usuarios;
@@ -1012,16 +1012,16 @@ export default function App() {
     latestDataRef.current = { ...latestDataRef.current, usuarios: nextUsers };
 
     appendAuditLog(
-      'Solicitação de Acesso',
+     'Solicitação de Acesso',
       `Solicitação de autocadastro enviada por "${newUser.usuario}" (${newUser.nomeCompleto} · ${newUser.cargo}).`,
       formatUserAttribution({ usuario: newUser.usuario, nomeCompleto: newUser.nomeCompleto }),
       undefined,
-      'base_usuarios'
+     'base_usuarios'
     );
     return { ok: true };
-  };
+ };
 
-  const handleCreateUser = (input: {
+ const handleCreateUser = (input: {
     usuario: string;
     senha: string;
     nomeCompleto: string;
@@ -1029,10 +1029,10 @@ export default function App() {
     cargo: string;
     setor: string;
     perfil: UserProfileRole;
-  }): { ok: boolean; error?: string } => {
+ }): { ok: boolean; error?: string } => {
     const callerPerfil = currentUserRef.current?.perfil;
     if (!isAdminOrMaster(callerPerfil)) {
-      return { ok: false, error: 'Apenas administradores podem cadastrar usuários.' };
+      return { ok: false, error: 'Apenas administradores podem cadastrar usuários.'};
     }
     if (!isMasterUser(callerPerfil) && input.perfil !== 'membro') {
       return {
@@ -1042,10 +1042,10 @@ export default function App() {
     }
     const cleanLogin = input.usuario.trim().toLowerCase();
     if (!cleanLogin || /\s/.test(cleanLogin)) {
-      return { ok: false, error: 'O login não pode ser vazio nem conter espaços.' };
+      return { ok: false, error: 'O login não pode ser vazio nem conter espaços.'};
     }
     if (input.senha.length < 4) {
-      return { ok: false, error: 'A senha deve ter no mínimo 4 caracteres.' };
+      return { ok: false, error: 'A senha deve ter no mínimo 4 caracteres.'};
     }
     if (usuarios.some((u) => u.usuario.toLowerCase() === cleanLogin)) {
       return { ok: false, error: `Já existe um usuário com o login "${cleanLogin}".` };
@@ -1070,16 +1070,16 @@ export default function App() {
     saveUsuarios(nextUsers);
     latestDataRef.current = { ...latestDataRef.current, usuarios: nextUsers };
     appendAuditLog(
-      'Cadastro de Usuário',
+     'Cadastro de Usuário',
       `Usuário "${newUser.usuario}" (${newUser.nomeCompleto}, perfil: ${newUser.perfil}) cadastrado.`,
       undefined,
       undefined,
-      'base_usuarios'
+     'base_usuarios'
     );
     return { ok: true };
-  };
+ };
 
-  const handleUpdateUser = (input: {
+ const handleUpdateUser = (input: {
     id: string;
     usuario: string;
     novaSenha?: string;
@@ -1088,13 +1088,13 @@ export default function App() {
     cargo: string;
     setor: string;
     perfil: UserProfileRole;
-  }): { ok: boolean; error?: string } => {
+ }): { ok: boolean; error?: string } => {
     const callerPerfil = currentUserRef.current?.perfil;
     if (!isAdminOrMaster(callerPerfil)) {
-      return { ok: false, error: 'Apenas administradores podem editar usuários.' };
+      return { ok: false, error: 'Apenas administradores podem editar usuários.'};
     }
     const target = usuarios.find((u) => u.id === input.id);
-    if (!target) return { ok: false, error: 'Usuário não encontrado.' };
+    if (!target) return { ok: false, error: 'Usuário não encontrado.'};
 
     const callerIsMaster = isMasterUser(callerPerfil);
     if (!callerIsMaster) {
@@ -1114,13 +1114,13 @@ export default function App() {
 
     const cleanLogin = input.usuario.trim().toLowerCase();
     if (!cleanLogin || /\s/.test(cleanLogin)) {
-      return { ok: false, error: 'O login não pode ser vazio nem conter espaços.' };
+      return { ok: false, error: 'O login não pode ser vazio nem conter espaços.'};
     }
     if (usuarios.some((u) => u.id !== input.id && u.usuario.toLowerCase() === cleanLogin)) {
       return { ok: false, error: `Já existe outro usuário com o login "${cleanLogin}".` };
     }
     if (input.novaSenha && input.novaSenha.length < 4) {
-      return { ok: false, error: 'A nova senha deve ter no mínimo 4 caracteres.' };
+      return { ok: false, error: 'A nova senha deve ter no mínimo 4 caracteres.'};
     }
 
     // Protege o último Administrador Master ativo contra rebaixamento
@@ -1170,24 +1170,24 @@ export default function App() {
     }
 
     appendAuditLog(
-      'Edição de Usuário',
+     'Edição de Usuário',
       `Dados de "${updatedUser.usuario}" (${updatedUser.nomeCompleto}) atualizados${
         input.novaSenha ? ' (com redefinição de senha)' : ''
       }.`,
       undefined,
       undefined,
-      'base_usuarios'
+     'base_usuarios'
     );
     return { ok: true };
-  };
+ };
 
-  const handleToggleUserStatus = (id: string): { ok: boolean; error?: string } => {
+ const handleToggleUserStatus = (id: string): { ok: boolean; error?: string } => {
     const callerPerfil = currentUserRef.current?.perfil;
     if (!isAdminOrMaster(callerPerfil)) {
-      return { ok: false, error: 'Apenas administradores podem alterar status de acesso.' };
+      return { ok: false, error: 'Apenas administradores podem alterar status de acesso.'};
     }
     const target = usuarios.find((u) => u.id === id);
-    if (!target) return { ok: false, error: 'Usuário não encontrado.' };
+    if (!target) return { ok: false, error: 'Usuário não encontrado.'};
 
     if (!isMasterUser(callerPerfil) && target.perfil !== 'membro') {
       return {
@@ -1226,17 +1226,17 @@ export default function App() {
       `Acesso de "${target.usuario}" (${target.nomeCompleto}) alterado para ${nextStatus}.`,
       undefined,
       undefined,
-      'base_usuarios'
+     'base_usuarios'
     );
     return { ok: true };
-  };
+ };
 
-  const handleApproveUser = (id: string): { ok: boolean; error?: string } => {
+ const handleApproveUser = (id: string): { ok: boolean; error?: string } => {
     if (!isAdminOrMaster(currentUserRef.current?.perfil)) {
-      return { ok: false, error: 'Apenas administradores podem aprovar solicitações de acesso.' };
+      return { ok: false, error: 'Apenas administradores podem aprovar solicitações de acesso.'};
     }
     const target = usuarios.find((u) => u.id === id);
-    if (!target) return { ok: false, error: 'Usuário não encontrado.' };
+    if (!target) return { ok: false, error: 'Usuário não encontrado.'};
 
     const nextUsers = usuarios.map((u) =>
       u.id === id
@@ -1248,26 +1248,26 @@ export default function App() {
     latestDataRef.current = { ...latestDataRef.current, usuarios: nextUsers };
 
     appendAuditLog(
-      'Aprovação de Acesso',
+     'Aprovação de Acesso',
       `Solicitação de acesso de "${target.usuario}" (${target.nomeCompleto}) aprovada pelo administrador.`,
       undefined,
       undefined,
-      'base_usuarios'
+     'base_usuarios'
     );
     return { ok: true };
-  };
+ };
 
-  const handleUpdateOwnProfile = (input: {
+ const handleUpdateOwnProfile = (input: {
     usuario: string;
     novaSenha?: string;
     nomeCompleto: string;
     nomeCreditos?: string;
     cargo: string;
     setor: string;
-  }): { ok: boolean; error?: string } => {
+ }): { ok: boolean; error?: string } => {
     const activeSession = currentUserRef.current;
     if (!activeSession) {
-      return { ok: false, error: 'Nenhuma sessão ativa encontrada.' };
+      return { ok: false, error: 'Nenhuma sessão ativa encontrada.'};
     }
     const target = usuarios.find(
       (u) =>
@@ -1275,7 +1275,7 @@ export default function App() {
         u.usuario.toLowerCase() === activeSession.usuario.toLowerCase()
     );
     if (!target) {
-      return { ok: false, error: 'Cadastro do usuário não localizado.' };
+      return { ok: false, error: 'Cadastro do usuário não localizado.'};
     }
 
     const cleanLogin = input.usuario.trim().toLowerCase();
@@ -1285,19 +1285,19 @@ export default function App() {
     const cleanSetor = input.setor.trim() || 'Equipe de Comunicação CRSC';
 
     if (!cleanLogin || /\s/.test(cleanLogin)) {
-      return { ok: false, error: 'O login não pode ser vazio nem conter espaços.' };
+      return { ok: false, error: 'O login não pode ser vazio nem conter espaços.'};
     }
     if (usuarios.some((u) => u.id !== target.id && u.usuario.toLowerCase() === cleanLogin)) {
       return { ok: false, error: `O login "${cleanLogin}" já está em uso por outro usuário.` };
     }
     if (input.novaSenha && input.novaSenha.length < 4) {
-      return { ok: false, error: 'A nova senha deve ter no mínimo 4 dígitos/caracteres.' };
+      return { ok: false, error: 'A nova senha deve ter no mínimo 4 dígitos/caracteres.'};
     }
     if (!cleanName) {
-      return { ok: false, error: 'O nome completo é obrigatório.' };
+      return { ok: false, error: 'O nome completo é obrigatório.'};
     }
     if (!cleanCargo) {
-      return { ok: false, error: 'O cargo ou função é obrigatório.' };
+      return { ok: false, error: 'O cargo ou função é obrigatório.'};
     }
 
     // Preserva rigorosamente perfil e status originais
@@ -1334,24 +1334,24 @@ export default function App() {
     });
 
     appendAuditLog(
-      'Atualização de Perfil',
+     'Atualização de Perfil',
       `Usuário "${updatedUser.usuario}" (${updatedUser.nomeCompleto}) atualizou seus dados cadastrais${
         input.novaSenha ? ' e redefiniu a senha' : ''
       }.`,
       undefined,
       undefined,
-      'base_usuarios'
+     'base_usuarios'
     );
     return { ok: true };
-  };
+ };
 
-  const handleDeleteUser = (id: string): { ok: boolean; error?: string } => {
+ const handleDeleteUser = (id: string): { ok: boolean; error?: string } => {
     const callerPerfil = currentUserRef.current?.perfil;
     if (!isAdminOrMaster(callerPerfil)) {
-      return { ok: false, error: 'Apenas administradores podem excluir usuários.' };
+      return { ok: false, error: 'Apenas administradores podem excluir usuários.'};
     }
     const target = usuarios.find((u) => u.id === id);
-    if (!target) return { ok: false, error: 'Usuário não encontrado.' };
+    if (!target) return { ok: false, error: 'Usuário não encontrado.'};
 
     if (!isMasterUser(callerPerfil) && target.perfil !== 'membro') {
       return {
@@ -1379,7 +1379,7 @@ export default function App() {
 
     const { senhaHash: _strippedHash, senha: _strippedPlain, ...safeUserSnapshot } = target;
     appendAuditLog(
-      'Exclusão de Usuário',
+     'Exclusão de Usuário',
       `Usuário "${target.usuario}" (${target.nomeCompleto}) removido do sistema.`,
       undefined,
       {
@@ -1389,7 +1389,7 @@ export default function App() {
         restauravel: false,
         item: safeUserSnapshot,
       },
-      'exclusoes'
+     'exclusoes'
     );
 
     if (currentUserRef.current?.id === target.id) {
@@ -1397,9 +1397,9 @@ export default function App() {
       setCurrentUser(null);
     }
     return { ok: true };
-  };
+ };
 
-  const handleDeleteAuditEntry = (id: string): { ok: boolean; error?: string } => {
+ const handleDeleteAuditEntry = (id: string): { ok: boolean; error?: string } => {
     if (!isMasterUser(currentUserRef.current?.perfil)) {
       return {
         ok: false,
@@ -1412,9 +1412,9 @@ export default function App() {
     latestDataRef.current = { ...latestDataRef.current, auditoria: nextAudit };
     scheduleAutoSync();
     return { ok: true };
-  };
+ };
 
-  const handleClearAuditLog = (): { ok: boolean; error?: string } => {
+ const handleClearAuditLog = (): { ok: boolean; error?: string } => {
     if (!isMasterUser(currentUserRef.current?.perfil)) {
       return {
         ok: false,
@@ -1426,26 +1426,26 @@ export default function App() {
     latestDataRef.current = { ...latestDataRef.current, auditoria: [] };
     scheduleAutoSync();
     return { ok: true };
-  };
+ };
 
-  const handleRestoreDeletedItem = (auditId: string): { ok: boolean; error?: string } => {
+ const handleRestoreDeletedItem = (auditId: string): { ok: boolean; error?: string } => {
     if (!isAdminOrMaster(currentUserRef.current?.perfil)) {
-      return { ok: false, error: 'Apenas administradores podem restaurar itens excluídos.' };
+      return { ok: false, error: 'Apenas administradores podem restaurar itens excluídos.'};
     }
     const entry = latestDataRef.current.auditoria.find((a) => a.id === auditId);
     const payload = entry?.dadosExcluidos;
     if (!entry || !payload || !payload.restauravel) {
-      return { ok: false, error: 'Este registro não possui dados restauráveis.' };
+      return { ok: false, error: 'Este registro não possui dados restauráveis.'};
     }
     if (payload.restauradoEm) {
-      return { ok: false, error: 'Este item já foi restaurado anteriormente.' };
+      return { ok: false, error: 'Este item já foi restaurado anteriormente.'};
     }
 
     const stamp = getActionStamp();
     const rawItem = payload.item || {};
 
     switch (payload.tipoRegistro) {
-      case 'solicitacao_pendente': {
+      case'solicitacao_pendente': {
         const restoredItem = rawItem as PendingRequestItem;
         const nextList = normalizeSolicitacoes([
           { ...restoredItem, ...stamp },
@@ -1456,7 +1456,7 @@ export default function App() {
         latestDataRef.current = { ...latestDataRef.current, solicitacoes: nextList };
         break;
       }
-      case 'solicitacao_arquivada': {
+      case'solicitacao_arquivada': {
         const restoredItem = rawItem as PendingRequestItem;
         const nextList = normalizeSolicitacoes([
           { ...restoredItem, ...stamp },
@@ -1472,7 +1472,7 @@ export default function App() {
         };
         break;
       }
-      case 'diario_rapido': {
+      case'diario_rapido': {
         const restoredItem = rawItem as QuickDiaryItem2027;
         const nextReg: PlanningRegistros2027 = {
           ...latestDataRef.current.registros2027,
@@ -1488,7 +1488,7 @@ export default function App() {
         latestDataRef.current = { ...latestDataRef.current, registros2027: nextReg };
         break;
       }
-      case 'demanda_extraordinaria': {
+      case'demanda_extraordinaria': {
         const restoredItem = rawItem as ExtraordinaryDemand2027;
         const nextReg: PlanningRegistros2027 = {
           ...latestDataRef.current.registros2027,
@@ -1504,7 +1504,7 @@ export default function App() {
         latestDataRef.current = { ...latestDataRef.current, registros2027: nextReg };
         break;
       }
-      case 'registro_meta': {
+      case'registro_meta': {
         const {
           goalNumber: _gn,
           actionCode: _ac,
@@ -1556,7 +1556,7 @@ export default function App() {
         };
         break;
       }
-      case 'apontamento': {
+      case'apontamento': {
         const restoredItem = rawItem as SupportRecord;
         const nextList = [
           { ...restoredItem, ...stamp },
@@ -1567,7 +1567,7 @@ export default function App() {
         latestDataRef.current = { ...latestDataRef.current, apontamentos: nextList };
         break;
       }
-      case 'rascunho': {
+      case'rascunho': {
         const restoredItem = rawItem as DraftHistoryItem;
         const nextHistory = [
           restoredItem,
@@ -1578,7 +1578,7 @@ export default function App() {
         break;
       }
       default:
-        return { ok: false, error: 'Tipo de registro não suportado para restauração.' };
+        return { ok: false, error: 'Tipo de registro não suportado para restauração.'};
     }
 
     const restoredAt = getCurrentActionDateTimeBr();
@@ -1598,16 +1598,16 @@ export default function App() {
     saveAuditoria(markedAudit);
 
     appendAuditLog(
-      'Restauração de Item Excluído',
+     'Restauração de Item Excluído',
       `[${payload.rotuloTipo}] "${payload.tituloResumo || entry.detalhes}" restaurado a partir do log de auditoria.`,
       undefined,
       undefined,
-      'base_usuarios'
+     'base_usuarios'
     );
     return { ok: true };
-  };
+ };
 
-  const applyCloudPayloadToState = useCallback(
+ const applyCloudPayloadToState = useCallback(
     (
       pulled: Awaited<ReturnType<typeof pullAllFromSheets>>,
       activeUrl: string
@@ -1704,7 +1704,7 @@ export default function App() {
             setCurrentUser(null);
             setIsProfileModalOpen(false);
             setSessionNotice(
-              'Seu acesso não está ativo ou foi removido pelo administrador.'
+             'Seu acesso não está ativo ou foi removido pelo administrador.'
             );
           } else {
             const refreshedSession = buildSessionFromUser(
@@ -1737,9 +1737,9 @@ export default function App() {
       return { seededBootstrapAdmin };
     },
     []
-  );
+ );
 
-  const loadInitialCloudData = useCallback(async () => {
+ const loadInitialCloudData = useCallback(async () => {
     const url = (latestDataRef.current.knowledgeBase.appsScriptUrl?.trim() || DEFAULT_GAS_URL).trim();
     if (!url || !url.startsWith('https://')) {
       setCloudSyncStatus('unconfigured');
@@ -1771,7 +1771,7 @@ export default function App() {
       setCloudSyncStatus('error');
       setCloudSyncError(
         err?.message ||
-          'Falha ao carregar dados iniciais da planilha. Salvamento automático bloqueado por segurança.'
+         'Falha ao carregar dados iniciais da planilha. Salvamento automático bloqueado por segurança.'
       );
       if (latestDataRef.current.usuarios.length === 0) {
         const fallbackAdmin = [createBootstrapAdminUser()];
@@ -1783,9 +1783,9 @@ export default function App() {
       setIsSyncingSheets(false);
       setIsRefreshingSolicitacoes(false);
     }
-  }, [applyCloudPayloadToState, scheduleAutoSync]);
+ }, [applyCloudPayloadToState, scheduleAutoSync]);
 
-  const handleRefreshSolicitacoesFromSheets = useCallback(async () => {
+ const handleRefreshSolicitacoesFromSheets = useCallback(async () => {
     // Só atualiza demandas pendentes após o carregamento inicial e sem mutação local pendente
     if (!isCloudLoadedRef.current || autoSyncTimerRef.current !== null || isSyncingSheetsRef.current) {
       return;
@@ -1816,18 +1816,18 @@ export default function App() {
         }
       }
     } catch (err) {
-      console.warn('Falha ao atualizar fila de solicitações pendentes do Google Sheets:', err);
+      console.warn('Falha ao atualizar fila de solicitações pendentes do Google Sheets: ', err);
     } finally {
       setIsRefreshingSolicitacoes(false);
     }
-  }, []);
+ }, []);
 
-  useEffect(() => {
+ useEffect(() => {
     loadInitialCloudData();
-  }, [loadInitialCloudData]);
+ }, [loadInitialCloudData]);
 
-  // Activity & Goal linkage handlers
-  const handleAddActivityRecord = (record: ActivityRecord2027) => {
+ // Activity & Goal linkage handlers
+ const handleAddActivityRecord = (record: ActivityRecord2027) => {
     const nowIso = new Date().toISOString();
     const stamp = getActionStamp();
     const stampedRecord: ActivityRecord2027 = {
@@ -1847,15 +1847,15 @@ export default function App() {
           const nextRealizado = Math.max(0, (a.realizadoAtual || 0) + stampedRecord.quantity);
           let nextStatus = a.status;
           if (stampedRecord.validationStatus === 'Aguardando') {
-            if (nextStatus !== 'Concluída') nextStatus = 'Aguardando';
+            if (nextStatus !== 'Concluída') nextStatus ='Aguardando';
           } else if (
             stampedRecord.validationStatus === 'Publicado/Concluído' &&
             a.metaNumerica > 0 &&
             nextRealizado >= a.metaNumerica
           ) {
-            nextStatus = 'Concluída';
+            nextStatus ='Concluída';
           } else if (nextStatus === 'Não iniciada' || nextStatus === 'Aguardando') {
-            nextStatus = 'Em andamento';
+            nextStatus ='Em andamento';
           }
           return {
             ...a,
@@ -1880,15 +1880,15 @@ export default function App() {
     const goalObj = nextGoals.find((g) => g.id === stampedRecord.goalId);
     const actObj = goalObj?.actions.find((a) => a.id === stampedRecord.actionId);
     appendAuditLog(
-      'Registro Vinculado a Meta/Ação',
-      `${goalObj?.number || stampedRecord.goalId} · ${actObj?.code || stampedRecord.actionId} | "${stampedRecord.title || actObj?.title || 'Entrega'}" (Qtd: ${stampedRecord.quantity})`,
+     'Registro Vinculado a Meta/Ação',
+      `${goalObj?.number || stampedRecord.goalId} · ${actObj?.code || stampedRecord.actionId} |"${stampedRecord.title || actObj?.title || 'Entrega' }" (Qtd: ${stampedRecord.quantity})`,
       undefined,
       undefined,
-      'solicitacoes_metas'
+     'solicitacoes_metas'
     );
-  };
+ };
 
-  const handleUpdateActivityRecord = (updated: ActivityRecord2027) => {
+ const handleUpdateActivityRecord = (updated: ActivityRecord2027) => {
     const nowIso = new Date().toISOString();
     const stamp = getActionStamp();
     const stampedUpdated: ActivityRecord2027 = {
@@ -1923,13 +1923,13 @@ export default function App() {
         let nextStatus = a.status;
         if (stampedUpdated.goalId === g.id && stampedUpdated.actionId === a.id) {
           if (stampedUpdated.validationStatus === 'Aguardando' && nextStatus !== 'Concluída') {
-            nextStatus = 'Aguardando';
+            nextStatus ='Aguardando';
           } else if (
             stampedUpdated.validationStatus === 'Publicado/Concluído' &&
             a.metaNumerica > 0 &&
             nextRealizado >= a.metaNumerica
           ) {
-            nextStatus = 'Concluída';
+            nextStatus ='Concluída';
           }
         }
         return {
@@ -1956,15 +1956,15 @@ export default function App() {
     const updGoal = nextGoals.find((g) => g.id === stampedUpdated.goalId);
     const updAct = updGoal?.actions.find((a) => a.id === stampedUpdated.actionId);
     appendAuditLog(
-      'Edição de Registro de Meta',
-      `${updGoal?.number || stampedUpdated.goalId} · ${updAct?.code || stampedUpdated.actionId} | "${stampedUpdated.title || updAct?.title || 'Entrega'}" (Qtd: ${stampedUpdated.quantity})`,
+     'Edição de Registro de Meta',
+      `${updGoal?.number || stampedUpdated.goalId} · ${updAct?.code || stampedUpdated.actionId} |"${stampedUpdated.title || updAct?.title || 'Entrega' }" (Qtd: ${stampedUpdated.quantity})`,
       undefined,
       undefined,
-      'solicitacoes_metas'
+     'solicitacoes_metas'
     );
-  };
+ };
 
-  const handleDeleteActivityRecord = (id: string) => {
+ const handleDeleteActivityRecord = (id: string) => {
     const target = registros2027.activities.find((a) => a.id === id);
     const nextRegistros: PlanningRegistros2027 = {
       ...registros2027,
@@ -2003,8 +2003,8 @@ export default function App() {
       const targetAct = targetGoal?.actions.find((a) => a.id === target.actionId);
       const label = target.title || target.observations || targetAct?.title || target.actionId;
       appendAuditLog(
-        'Exclusão de Registro de Meta',
-        `${targetGoal?.number || target.goalId} · ${targetAct?.code || target.actionId} | "${label}" (Qtd: ${target.quantity}, Data: ${target.date || 'Sem data'})`,
+       'Exclusão de Registro de Meta',
+        `${targetGoal?.number || target.goalId} · ${targetAct?.code || target.actionId} |"${label}" (Qtd: ${target.quantity}, Data: ${target.date || 'Sem data' })`,
         undefined,
         {
           tipoRegistro: 'registro_meta',
@@ -2018,14 +2018,14 @@ export default function App() {
             actionTitle: targetAct?.title,
           },
         },
-        'exclusoes'
+       'exclusoes'
       );
     } else {
       scheduleAutoSync();
     }
-  };
+ };
 
-  const handleAddGoalAction = (goalId: string, action: GoalAction2027) => {
+ const handleAddGoalAction = (goalId: string, action: GoalAction2027) => {
     const stampedAction: GoalAction2027 = {
       ...action,
       ...getActionStamp(),
@@ -2042,15 +2042,15 @@ export default function App() {
     saveGoals2027(nextGoals);
     latestDataRef.current = { ...latestDataRef.current, goals2027: nextGoals };
     appendAuditLog(
-      'Criação de Ação em Meta',
+     'Criação de Ação em Meta',
       `${targetGoal?.number || goalId} · ${stampedAction.code} ("${stampedAction.title}")`,
       undefined,
       undefined,
-      'solicitacoes_metas'
+     'solicitacoes_metas'
     );
-  };
+ };
 
-  const handleAddQuickDiaryBatch = (items: QuickDiaryItem2027[]) => {
+ const handleAddQuickDiaryBatch = (items: QuickDiaryItem2027[]) => {
     if (items.length === 0) return;
     const stamp = getActionStamp();
     const stampedItems = items.map((item) => ({
@@ -2067,15 +2067,15 @@ export default function App() {
         ? `${stampedItems[0].description.slice(0, 77)}...`
         : stampedItems[0].description;
     appendAuditLog(
-      'Lançamento no Diário Rápido',
-      `${stampedItems.length} ${stampedItems.length === 1 ? 'item adicionado' : 'itens adicionados'} (ex.: "${firstSnippet}").`,
+     'Lançamento no Diário Rápido',
+      `${stampedItems.length} ${stampedItems.length === 1 ? 'item adicionado' : 'itens adicionados' } (ex.: "${firstSnippet}").`,
       undefined,
       undefined,
-      'solicitacoes_metas'
+     'solicitacoes_metas'
     );
-  };
+ };
 
-  const handleUpdateQuickDiaryItems = (updatedItems: QuickDiaryItem2027[]) => {
+ const handleUpdateQuickDiaryItems = (updatedItems: QuickDiaryItem2027[]) => {
     const prevMap = new Map(registros2027.quickDiary.map((d) => [d.id, d]));
     const stamp = getActionStamp();
     const stamped = updatedItems.map((item) => {
@@ -2095,9 +2095,9 @@ export default function App() {
       quickDiary: stamped,
     };
     handleUpdateRegistros2027(nextRegistros);
-  };
+ };
 
-  const handleDeleteQuickDiary = (id: string) => {
+ const handleDeleteQuickDiary = (id: string) => {
     const target = registros2027.quickDiary.find((d) => d.id === id);
     const nextRegistros: PlanningRegistros2027 = {
       ...registros2027,
@@ -2112,8 +2112,8 @@ export default function App() {
           ? `${target.description.slice(0, 87)}...`
           : target.description;
       appendAuditLog(
-        'Exclusão do Diário Rápido',
-        `"${snippet}" (Data: ${target.date || 'Sem data'})`,
+       'Exclusão do Diário Rápido',
+        `"${snippet}" (Data: ${target.date || 'Sem data' })`,
         undefined,
         {
           tipoRegistro: 'diario_rapido',
@@ -2122,14 +2122,14 @@ export default function App() {
           restauravel: true,
           item: { ...target },
         },
-        'exclusoes'
+       'exclusoes'
       );
     } else {
       scheduleAutoSync();
     }
-  };
+ };
 
-  const handleBatchClassifyDiaryItems = (params: {
+ const handleBatchClassifyDiaryItems = (params: {
     diaryIds: string[];
     goalId: string;
     actionId: string;
@@ -2137,7 +2137,7 @@ export default function App() {
     dateOverride?: string;
     validationStatus: ValidationStatus;
     useItemSuggestions: boolean;
-  }) => {
+ }) => {
     const idSet = new Set(params.diaryIds);
     const selectedItems = registros2027.quickDiary.filter((d) => idSet.has(d.id));
     if (selectedItems.length === 0) return;
@@ -2203,15 +2203,15 @@ export default function App() {
         const nextRealizado = Math.max(0, (a.realizadoAtual || 0) + inc.qty);
         let nextStatus = a.status;
         if (inc.status === 'Aguardando') {
-          if (nextStatus !== 'Concluída') nextStatus = 'Aguardando';
+          if (nextStatus !== 'Concluída') nextStatus ='Aguardando';
         } else if (
           inc.status === 'Publicado/Concluído' &&
           a.metaNumerica > 0 &&
           nextRealizado >= a.metaNumerica
         ) {
-          nextStatus = 'Concluída';
+          nextStatus ='Concluída';
         } else if (nextStatus === 'Não iniciada' || nextStatus === 'Aguardando') {
-          nextStatus = 'Em andamento';
+          nextStatus ='Em andamento';
         }
         return {
           ...a,
@@ -2232,15 +2232,15 @@ export default function App() {
       goals2027: nextGoals,
     };
     appendAuditLog(
-      'Vinculação de Diário Rápido a Meta/Ação',
-      `${createdRecords.length} ${createdRecords.length === 1 ? 'item vinculado' : 'itens vinculados'} a metas do Planejamento 2027 (status: ${params.validationStatus}).`,
+     'Vinculação de Diário Rápido a Meta/Ação',
+      `${createdRecords.length} ${createdRecords.length === 1 ? 'item vinculado' : 'itens vinculados' } a metas do Planejamento 2027 (status: ${params.validationStatus}).`,
       undefined,
       undefined,
-      'solicitacoes_metas'
+     'solicitacoes_metas'
     );
-  };
+ };
 
-  const handleBatchMoveDiaryToExtraordinary = (diaryIds: string[]) => {
+ const handleBatchMoveDiaryToExtraordinary = (diaryIds: string[]) => {
     const idSet = new Set(diaryIds);
     const selectedItems = registros2027.quickDiary.filter((d) => idSet.has(d.id));
     if (selectedItems.length === 0) return;
@@ -2269,15 +2269,15 @@ export default function App() {
     };
     handleUpdateRegistros2027(nextRegistros);
     appendAuditLog(
-      'Transferência para Demandas Extraordinárias',
-      `${newDemands.length} ${newDemands.length === 1 ? 'item movido' : 'itens movidos'} do Diário Rápido para Demandas Extraordinárias.`,
+     'Transferência para Demandas Extraordinárias',
+      `${newDemands.length} ${newDemands.length === 1 ? 'item movido' : 'itens movidos' } do Diário Rápido para Demandas Extraordinárias.`,
       undefined,
       undefined,
-      'solicitacoes_metas'
+     'solicitacoes_metas'
     );
-  };
+ };
 
-  const handleAddExtraordinaryDemand = (demand: ExtraordinaryDemand2027) => {
+ const handleAddExtraordinaryDemand = (demand: ExtraordinaryDemand2027) => {
     const stampedDemand: ExtraordinaryDemand2027 = {
       ...demand,
       ...getActionStamp(),
@@ -2292,15 +2292,15 @@ export default function App() {
         ? `${stampedDemand.description.slice(0, 87)}...`
         : stampedDemand.description;
     appendAuditLog(
-      'Criação de Demanda Extraordinária',
+     'Criação de Demanda Extraordinária',
       `${stampedDemand.requester} (${stampedDemand.origin}): "${snippet}"`,
       undefined,
       undefined,
-      'solicitacoes_metas'
+     'solicitacoes_metas'
     );
-  };
+ };
 
-  const handleUpdateExtraordinaryDemand = (updated: ExtraordinaryDemand2027) => {
+ const handleUpdateExtraordinaryDemand = (updated: ExtraordinaryDemand2027) => {
     const stampedUpdated: ExtraordinaryDemand2027 = {
       ...updated,
       ...getActionStamp(),
@@ -2317,15 +2317,15 @@ export default function App() {
         ? `${stampedUpdated.description.slice(0, 87)}...`
         : stampedUpdated.description;
     appendAuditLog(
-      'Edição de Demanda Extraordinária',
+     'Edição de Demanda Extraordinária',
       `${stampedUpdated.requester} (${stampedUpdated.origin}): "${snippet}"`,
       undefined,
       undefined,
-      'solicitacoes_metas'
+     'solicitacoes_metas'
     );
-  };
+ };
 
-  const handleDeleteExtraordinaryDemand = (id: string) => {
+ const handleDeleteExtraordinaryDemand = (id: string) => {
     const target = registros2027.extraordinaryDemands.find((d) => d.id === id);
     const nextRegistros: PlanningRegistros2027 = {
       ...registros2027,
@@ -2340,8 +2340,8 @@ export default function App() {
           ? `${target.description.slice(0, 87)}...`
           : target.description;
       appendAuditLog(
-        'Exclusão de Demanda Extraordinária',
-        `${target.requester} (${target.origin}): "${snippet}" (Data: ${target.date || 'Sem data'})`,
+       'Exclusão de Demanda Extraordinária',
+        `${target.requester} (${target.origin}): "${snippet}" (Data: ${target.date || 'Sem data' })`,
         undefined,
         {
           tipoRegistro: 'demanda_extraordinaria',
@@ -2350,30 +2350,30 @@ export default function App() {
           restauravel: true,
           item: { ...target },
         },
-        'exclusoes'
+       'exclusoes'
       );
     } else {
       scheduleAutoSync();
     }
-  };
+ };
 
-  const handleGenerateReportForDelivery = (params: {
+ const handleGenerateReportForDelivery = (params: {
     goalId: string;
     actionId: string;
     prefillTopics: string;
-  }) => {
+ }) => {
     setPrefillReportRequest({
       ...params,
       timestamp: Date.now(),
     });
     setActivePage('planning_reports');
-  };
+ };
 
-  // Manual / Force Google Sheets Sync Actions
-  const handlePushAllToSheets = async () => {
+ // Manual / Force Google Sheets Sync Actions
+ const handlePushAllToSheets = async () => {
     if (!isCloudLoadedRef.current) {
       throw new Error(
-        'Aguarde ou conclua o carregamento inicial da planilha antes de enviar alterações.'
+       'Aguarde ou conclua o carregamento inicial da planilha antes de enviar alterações.'
       );
     }
     if (autoSyncTimerRef.current !== null) {
@@ -2382,9 +2382,9 @@ export default function App() {
     }
     syncSeqRef.current += 1;
     await performCloudPush(syncSeqRef.current);
-  };
+ };
 
-  const handlePullAllFromSheets = async () => {
+ const handlePullAllFromSheets = async () => {
     if (autoSyncTimerRef.current !== null) {
       window.clearTimeout(autoSyncTimerRef.current);
       autoSyncTimerRef.current = null;
@@ -2409,34 +2409,34 @@ export default function App() {
     } finally {
       setIsSyncingSheets(false);
     }
-  };
+ };
 
-  const handleSyncConfigToSheets = async () => {
+ const handleSyncConfigToSheets = async () => {
     await handlePushAllToSheets().catch(() => {});
-  };
+ };
 
-  const handleSyncGoalsToSheets = async () => {
+ const handleSyncGoalsToSheets = async () => {
     await handlePushAllToSheets().catch(() => {});
-  };
+ };
 
-  // History handlers
-  const handleSaveToHistory = (params: {
+ // History handlers
+ const handleSaveToHistory = (params: {
     formatType: FormatType;
     content: string;
     sourceLabel?: string;
     modelUsed?: string;
-  }) => {
+ }) => {
     const updated = addDraftToHistory(params);
     setDraftHistory(updated);
-  };
+ };
 
-  const handleDeleteDraft = (id: string) => {
+ const handleDeleteDraft = (id: string) => {
     const target = draftHistory.find((d) => d.id === id);
     const updated = removeDraftFromHistory(id);
     setDraftHistory(updated);
     if (target) {
       appendAuditLog(
-        'Exclusão de Rascunho',
+       'Exclusão de Rascunho',
         `[${target.formatType}] "${target.title}"`,
         undefined,
         {
@@ -2446,12 +2446,12 @@ export default function App() {
           restauravel: true,
           item: { ...target },
         },
-        'exclusoes'
+       'exclusoes'
       );
     }
-  };
+ };
 
-  const handleReopenDraft = (draft: DraftHistoryItem) => {
+ const handleReopenDraft = (draft: DraftHistoryItem) => {
     setSelectedFormats((prev) =>
       prev.includes(draft.formatType) ? prev : [...prev, draft.formatType]
     );
@@ -2465,30 +2465,30 @@ export default function App() {
       [draft.formatType]: draft.modelUsed ? { modelUsed: draft.modelUsed } : undefined,
     }));
     setActivePage('production');
-  };
+ };
 
-  const handleChangeEditorContent = (format: FormatType, text: string) => {
+ const handleChangeEditorContent = (format: FormatType, text: string) => {
     setEditorContents((prev) => ({
       ...prev,
       [format]: text,
     }));
-  };
+ };
 
-  const handleSetEditorMetaForFormat = (format: FormatType, model?: string) => {
+ const handleSetEditorMetaForFormat = (format: FormatType, model?: string) => {
     setEditorMeta((prev) => ({
       ...prev,
       [format]: model ? { modelUsed: model } : undefined,
     }));
-  };
+ };
 
-  const hasAnyAiConfigured = Boolean(knowledgeBase.gemini_key?.trim());
+ const hasAnyAiConfigured = Boolean(knowledgeBase.gemini_key?.trim());
 
-  const hasAppsScriptConfigured = Boolean(
+ const hasAppsScriptConfigured = Boolean(
     knowledgeBase.appsScriptUrl?.trim() || DEFAULT_GAS_URL
-  );
+ );
 
-  // Enforce Login Screen before rendering main workspace
-  if (!currentUser) {
+ // Enforce Login Screen before rendering main workspace
+ if (!currentUser) {
     return (
       <LoginScreen
         onLogin={handleLogin}
@@ -2502,18 +2502,18 @@ export default function App() {
         sessionNotice={sessionNotice}
       />
     );
-  }
+ }
 
-  const pendingAccessCount = usuarios.filter((u) => u.status === 'pendente').length;
-  const pendingKbRuleSuggestions = apontamentos.filter(
+ const pendingAccessCount = usuarios.filter((u) => u.status === 'pendente').length;
+ const pendingKbRuleSuggestions = apontamentos.filter(
     (a) => a.isRegraBase && a.regraBase?.statusValidacao === 'Aguardando Validação'
-  );
-  const pendingSupportCount = apontamentos.filter(
+ );
+ const pendingSupportCount = apontamentos.filter(
     (a) => !a.isRegraBase && a.status !== 'Concluído'
-  ).length;
+ ).length;
 
-  return (
-    <div className="min-h-screen bg-[#F8F7F6] text-[#1C1917] font-sans selection:bg-[#4C1D24] selection:text-white flex">
+ return (
+    <div className="min-h-screen bg-[#FAFAFA] text-zinc-900 font-sans selection:bg-[#4C1D24] selection:text-white flex">
       {/* Fixed Left Sidebar (2 Modules + Admin/Support/Settings Footer) */}
       <Sidebar
         activePage={activePage}
@@ -2567,23 +2567,23 @@ export default function App() {
       {/* Right Shell */}
       <div className="flex-1 flex flex-col min-w-0 lg:pl-64 print:pl-0">
         {/* Clean Top Institutional Bar */}
-        <header className="bg-white border-b border-[#E7E5E4] sticky top-0 z-30 print:hidden">
-          <div className="px-4 sm:px-8 py-4 flex items-center justify-between gap-4">
-            <div className="flex items-center gap-3 min-w-0">
+        <header className="bg-white border-b border-zinc-200 sticky top-0 z-30 print:hidden">
+          <div className="px-4 sm:px-6 py-3 flex items-center justify-between gap-4">
+            <div className="flex items-center gap-2.5 min-w-0">
               <button
                 type="button"
                 onClick={() => setMobileSidebarOpen(true)}
-                className="lg:hidden p-2 rounded-lg border border-[#E7E5E4] text-[#1C1917] hover:bg-[#F8F7F6] cursor-pointer shrink-0"
+                className="lg:hidden p-1.5 rounded-sm border border-zinc-200 text-zinc-700 hover:bg-zinc-50 cursor-pointer shrink-0"
                 aria-label="Abrir menu lateral"
               >
-                <Menu className="w-5 h-5" strokeWidth={1.75} />
+                <Menu className="w-4 h-4" strokeWidth={1.75} />
               </button>
 
               <div className="min-w-0">
-                <h1 className="text-lg sm:text-xl font-bold tracking-tight text-[#1C1917] truncate">
+                <h1 className="text-[15px] font-semibold tracking-tight text-zinc-900 truncate leading-tight">
                   estag.IA_ecom
                 </h1>
-                <p className="text-xs text-[#57534E] truncate">
+                <p className="text-[11px] text-zinc-500 truncate leading-tight mt-0.5">
                   Hub de Comunicação Institucional | Redação e Planejamento Estratégico da CRSC
                 </p>
               </div>
@@ -2610,7 +2610,7 @@ export default function App() {
                 setActivePage('admin_management');
                 window.scrollTo(0, 0);
               }}
-              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold bg-[#4C1D24] hover:bg-[#632630] text-white transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-sm text-xs font-semibold bg-[#4C1D24] hover:bg-[#3A151B] text-white transition-colors cursor-pointer"
             >
               <span>Revisar Solicitações</span>
               <ArrowRight className="w-3.5 h-3.5" strokeWidth={1.75} />
@@ -2639,9 +2639,9 @@ export default function App() {
                 const fullFormText = [
                   `SOLICITAÇÃO: ${item.subject}`,
                   `TIPO: ${item.type}`,
-                  `RECEBIDO EM: ${item.dataRecebimento?.trim() || 'Data não informada'}`,
+                  `RECEBIDO EM: ${item.dataRecebimento?.trim() || 'Data não informada' }`,
                   item.requester ? `SOLICITANTE: ${item.requester}` : '',
-                  '',
+                 '',
                   item.content.trim(),
                 ]
                   .filter((line, idx, arr) => !(line === '' && arr[idx - 1] === ''))
@@ -2664,9 +2664,9 @@ export default function App() {
                 const fullBriefingText = [
                   `SOLICITAÇÃO: ${item.subject}`,
                   `TIPO: ${item.type}`,
-                  `RECEBIDO EM: ${item.dataRecebimento?.trim() || 'Data não informada'}`,
+                  `RECEBIDO EM: ${item.dataRecebimento?.trim() || 'Data não informada' }`,
                   item.requester ? `SOLICITANTE: ${item.requester}` : '',
-                  '',
+                 '',
                   item.content.trim(),
                 ]
                   .filter((line, idx, arr) => !(line === '' && arr[idx - 1] === ''))
@@ -2927,5 +2927,5 @@ export default function App() {
         onSaveProfile={handleUpdateOwnProfile}
       />
     </div>
-  );
+ );
 }

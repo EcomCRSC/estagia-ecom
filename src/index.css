@@ -9,9 +9,11 @@
 @layer base {
   html,
   body {
-    background-color: #f8f7f6;
-    color: #1c1917;
+    background-color: #fafafa;
+    color: #18181b;
     font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
 
   h1,
@@ -19,6 +21,26 @@
   h3,
   h4 {
     font-family: var(--font-display);
+    letter-spacing: -0.015em;
+  }
+
+  /* Subtle precision scrollbars */
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background-color: #d4d4d8;
+    border-radius: 2px;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background-color: #a1a1aa;
   }
 }
 
@@ -31,6 +53,6 @@
   html,
   body {
     background-color: #ffffff !important;
-    color: #1c1917 !important;
+    color: #18181b !important;
   }
 }
