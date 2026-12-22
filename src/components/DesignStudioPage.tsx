@@ -19,6 +19,7 @@ import {
   Square,
 } from 'lucide-react';
 import {
+  AuditLogCategory,
   DesignStudioOutput,
   GeminiModelSelection,
   KnowledgeBase,
@@ -41,6 +42,7 @@ interface DesignStudioPageProps {
   knowledgeBase: KnowledgeBase;
   prefillRequest?: PrefillDesignRequest | null;
   onGoToSettings: () => void;
+  onAuditLog?: (acao: string, detalhes: string, categoria?: AuditLogCategory) => void;
 }
 
 const SAMPLE_DESIGN_BRIEFING = `SOLICITAÇÃO DE ARTE GRÁFICA - CRSC / ECOM
@@ -58,6 +60,7 @@ export const DesignStudioPage: React.FC<DesignStudioPageProps> = ({
   knowledgeBase,
   prefillRequest,
   onGoToSettings,
+  onAuditLog,
 }) => {
   const [briefingText, setBriefingText] = useState<string>('');
   const [loadedSubject, setLoadedSubject] = useState<string | null>(null);
@@ -131,6 +134,15 @@ export const DesignStudioPage: React.FC<DesignStudioPageProps> = ({
         initialLogoChecks[m] = false;
       });
       setCheckedLogos(initialLogoChecks);
+      const label =
+        loadedSubject ||
+        generated.output.copyLayers?.headline ||
+        'Direção criativa';
+      onAuditLog?.(
+        'Geração de Briefing no Estúdio Criativo',
+        `"${label}" · Modelo: ${getGeminiModelLabel(generated.modelUsed)}`,
+        'ia'
+      );
     } catch (err: any) {
       setErrorMessage(
         err?.message || 'Erro ao gerar a direção criativa e o briefing técnico.'

@@ -122,6 +122,36 @@ export interface KnowledgeBase {
   dataHoraAcao?: string;
 }
 
+export type KnowledgeRuleFieldKey =
+  | 'manual_geral'
+  | 'noticia_manual'
+  | 'noticia_formatacao'
+  | 'release_manual'
+  | 'release_formatacao'
+  | 'cerimonial_manual'
+  | 'cerimonial_formatacao'
+  | 'arte_manual'
+  | 'arte_formatacao'
+  | 'autoridades_crsc'
+  | 'autoridades_oficial'
+  | 'legislacao_geral';
+
+export type KnowledgeRuleSuggestionStatus =
+  | 'Aguardando Validação'
+  | 'Aprovada'
+  | 'Recusada';
+
+export interface KnowledgeRuleSuggestionPayload {
+  campoDestino: KnowledgeRuleFieldKey;
+  nomeAmigavelCampo: string;
+  textoOriginal: string;
+  textoFormatado: string;
+  statusValidacao: KnowledgeRuleSuggestionStatus;
+  modeloIa?: string;
+  avaliadoPor?: string;
+  avaliadoEm?: string;
+}
+
 export interface FormatMetadata {
   id: FormatType;
   title: string;
@@ -358,6 +388,9 @@ export interface SupportRecord {
   updatedAt?: string;
   criadoPor?: string;
   dataHoraAcao?: string;
+  // Flag e payload para sugestões de atualização da Base de Conhecimento (sincronizado na aba Apontamentos)
+  isRegraBase?: boolean;
+  regraBase?: KnowledgeRuleSuggestionPayload;
 }
 
 // ============================================================================
@@ -412,12 +445,19 @@ export interface DeletedAuditPayload {
   item: Record<string, any>;
 }
 
+export type AuditLogCategory =
+  | 'exclusoes'
+  | 'ia'
+  | 'solicitacoes_metas'
+  | 'base_usuarios';
+
 export interface AuditLogEntry {
   id: string;
   dataHora: string; // DD/MM/AAAA às HH:mm
   usuario: string;
   acao: string;
   detalhes: string;
+  categoria?: AuditLogCategory;
   dadosExcluidos?: DeletedAuditPayload;
 }
 

@@ -22,6 +22,12 @@ import {
   Pencil,
   Layers,
   LayoutTemplate,
+  Sparkles,
+  CheckCircle2,
+  XCircle,
+  Clock,
+  ArrowRight,
+  Cpu,
 } from 'lucide-react';
 import {
   KnowledgeBase,
@@ -29,29 +35,69 @@ import {
   CerimonialSubtype,
   UploadedReferenceFile,
   AuthorityEntry,
+  UserSession,
+  SupportRecord,
+  KnowledgeRuleFieldKey,
+  AuditLogCategory,
 } from '../types';
 import {
   DEFAULT_KNOWLEDGE_BASE,
   CERIMONIAL_SUBTYPES,
 } from '../constants/defaultKnowledgeBase';
-import { readFileAsText } from '../services/geminiService';
+import {
+  KNOWLEDGE_RULE_FIELDS,
+  getKnowledgeRuleFieldLabel,
+} from '../constants/knowledgeRuleFields';
+import {
+  readFileAsText,
+  structureKnowledgeRuleWithAI,
+  getGeminiModelLabel,
+} from '../services/geminiService';
 import { extractTextFromPdf, extractTextFromDocx } from '../services/pdfService';
 import {
   parseAuthorityEntries,
   serializeAuthorityEntries,
 } from '../utils/authoritiesUtils';
-import { extractFirstNameLabel } from '../utils/authUtils';
+import { extractFirstNameLabel, isAdminOrMaster } from '../utils/authUtils';
+
+export type MainKnowledgeTab =
+  | 'manual_geral'
+  | 'manuais_especificos'
+  | 'bases_compartilhadas'
+  | 'incorporar_ia';
 
 interface KnowledgeBasePageProps {
+  currentUser: UserSession;
   knowledgeBase: KnowledgeBase;
+  pendingRuleSuggestions?: SupportRecord[];
+  requestedTab?: { tab: MainKnowledgeTab; timestamp: number } | null;
   onUpdateKnowledgeBase: (kb: KnowledgeBase) => void;
+  onApproveDirectRule: (params: {
+    campoDestino: KnowledgeRuleFieldKey;
+    textoFormatado: string;
+    textoOriginal: string;
+    modelUsed?: string;
+  }) => void;
+  onSubmitRuleSuggestion: (params: {
+    campoDestino: KnowledgeRuleFieldKey;
+    textoFormatado: string;
+    textoOriginal: string;
+    modelUsed?: string;
+  }) => void;
+  onAuthorizeRuleSuggestion: (params: {
+    recordId: string;
+    campoDestino: KnowledgeRuleFieldKey;
+    textoFormatado: string;
+  }) => void;
+  onRejectRuleSuggestion: (recordId: string) => void;
+  onAuditLog?: (acao: string, detalhes: string, categoria?: AuditLogCategory) => void;
+  onGoToSettings?: () => void;
   hasAppsScriptUrl?: boolean;
   isSyncingSheets?: boolean;
   isCloudLoaded?: boolean;
   onSyncConfigToSheets?: () => void;
 }
 
-type MainKnowledgeTab = 'manual_geral' | 'manuais_especificos' | 'bases_compartilhadas';
 type Block2Tab = FormatType | 'artes';
 type Block3Tab = 'autoridades_crsc' | 'autoridades_externas' | 'legislacao';
 
@@ -63,6 +109,7 @@ const MAIN_TABS: Array<{
   { id: 'manual_geral', label: '1. Manual Geral', icon: BookOpen },
   { id: 'manuais_especificos', label: '2. Manuais Específicos', icon: LayoutTemplate },
   { id: 'bases_compartilhadas', label: '3. Bases Compartilhadas', icon: Users },
+  { id: 'incorporar_ia', label: '4. Incorporar Regra com IA', icon: Sparkles },
 ];
 
 const BLOCK2_TABS: Array<{
@@ -91,19 +138,55 @@ const BLOCK3_TABS: Array<{
 ];
 
 export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
+  currentUser,
   knowledgeBase,
+  pendingRuleSuggestions = [],
+  requestedTab,
   onUpdateKnowledgeBase,
+  onApproveDirectRule,
+  onSubmitRuleSuggestion,
+  onAuthorizeRuleSuggestion,
+  onRejectRuleSuggestion,
+  onAuditLog,
+  onGoToSettings,
   hasAppsScriptUrl,
   isSyncingSheets,
   isCloudLoaded = true,
   onSyncConfigToSheets,
 }) => {
-  const [activeMainTab, setActiveMainTab] = useState<MainKnowledgeTab>('manual_geral');
+  const userIsAdmin = isAdminOrMaster(currentUser.perfil);
+  const [activeMainTab, setActiveMainTab] = useState<MainKnowledgeTab>(
+    requestedTab?.tab || 'manual_geral'
+  );
   const [activeBlock2Tab, setActiveBlock2Tab] = useState<Block2Tab>('noticia');
   const [activeBlock3Tab, setActiveBlock3Tab] = useState<Block3Tab>('autoridades_crsc');
 
   const [savedIndicator, setSavedIndicator] = useState<boolean>(false);
   const [fileError, setFileError] = useState<string | null>(null);
+
+  // Sync externally requested tab (e.g., from banner click)
+  React.useEffect(() => {
+    if (requestedTab?.tab) {
+      setActiveMainTab(requestedTab.tab);
+    }
+  }, [requestedTab?.timestamp, requestedTab?.tab]);
+
+  // Track textarea values on focus to emit clean audit logs only on real blur changes
+  const focusValueMapRef = React.useRef<Record<string, string>>({});
+  const handleTrackFocus = (fieldKey: string, currentValue: string) => {
+    focusValueMapRef.current[fieldKey] = currentValue;
+  };
+  const handleTrackBlur = (fieldKey: string, label: string, nextValue: string) => {
+    const prevValue = focusValueMapRef.current[fieldKey];
+    if (prevValue !== undefined && prevValue !== nextValue) {
+      onAuditLog?.(
+        'Edição Manual na Base de Conhecimento',
+        `Campo "${label}" (${fieldKey}) alterado manualmente.`,
+        'base_usuarios'
+      );
+    }
+    delete focusValueMapRef.current[fieldKey];
+  };
 
   // Optional subtype accordion inside Cerimonial tab
   const [showCerimonialSubtypes, setShowCerimonialSubtypes] = useState<boolean>(false);
@@ -120,9 +203,116 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
   const [editAuthRole, setEditAuthRole] = useState('');
   const [authError, setAuthError] = useState<string | null>(null);
 
+  // Aba 4: Curadoria Inteligente ("Incorporar Regra com IA")
+  const [ruleRawInput, setRuleRawInput] = useState('');
+  const [isAnalyzingRule, setIsAnalyzingRule] = useState(false);
+  const [ruleAiError, setRuleAiError] = useState<string | null>(null);
+  const [ruleAiFeedback, setRuleAiFeedback] = useState<string | null>(null);
+  const [ruleDraft, setRuleDraft] = useState<{
+    campoDestino: KnowledgeRuleFieldKey;
+    textoFormatado: string;
+    textoOriginal: string;
+    modelUsed: string;
+  } | null>(null);
+
+  // Per-suggestion editable overrides inside Admin/Master queue
+  const [suggestionEdits, setSuggestionEdits] = useState<
+    Record<string, { campoDestino: KnowledgeRuleFieldKey; textoFormatado: string }>
+  >({});
+
   const triggerSaved = () => {
     setSavedIndicator(true);
     setTimeout(() => setSavedIndicator(false), 1800);
+  };
+
+  const handleAnalyzeRuleWithAI = async () => {
+    const cleanInput = ruleRawInput.trim();
+    if (!cleanInput) {
+      setRuleAiError('Descreva a nova regra, correção de nomenclatura, norma ou formatação antes de analisar.');
+      return;
+    }
+    setRuleAiError(null);
+    setRuleAiFeedback(null);
+    setIsAnalyzingRule(true);
+    try {
+      const res = await structureKnowledgeRuleWithAI({
+        rawText: cleanInput,
+        knowledgeBase,
+        modelSelection: 'gemini-3.5-flash-lite',
+      });
+      setRuleDraft({
+        campoDestino: res.campoDestino,
+        textoFormatado: res.textoFormatado,
+        textoOriginal: cleanInput,
+        modelUsed: res.modelUsed,
+      });
+      onAuditLog?.(
+        'Estruturação de Regra com IA',
+        `IA (${getGeminiModelLabel(res.modelUsed)}) sugeriu o campo "${res.nomeAmigavelCampo}" (${res.campoDestino}).`,
+        'ia'
+      );
+    } catch (err: any) {
+      setRuleAiError(err?.message || 'Não foi possível analisar e estruturar a regra com a IA.');
+    } finally {
+      setIsAnalyzingRule(false);
+    }
+  };
+
+  const handleConfirmRuleDraft = () => {
+    if (!ruleDraft || !ruleDraft.textoFormatado.trim()) return;
+    if (userIsAdmin) {
+      onApproveDirectRule({
+        campoDestino: ruleDraft.campoDestino,
+        textoFormatado: ruleDraft.textoFormatado.trim(),
+        textoOriginal: ruleDraft.textoOriginal,
+        modelUsed: ruleDraft.modelUsed,
+      });
+      setRuleAiFeedback(
+        `Regra incorporada com sucesso ao campo "${getKnowledgeRuleFieldLabel(
+          ruleDraft.campoDestino
+        )}" e registrada no Log de Auditoria.`
+      );
+    } else {
+      onSubmitRuleSuggestion({
+        campoDestino: ruleDraft.campoDestino,
+        textoFormatado: ruleDraft.textoFormatado.trim(),
+        textoOriginal: ruleDraft.textoOriginal,
+        modelUsed: ruleDraft.modelUsed,
+      });
+      setRuleAiFeedback(
+        'Sugestão enviada para validação com status "Aguardando Validação". Um administrador revisará e autorizará a incorporação.'
+      );
+    }
+    setRuleDraft(null);
+    setRuleRawInput('');
+    setRuleAiError(null);
+    triggerSaved();
+  };
+
+  const getSuggestionDraftState = (rec: SupportRecord) => {
+    const existing = suggestionEdits[rec.id];
+    if (existing) return existing;
+    return {
+      campoDestino: rec.regraBase?.campoDestino || 'manual_geral',
+      textoFormatado: rec.regraBase?.textoFormatado || rec.description,
+    };
+  };
+
+  const formatSuggestionDate = (isoStr?: string) => {
+    if (!isoStr) return '';
+    try {
+      const d = new Date(isoStr);
+      if (Number.isNaN(d.getTime())) return isoStr;
+      return d.toLocaleString('pt-BR', {
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+    } catch {
+      return isoStr;
+    }
   };
 
   const crscAuthorities = useMemo(
@@ -273,11 +463,17 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
         referenceFiles: [...prevFiles, ...newFiles],
       },
     });
+    onAuditLog?.(
+      'Edição Manual na Base de Conhecimento',
+      `Arquivo(s) modelo anexado(s) em "${target}": ${newFiles.map((f) => f.name).join(', ')}.`,
+      'base_usuarios'
+    );
     triggerSaved();
   };
 
   const handleRemoveReferenceFile = (fileId: string, target: FormatType) => {
     const prevFiles = knowledgeBase[target].referenceFiles || [];
+    const removed = prevFiles.find((f) => f.id === fileId);
     onUpdateKnowledgeBase({
       ...knowledgeBase,
       [target]: {
@@ -285,6 +481,13 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
         referenceFiles: prevFiles.filter((f) => f.id !== fileId),
       },
     });
+    if (removed) {
+      onAuditLog?.(
+        'Exclusão de Arquivo Modelo na Base',
+        `Arquivo "${removed.name}" removido de "${target}".`,
+        'exclusoes'
+      );
+    }
     triggerSaved();
   };
 
@@ -322,6 +525,11 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
       setNewExtName('');
       setNewExtRole('');
     }
+    onAuditLog?.(
+      'Edição Manual na Base de Conhecimento',
+      `Autoridade adicionada em "${group === 'crsc' ? 'Autoridades da CRSC' : 'Autoridades Externas'}": ${rawName || rawRole}${rawName && rawRole ? ` (${rawRole})` : ''}.`,
+      'base_usuarios'
+    );
     setAuthError(null);
     triggerSaved();
   };
@@ -350,6 +558,11 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
         autoridades_oficial: serializeAuthorityEntries(updated),
       });
     }
+    onAuditLog?.(
+      'Edição Manual na Base de Conhecimento',
+      `Autoridade atualizada em "${group === 'crsc' ? 'Autoridades da CRSC' : 'Autoridades Externas'}": ${cleanName || cleanRole}${cleanName && cleanRole ? ` (${cleanRole})` : ''}.`,
+      'base_usuarios'
+    );
     setEditingAuthId(null);
     setAuthError(null);
     triggerSaved();
@@ -359,6 +572,8 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
     if (editingAuthId === id) {
       setEditingAuthId(null);
     }
+    const source = group === 'crsc' ? crscAuthorities : externalAuthorities;
+    const removed = source.find((item) => item.id === id);
     if (group === 'crsc') {
       onUpdateKnowledgeBase({
         ...knowledgeBase,
@@ -373,6 +588,13 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
           externalAuthorities.filter((item) => item.id !== id)
         ),
       });
+    }
+    if (removed) {
+      onAuditLog?.(
+        'Exclusão de Autoridade na Base',
+        `Autoridade removida de "${group === 'crsc' ? 'Autoridades da CRSC' : 'Autoridades Externas'}": ${removed.name || removed.role}.`,
+        'exclusoes'
+      );
     }
     triggerSaved();
   };
@@ -690,6 +912,29 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
         </div>
       </div>
 
+      {/* Discreet Alert Banner for Admin / Master when rule suggestions await authorization */}
+      {userIsAdmin && pendingRuleSuggestions.length > 0 && (
+        <div className="p-4 rounded-xl bg-amber-50 border border-amber-300 flex flex-wrap items-center justify-between gap-3 text-xs text-amber-950">
+          <div className="flex items-center gap-2.5">
+            <Clock className="w-4 h-4 text-[#854D0E] shrink-0" strokeWidth={1.75} />
+            <span>
+              Há <strong>{pendingRuleSuggestions.length}</strong>{' '}
+              {pendingRuleSuggestions.length === 1
+                ? 'sugestão de atualização na Base de Conhecimento aguardando sua autorização.'
+                : 'sugestões de atualização na Base de Conhecimento aguardando sua autorização.'}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setActiveMainTab('incorporar_ia')}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#4C1D24] hover:bg-[#632630] text-white transition-colors cursor-pointer whitespace-nowrap"
+          >
+            <span>Revisar Sugestões</span>
+            <ArrowRight className="w-3.5 h-3.5" strokeWidth={1.75} />
+          </button>
+        </div>
+      )}
+
       {fileError && (
         <div className="p-3.5 rounded-xl border border-red-200 bg-red-50 text-xs text-[#991B1B] flex items-center gap-2.5">
           <AlertCircle className="w-4 h-4 shrink-0" strokeWidth={1.75} />
@@ -697,27 +942,34 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
         </div>
       )}
 
-      {/* 3 Top-Level Main Tabs */}
+      {/* 4 Top-Level Main Tabs */}
       <nav
         aria-label="Blocos principais da Base de Conhecimento"
-        className="bg-white rounded-xl border border-[#E7E5E4] p-1.5 grid grid-cols-1 sm:grid-cols-3 gap-1.5"
+        className="bg-white rounded-xl border border-[#E7E5E4] p-1.5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-1.5"
       >
         {MAIN_TABS.map((tab) => {
           const Icon = tab.icon;
           const isActive = activeMainTab === tab.id;
+          const showBadge =
+            tab.id === 'incorporar_ia' && userIsAdmin && pendingRuleSuggestions.length > 0;
           return (
             <button
               key={tab.id}
               type="button"
               onClick={() => setActiveMainTab(tab.id)}
-              className={`inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              className={`inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-lg text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 isActive
                   ? 'bg-[#4C1D24] text-white'
                   : 'text-[#57534E] hover:bg-[#F8F7F6] hover:text-[#1C1917]'
               }`}
             >
               <Icon className="w-4 h-4 shrink-0" strokeWidth={1.75} />
-              <span>{tab.label}</span>
+              <span className="truncate">{tab.label}</span>
+              {showBadge && (
+                <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold font-mono tabular-nums bg-amber-400 text-[#1C1917] shrink-0">
+                  {pendingRuleSuggestions.length}
+                </span>
+              )}
             </button>
           );
         })}
@@ -758,6 +1010,10 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
               id="manual-geral-textarea"
               rows={14}
               value={manualGeralValue}
+              onFocus={(e) => handleTrackFocus('manual_geral', e.target.value)}
+              onBlur={(e) =>
+                handleTrackBlur('manual_geral', 'Manual Geral de Redação Institucional', e.target.value)
+              }
               onChange={(e) => handleManualGeralChange(e.target.value)}
               placeholder="Registre aqui as diretrizes globais da CRSC e da Ecom (tom de voz, impessoalidade, sigilo LEP/LGPD, vocabulário institucional e regras válidas para todos os formatos)..."
               className="w-full p-4 text-xs font-mono text-[#1C1917] bg-[#F8F7F6]/60 border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E] leading-relaxed resize-y"
@@ -832,6 +1088,14 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
               id="block2-manual-textarea"
               rows={8}
               value={block2Fields.manual}
+              onFocus={(e) => handleTrackFocus(block2Fields.manualKey, e.target.value)}
+              onBlur={(e) =>
+                handleTrackBlur(
+                  block2Fields.manualKey,
+                  `${activeBlock2Tab} · ${block2Fields.manualTitle}`,
+                  e.target.value
+                )
+              }
               onChange={(e) =>
                 handleFormatTripletChange(activeBlock2Tab, 'manual', e.target.value)
               }
@@ -860,6 +1124,14 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
               id="block2-formatacao-textarea"
               rows={8}
               value={block2Fields.formatacao}
+              onFocus={(e) => handleTrackFocus(block2Fields.formatacaoKey, e.target.value)}
+              onBlur={(e) =>
+                handleTrackBlur(
+                  block2Fields.formatacaoKey,
+                  `${activeBlock2Tab} · ${block2Fields.formatacaoTitle}`,
+                  e.target.value
+                )
+              }
               onChange={(e) =>
                 handleFormatTripletChange(activeBlock2Tab, 'formatacao', e.target.value)
               }
@@ -936,6 +1208,14 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
               id="block2-exemplos-textarea"
               rows={10}
               value={block2Fields.exemplos}
+              onFocus={(e) => handleTrackFocus(block2Fields.exemplosKey, e.target.value)}
+              onBlur={(e) =>
+                handleTrackBlur(
+                  block2Fields.exemplosKey,
+                  `${activeBlock2Tab} · ${block2Fields.exemplosTitle}`,
+                  e.target.value
+                )
+              }
               onChange={(e) =>
                 handleFormatTripletChange(activeBlock2Tab, 'exemplos', e.target.value)
               }
@@ -1240,6 +1520,10 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
                 id="legislacao-geral-textarea"
                 rows={14}
                 value={knowledgeBase.legislacao_geral ?? ''}
+                onFocus={(e) => handleTrackFocus('legislacao_geral', e.target.value)}
+                onBlur={(e) =>
+                  handleTrackBlur('legislacao_geral', 'Legislação e Normas', e.target.value)
+                }
                 onChange={(e) => handleLegislacaoGeralChange(e.target.value)}
                 placeholder="Cole aqui decretos de precedência, artigos da LEP, LGPD, resoluções da SAP/CRSC e normas de cerimonial público..."
                 className="w-full p-4 text-xs font-mono text-[#1C1917] bg-[#F8F7F6]/60 border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E] leading-relaxed resize-y"
@@ -1248,6 +1532,369 @@ export const KnowledgeBasePage: React.FC<KnowledgeBasePageProps> = ({
           )}
         </div>
       </section>
+      )}
+
+      {/* =====================================================================
+          ABA 4: CURADORIA INTELIGENTE ("INCORPORAR REGRA COM IA")
+          ===================================================================== */}
+      {activeMainTab === 'incorporar_ia' && (
+        <div className="space-y-6">
+          <section className="bg-white rounded-xl border border-[#E7E5E4] overflow-hidden">
+            <div className="px-6 py-4 bg-[#FBF7EE]/60 border-b border-[#E7E5E4] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div className="flex items-start gap-3">
+                <Sparkles className="w-4 h-4 text-[#4C1D24] shrink-0 mt-1" strokeWidth={1.75} />
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-[11px] font-semibold text-[#854D0E]">
+                      Curadoria Inteligente
+                    </span>
+                    <span className="text-[#57534E] text-xs" aria-hidden="true">
+                      /
+                    </span>
+                    <span className="text-[11px] font-mono text-[#57534E]">
+                      Gemini 3.5 Flash-Lite
+                    </span>
+                  </div>
+                  <h3 className="text-base font-semibold text-[#1C1917] mt-0.5">
+                    Incorporar Regra com IA
+                  </h3>
+                  <p className="text-xs text-[#57534E] mt-1 leading-relaxed">
+                    Descreva em linguagem natural uma nova regra, correção de nomenclatura, norma legal ou detalhe de formatação. A IA identifica o campo correto e redige o texto pronto para ser anexado sem apagar o conteúdo anterior.
+                  </p>
+                </div>
+              </div>
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#57534E] whitespace-nowrap shrink-0">
+                <Cpu className="w-3.5 h-3.5 text-[#854D0E]" strokeWidth={1.75} />
+                <span>{userIsAdmin ? 'Gravação direta (Admin/Master)' : 'Envio para validação'}</span>
+              </span>
+            </div>
+
+            <div className="p-6 space-y-4">
+              <div className="space-y-2">
+                <label
+                  htmlFor="kb-ai-rule-input"
+                  className="text-xs font-semibold text-[#1C1917] block"
+                >
+                  Descreva a regra, correção ou atualização desejada
+                </label>
+                <textarea
+                  id="kb-ai-rule-input"
+                  rows={6}
+                  value={ruleRawInput}
+                  onChange={(e) => {
+                    setRuleRawInput(e.target.value);
+                    if (ruleAiError) setRuleAiError(null);
+                  }}
+                  placeholder="Exemplo: A partir de agora, em todas as notícias, ao citar o programa de qualificação profissional, usar sempre o nome oficial completo na primeira menção e evitar siglas isoladas. Também nunca usar o termo 'detento' em legendas de fotos."
+                  className="w-full p-4 text-xs text-[#1C1917] bg-[#F8F7F6]/60 border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E] leading-relaxed resize-y"
+                />
+              </div>
+
+              {ruleAiError && (
+                <div className="p-3.5 rounded-xl border border-red-200 bg-red-50 text-xs text-[#991B1B] flex items-start gap-2.5">
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" strokeWidth={1.75} />
+                  <div className="space-y-1">
+                    <p className="leading-relaxed">{ruleAiError}</p>
+                    {(ruleAiError.includes('chave') || ruleAiError.includes('Configurações')) && onGoToSettings && (
+                      <button
+                        type="button"
+                        onClick={onGoToSettings}
+                        className="font-semibold underline underline-offset-4 hover:text-red-950 cursor-pointer"
+                      >
+                        Abrir Configurações e Sincronização
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {ruleAiFeedback && (
+                <div className="p-3.5 rounded-xl border border-emerald-200 bg-emerald-50 text-xs text-emerald-900 flex items-center gap-2.5">
+                  <CheckCircle2 className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+                  <span>{ruleAiFeedback}</span>
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <span className="text-[11px] text-[#57534E]">
+                  {userIsAdmin
+                    ? 'Após revisar o campo e o texto estruturado pela IA, clique em Aprovar e Gravar na Base.'
+                    : 'Membros da equipe enviam sugestões que ficam aguardando autorização de um Administrador ou Master.'}
+                </span>
+
+                <button
+                  type="button"
+                  onClick={handleAnalyzeRuleWithAI}
+                  disabled={isAnalyzingRule || !ruleRawInput.trim()}
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-xs font-semibold bg-[#4C1D24] hover:bg-[#632630] text-white transition-colors disabled:opacity-50 cursor-pointer whitespace-nowrap"
+                >
+                  <Sparkles
+                    className={`w-4 h-4 ${isAnalyzingRule ? 'animate-pulse' : ''}`}
+                    strokeWidth={1.75}
+                  />
+                  <span>
+                    {isAnalyzingRule
+                      ? 'Analisando e Estruturando...'
+                      : 'Analisar e Estruturar com IA'}
+                  </span>
+                </button>
+              </div>
+
+              {/* Preview / Confirmation Panel after AI structuring */}
+              {ruleDraft && (
+                <div className="mt-4 p-5 rounded-xl border border-[#854D0E]/60 bg-[#FBF7EE]/60 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E7E5E4] pb-3">
+                    <div className="flex items-center gap-2">
+                      <CheckCircle2 className="w-4 h-4 text-[#854D0E]" strokeWidth={1.75} />
+                      <h4 className="text-sm font-semibold text-[#1C1917]">
+                        Pré-visualização Estruturada pela IA
+                      </h4>
+                    </div>
+                    <span className="text-[11px] font-mono text-[#57534E]">
+                      Modelo: {getGeminiModelLabel(ruleDraft.modelUsed)}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-4">
+                    <div className="space-y-1.5">
+                      <label
+                        htmlFor="kb-ai-target-field"
+                        className="text-xs font-semibold text-[#1C1917] block"
+                      >
+                        Campo de Destino Sugerido
+                      </label>
+                      <select
+                        id="kb-ai-target-field"
+                        value={ruleDraft.campoDestino}
+                        onChange={(e) =>
+                          setRuleDraft((prev) =>
+                            prev
+                              ? {
+                                  ...prev,
+                                  campoDestino: e.target.value as KnowledgeRuleFieldKey,
+                                }
+                              : null
+                          )
+                        }
+                        className="w-full px-3 py-2 text-xs font-medium text-[#1C1917] bg-white border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E]"
+                      >
+                        {KNOWLEDGE_RULE_FIELDS.map((opt) => (
+                          <option key={opt.key} value={opt.key}>
+                            {opt.label} ({opt.key})
+                          </option>
+                        ))}
+                      </select>
+                      <p className="text-[11px] text-[#57534E]">
+                        O conteúdo abaixo será <strong>anexado</strong> ao final do manual selecionado, preservando integralmente o texto anterior.
+                      </p>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label
+                        htmlFor="kb-ai-formatted-text"
+                        className="text-xs font-semibold text-[#1C1917] block"
+                      >
+                        Texto Institucional Formatado (Editável)
+                      </label>
+                      <textarea
+                        id="kb-ai-formatted-text"
+                        rows={5}
+                        value={ruleDraft.textoFormatado}
+                        onChange={(e) =>
+                          setRuleDraft((prev) =>
+                            prev ? { ...prev, textoFormatado: e.target.value } : null
+                          )
+                        }
+                        className="w-full p-3.5 text-xs font-mono text-[#1C1917] bg-white border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E] leading-relaxed resize-y"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-end gap-2.5 pt-2 border-t border-[#E7E5E4]">
+                    <button
+                      type="button"
+                      onClick={() => setRuleDraft(null)}
+                      className="px-4 py-2 rounded-lg text-xs font-medium text-[#57534E] hover:text-[#1C1917] bg-white border border-[#E7E5E4] cursor-pointer"
+                    >
+                      Descartar Pré-visualização
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={handleConfirmRuleDraft}
+                      disabled={!isCloudLoaded || !ruleDraft.textoFormatado.trim()}
+                      className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold bg-[#4C1D24] hover:bg-[#632630] text-white transition-colors disabled:opacity-50 cursor-pointer"
+                    >
+                      {userIsAdmin ? (
+                        <>
+                          <Check className="w-3.5 h-3.5" strokeWidth={2} />
+                          <span>Aprovar e Gravar na Base</span>
+                        </>
+                      ) : (
+                        <>
+                          <Send className="w-3.5 h-3.5" strokeWidth={1.75} />
+                          <span>Enviar Sugestão para Validação</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </section>
+
+          {/* Fila de Autorização: Exclusiva para Admin e Master */}
+          {userIsAdmin && (
+            <section className="bg-white rounded-xl border border-[#E7E5E4] overflow-hidden">
+              <div className="px-6 py-4 bg-[#F8F7F6]/70 border-b border-[#E7E5E4] flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5">
+                  <ShieldCheck className="w-4 h-4 text-[#4C1D24]" strokeWidth={1.75} />
+                  <div>
+                    <h3 className="text-sm font-semibold text-[#1C1917]">
+                      Sugestões Pendentes de Autorização ({pendingRuleSuggestions.length})
+                    </h3>
+                    <p className="text-[11px] text-[#57534E] mt-0.5">
+                      Revise o campo de destino e edite o texto formatado pela IA antes de incorporar à Base de Conhecimento.
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {pendingRuleSuggestions.length === 0 ? (
+                <div className="p-8 text-center space-y-2">
+                  <CheckCircle2 className="w-7 h-7 text-[#854D0E]/70 mx-auto" strokeWidth={1.75} />
+                  <p className="text-xs font-semibold text-[#1C1917]">
+                    Nenhuma sugestão pendente de autorização
+                  </p>
+                  <p className="text-[11px] text-[#57534E]">
+                    Quando membros da equipe enviarem novas sugestões de regras pela aba acima, elas aparecerão aqui para revisão.
+                  </p>
+                </div>
+              ) : (
+                <div className="divide-y divide-[#E7E5E4]">
+                  {pendingRuleSuggestions.map((rec) => {
+                    const draft = getSuggestionDraftState(rec);
+                    const senderLabel = extractFirstNameLabel(
+                      rec.author || rec.criadoPor || 'Membro'
+                    );
+                    const sentAt = rec.dataHoraAcao || formatSuggestionDate(rec.createdAt);
+
+                    return (
+                      <div key={rec.id} className="p-6 space-y-4">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-2 text-xs">
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-100 text-amber-900 border border-amber-300">
+                              <Clock className="w-3 h-3" strokeWidth={1.75} />
+                              <span>Aguardando Validação</span>
+                            </span>
+                            <span className="font-semibold text-[#1C1917]">
+                              {senderLabel}
+                            </span>
+                            {sentAt && (
+                              <span className="text-[11px] font-mono text-[#57534E]">
+                                · {sentAt}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="p-3 rounded-lg bg-[#F8F7F6] border border-[#E7E5E4] space-y-1">
+                          <span className="text-[10px] font-semibold uppercase tracking-wider text-[#57534E] block">
+                            Texto Original Enviado
+                          </span>
+                          <p className="text-xs text-[#1C1917] leading-relaxed whitespace-pre-wrap">
+                            {rec.regraBase?.textoOriginal || rec.description}
+                          </p>
+                        </div>
+
+                        <div className="grid grid-cols-1 gap-3">
+                          <div className="space-y-1">
+                            <label className="text-[11px] font-semibold text-[#1C1917] block">
+                              Campo de Destino Sugerido pela IA
+                            </label>
+                            <select
+                              value={draft.campoDestino}
+                              onChange={(e) =>
+                                setSuggestionEdits((prev) => ({
+                                  ...prev,
+                                  [rec.id]: {
+                                    ...draft,
+                                    campoDestino: e.target.value as KnowledgeRuleFieldKey,
+                                  },
+                                }))
+                              }
+                              className="w-full px-3 py-2 text-xs font-medium text-[#1C1917] bg-white border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E]"
+                            >
+                              {KNOWLEDGE_RULE_FIELDS.map((opt) => (
+                                <option key={opt.key} value={opt.key}>
+                                  {opt.label} ({opt.key})
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+
+                          <div className="space-y-1">
+                            <label className="text-[11px] font-semibold text-[#1C1917] block">
+                              Texto Formatado pela IA (Editável)
+                            </label>
+                            <textarea
+                              rows={4}
+                              value={draft.textoFormatado}
+                              onChange={(e) =>
+                                setSuggestionEdits((prev) => ({
+                                  ...prev,
+                                  [rec.id]: {
+                                    ...draft,
+                                    textoFormatado: e.target.value,
+                                  },
+                                }))
+                              }
+                              className="w-full p-3 text-xs font-mono text-[#1C1917] bg-white border border-[#E7E5E4] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#854D0E] leading-relaxed resize-y"
+                            />
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center justify-end gap-2.5 pt-1">
+                          <button
+                            type="button"
+                            onClick={() => onRejectRuleSuggestion(rec.id)}
+                            disabled={!isCloudLoaded}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold bg-white hover:bg-red-50 text-[#991B1B] border border-red-200 transition-colors disabled:opacity-50 cursor-pointer"
+                          >
+                            <XCircle className="w-3.5 h-3.5" strokeWidth={1.75} />
+                            <span>Recusar / Descartar</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onAuthorizeRuleSuggestion({
+                                recordId: rec.id,
+                                campoDestino: draft.campoDestino,
+                                textoFormatado: draft.textoFormatado.trim(),
+                              });
+                              setSuggestionEdits((prev) => {
+                                const copy = { ...prev };
+                                delete copy[rec.id];
+                                return copy;
+                              });
+                              triggerSaved();
+                            }}
+                            disabled={!isCloudLoaded || !draft.textoFormatado.trim()}
+                            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold bg-[#4C1D24] hover:bg-[#632630] text-white transition-colors disabled:opacity-50 cursor-pointer"
+                          >
+                            <CheckCircle2 className="w-3.5 h-3.5" strokeWidth={1.75} />
+                            <span>Autorizar e Incorporar à Base</span>
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+          )}
+        </div>
       )}
     </div>
   );

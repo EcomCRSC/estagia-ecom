@@ -11,8 +11,14 @@ import {
   KnowledgeBase,
   IndividualReportHeaderType,
   DesignStudioOutput,
+  KnowledgeRuleFieldKey,
 } from '../types';
 import { formatAuthorityLine, parseAuthorityEntries } from '../utils/authoritiesUtils';
+import {
+  KNOWLEDGE_RULE_FIELDS,
+  getKnowledgeRuleFieldLabel,
+  isValidKnowledgeRuleFieldKey,
+} from '../constants/knowledgeRuleFields';
 
 export interface ExtractedDocumentInput {
   name: string;
@@ -1609,3 +1615,91 @@ export async function generateDesignStudioBriefing(params: {
     modelUsed: res.modelUsed,
   };
 }
+
+// ============================================================================
+// CURADORIA INTELIGENTE DA BASE DE CONHECIMENTO ("INCORPORAR REGRA COM IA")
+// ============================================================================
+
+export interface StructuredKnowledgeRuleResult {
+  campoDestino: KnowledgeRuleFieldKey;
+  nomeAmigavelCampo: string;
+  textoFormatado: string;
+  modelUsed: string;
+}
+
+/**
+ * Analyzes a natural-language rule, nomenclature correction, legal norm, or formatting detail
+ * and structures it into institutional language pointing to the exact Knowledge Base field key.
+ * Uses direct browser call to Google Gemini REST API (default: gemini-3.5-flash-lite).
+ */
+export async function structureKnowledgeRuleWithAI(params: {
+  rawText: string;
+  knowledgeBase: KnowledgeBase;
+  modelSelection?: GeminiModelSelection;
+  onFallbackNotice?: (msg: string) => void;
+}): Promise<StructuredKnowledgeRuleResult> {
+  const { rawText, knowledgeBase, modelSelection, onFallbackNotice } = params;
+  const cleanInput = rawText.trim();
+  if (!cleanInput) {
+    throw new Error('Descreva a regra, correção ou norma antes de analisar com a IA.');
+  }
+
+  const catalogText = KNOWLEDGE_RULE_FIELDS.map(
+    (f) => `- "${f.key}" (${f.label}): ${f.shortDesc}`
+  ).join('\n');
+
+  const systemInstruction =
+    'Você é o curador técnico da Base de Conhecimento Institucional da Equipe de Comunicação (Ecom) ' +
+    'da Coordenadoria de Reintegração Social e Cidadania (CRSC / Polícia Penal / SAP-SP).\n' +
+    'Sua tarefa é analisar a solicitação em linguagem natural enviada por um servidor, ' +
+    'identificar o ÚNICO campo mais adequado da Base de Conhecimento e redigir a regra em tom ' +
+    'técnico institucional claro, objetivo, impessoal e pronto para ser anexado ao manual correspondente sem apagar o conteúdo anterior.\n' +
+    'Quando o campoDestino for "autoridades_crsc" ou "autoridades_oficial", formate cada autoridade como "Nome Completo – Cargo / Departamento" (ou apenas o cargo se não houver nome informado), uma por linha, sem marcadores.\n' +
+    'Nos demais campos, redija como diretriz/regra direta e estruturada (ex.: "- Diretriz: ...").\n' +
+    'Responda ESTRITAMENTE em JSON válido com as três chaves abaixo:\n' +
+    '{"campoDestino":"...","nomeAmigavelCampo":"...","textoFormatado":"..."}';
+
+  const userPromptText =
+    `CAMPOS DISPONÍVEIS DA BASE DE CONHECIMENTO (use exatamente uma das chaves entre aspas):\n${catalogText}\n\n` +
+    `ENTRADA DO SERVIDOR EM LINGUAGEM NATURAL:\n"${cleanInput}"\n\n` +
+    `Retorne apenas o objeto JSON com campoDestino, nomeAmigavelCampo e textoFormatado.`;
+
+  const res = await runGeminiWithCascade({
+    context: 'administrative',
+    apiKey: knowledgeBase.gemini_key,
+    modelSelection: modelSelection || 'gemini-3.5-flash-lite',
+    systemInstruction,
+    userPromptText,
+    responseMimeType: 'application/json',
+    onFallbackNotice,
+  });
+
+  const jsonMatch = res.text.match(/\{[\s\S]*\}/);
+  if (!jsonMatch) {
+    throw new Error('O Gemini não retornou a estruturação da regra em formato JSON válido.');
+  }
+
+  let parsed: any;
+  try {
+    parsed = JSON.parse(jsonMatch[0]);
+  } catch {
+    throw new Error('Falha ao interpretar o JSON retornado pelo Gemini.');
+  }
+
+  const campoDestino: KnowledgeRuleFieldKey = isValidKnowledgeRuleFieldKey(
+    parsed?.campoDestino
+  )
+    ? parsed.campoDestino
+    : 'manual_geral';
+
+  const textoFormatado = String(parsed?.textoFormatado || '').trim() || cleanInput;
+  const nomeAmigavelCampo = getKnowledgeRuleFieldLabel(campoDestino);
+
+  return {
+    campoDestino,
+    nomeAmigavelCampo,
+    textoFormatado,
+    modelUsed: res.modelUsed,
+  };
+}
+

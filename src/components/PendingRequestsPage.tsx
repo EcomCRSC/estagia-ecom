@@ -22,6 +22,7 @@ import {
   Pencil,
 } from 'lucide-react';
 import {
+  AuditLogCategory,
   FormatType,
   PendingRequestItem,
   PendingRequestType,
@@ -55,6 +56,7 @@ interface PendingRequestsPageProps {
   onRestoreArchivedRequest: (id: string) => void;
   onDeletePendingRequest: (id: string) => void;
   onDeleteArchivedRequest: (id: string) => void;
+  onAuditLog?: (acao: string, detalhes: string, categoria?: AuditLogCategory) => void;
 }
 
 const REQUEST_TYPE_OPTIONS: PendingRequestType[] = [
@@ -113,6 +115,7 @@ export const PendingRequestsPage: React.FC<PendingRequestsPageProps> = ({
   onRestoreArchivedRequest,
   onDeletePendingRequest,
   onDeleteArchivedRequest,
+  onAuditLog,
 }) => {
   const [pendingTypeFilter, setPendingTypeFilter] = useState<'all' | PendingRequestType>('all');
   const [expandedRequestIds, setExpandedRequestIds] = useState<Record<string, boolean>>({});
@@ -570,6 +573,11 @@ export const PendingRequestsPage: React.FC<PendingRequestsPageProps> = ({
                           type="button"
                           onClick={() => {
                             void exportPendingRequestPdf(item);
+                            onAuditLog?.(
+                              'Exportação de Solicitação (.pdf)',
+                              `[${item.type}] "${item.subject}"`,
+                              'solicitacoes_metas'
+                            );
                           }}
                           className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-white hover:bg-stone-100 text-stone-800 border border-stone-200 hover:border-[#854D0E] transition-colors cursor-pointer whitespace-nowrap"
                         >
@@ -708,6 +716,11 @@ export const PendingRequestsPage: React.FC<PendingRequestsPageProps> = ({
                           type="button"
                           onClick={() => {
                             void exportPendingRequestPdf(arch);
+                            onAuditLog?.(
+                              'Exportação de Solicitação Arquivada (.pdf)',
+                              `[${arch.type}] "${arch.subject}"`,
+                              'solicitacoes_metas'
+                            );
                           }}
                           className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-medium bg-white hover:bg-[#F8F7F6] text-[#1C1917] border border-[#E7E5E4] hover:border-[#854D0E] transition-colors cursor-pointer"
                         >

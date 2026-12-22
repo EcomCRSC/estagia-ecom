@@ -35,6 +35,7 @@ import {
   ReportSignatureConfig,
   GeminiModelSelection,
   UserSession,
+  AuditLogCategory,
 } from '../types';
 import { MONTH_NAMES_PT } from '../constants/defaultPlanning2027';
 import {
@@ -88,6 +89,7 @@ interface PlanningReportsPageProps {
   onDeleteActivityRecord?: (id: string) => void;
   onUpdateExtraordinaryDemand?: (updated: ExtraordinaryDemand2027) => void;
   onDeleteExtraordinaryDemand?: (id: string) => void;
+  onAuditLog?: (acao: string, detalhes: string, categoria?: AuditLogCategory) => void;
 }
 
 function getDefaultReferenceMonth(activities: ActivityRecord2027[]): number {
@@ -140,6 +142,7 @@ export const PlanningReportsPage: React.FC<PlanningReportsPageProps> = ({
   onDeleteActivityRecord,
   onUpdateExtraordinaryDemand,
   onDeleteExtraordinaryDemand,
+  onAuditLog,
 }) => {
   const [activeTab, setActiveTab] = useState<ReportsTab>(
     prefillReportRequest ? 'individual' : 'consolidated'
@@ -300,6 +303,11 @@ export const PlanningReportsPage: React.FC<PlanningReportsPageProps> = ({
         extraordinaryDemands: filteredExtraordinary,
         summaryStats,
       });
+      onAuditLog?.(
+        'Exportação de Relatório Gerencial (.docx)',
+        `Período: ${periodLabel} · Escopo: ${goalFilterLabel}`,
+        'ia'
+      );
     } finally {
       setIsExportingConsolidated(false);
     }
@@ -446,6 +454,11 @@ export const PlanningReportsPage: React.FC<PlanningReportsPageProps> = ({
       setAiNotice(
         `Minuta redigida com ${getGeminiModelLabel(res.modelUsed)}. Revise antes de exportar.`
       );
+      onAuditLog?.(
+        'Redação de Relatório Individual com IA',
+        `${selectedIndGoal.number} – ${selectedIndAction.code} (${headerType}) · Modelo: ${getGeminiModelLabel(res.modelUsed)}`,
+        'ia'
+      );
     } catch (err: any) {
       setAiError(err?.message || 'Não foi possível redigir a minuta com a IA configurada.');
     } finally {
@@ -525,6 +538,11 @@ export const PlanningReportsPage: React.FC<PlanningReportsPageProps> = ({
         images,
         signature,
       });
+      onAuditLog?.(
+        'Exportação de Relatório Individual (.docx)',
+        `${selectedIndGoal.number} – ${selectedIndAction.code} · ID ${reportIdCode} (${headerType})`,
+        'ia'
+      );
     } finally {
       setIsExportingDocx(false);
     }
@@ -543,6 +561,11 @@ export const PlanningReportsPage: React.FC<PlanningReportsPageProps> = ({
         images,
         signature,
       });
+      onAuditLog?.(
+        'Exportação de Relatório Individual (.pdf)',
+        `${selectedIndGoal.number} – ${selectedIndAction.code} · ID ${reportIdCode} (${headerType})`,
+        'ia'
+      );
     } finally {
       setIsExportingPdf(false);
     }

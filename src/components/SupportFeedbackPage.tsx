@@ -193,19 +193,24 @@ export const SupportFeedbackPage: React.FC<SupportFeedbackPageProps> = ({
     setTimeout(() => setFeedbackMsg(null), 4000);
   };
 
+  const supportOnlyRecords = useMemo(
+    () => apontamentos.filter((item) => !item.isRegraBase),
+    [apontamentos]
+  );
+
   const filteredRecords = useMemo(() => {
-    if (statusFilter === 'all') return apontamentos;
-    return apontamentos.filter((item) => item.status === statusFilter);
-  }, [apontamentos, statusFilter]);
+    if (statusFilter === 'all') return supportOnlyRecords;
+    return supportOnlyRecords.filter((item) => item.status === statusFilter);
+  }, [supportOnlyRecords, statusFilter]);
 
   const counts = useMemo(
     () => ({
-      total: apontamentos.length,
-      pendente: apontamentos.filter((a) => a.status === 'Pendente').length,
-      emAnalise: apontamentos.filter((a) => a.status === 'Em Análise').length,
-      concluido: apontamentos.filter((a) => a.status === 'Concluído').length,
+      total: supportOnlyRecords.length,
+      pendente: supportOnlyRecords.filter((a) => a.status === 'Pendente').length,
+      emAnalise: supportOnlyRecords.filter((a) => a.status === 'Em Análise').length,
+      concluido: supportOnlyRecords.filter((a) => a.status === 'Concluído').length,
     }),
-    [apontamentos]
+    [supportOnlyRecords]
   );
 
   return (

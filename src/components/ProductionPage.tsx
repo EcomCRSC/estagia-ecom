@@ -37,6 +37,7 @@ import {
   DraftHistoryItem,
   PendingRequestType,
   UserSession,
+  AuditLogCategory,
 } from '../types';
 import {
   FORMAT_METADATA,
@@ -104,6 +105,7 @@ interface ProductionPageProps {
     modelUsed?: string;
   }) => void;
   onGoToSettings: () => void;
+  onAuditLog?: (acao: string, detalhes: string, categoria?: AuditLogCategory) => void;
   onRegisterInPlanning: (params: { title: string; formatType: FormatType }) => void;
   prefillRequest?: PrefillProductionRequest | null;
   draftHistory: DraftHistoryItem[];
@@ -173,6 +175,7 @@ export const ProductionPage: React.FC<ProductionPageProps> = ({
   onSetEditorMeta,
   onSaveToHistory,
   onGoToSettings,
+  onAuditLog,
   onRegisterInPlanning,
   prefillRequest,
   draftHistory,
@@ -491,6 +494,7 @@ export const ProductionPage: React.FC<ProductionPageProps> = ({
         'Entrada em texto';
       const failedErrors: Array<{ format: FormatType; message: string }> = [];
       const succeededFormats: FormatType[] = [];
+      const succeededModels = new Map<FormatType, string>();
 
       await Promise.all(
         targets.map(async (fmt) => {
@@ -528,6 +532,7 @@ export const ProductionPage: React.FC<ProductionPageProps> = ({
             });
 
             succeededFormats.push(fmt);
+            succeededModels.set(fmt, result.modelUsed);
             onChangeEditorContent(fmt, result.text);
             onSetEditorMeta(fmt, result.modelUsed);
 
@@ -551,6 +556,19 @@ export const ProductionPage: React.FC<ProductionPageProps> = ({
         if (firstSuccess && !succeededFormats.includes(currentTab)) {
           onChangeActiveEditorFormat(firstSuccess);
         }
+        const orderedSuccess = FORMAT_ORDER.filter((f) => succeededFormats.includes(f));
+        const formatsLabel = joinPortugueseList(
+          orderedSuccess.map((f) => FORMAT_METADATA[f].shortLabel)
+        );
+        const modelsLabel = Array.from(new Set(succeededModels.values()))
+          .map((m) => getGeminiModelLabel(m))
+          .join(', ');
+        const isBatch = orderedSuccess.length > 1;
+        onAuditLog?.(
+          isBatch ? 'Geração de Textos em Lote com IA' : 'Geração de Texto com IA',
+          `Formato(s): ${formatsLabel} · Modelo: ${modelsLabel} · Origem: ${sourceLabel}`,
+          'ia'
+        );
       }
 
       if (failedErrors.length > 0) {
@@ -662,6 +680,17 @@ export const ProductionPage: React.FC<ProductionPageProps> = ({
         currentTab,
         FORMAT_METADATA[currentTab].defaultFormatting
       );
+      const firstLine =
+        activeEditorText
+          .split('\n')
+          .map((l) => l.trim())
+          .find((l) => l.length > 0) || FORMAT_METADATA[currentTab].shortLabel;
+      const snippet = firstLine.length > 90 ? `${firstLine.slice(0, 87)}...` : firstLine;
+      onAuditLog?.(
+        'Exportação de Documento Word (.docx)',
+        `Formato: ${FORMAT_METADATA[currentTab].shortLabel} · "${snippet}"`,
+        'ia'
+      );
     } catch {
       setErrorMessage('Erro ao gerar o arquivo Word (.docx).');
     } finally {
@@ -683,6 +712,14 @@ export const ProductionPage: React.FC<ProductionPageProps> = ({
           customFormatting: FORMAT_METADATA[fmt].defaultFormatting,
         })),
         demandName
+      );
+      const formatsLabel = joinPortugueseList(
+        populatedFormats.map((f) => FORMAT_METADATA[f].shortLabel)
+      );
+      onAuditLog?.(
+        'Exportação de Pacote em Lote (.zip)',
+        `${populatedFormats.length} documentos (.docx): ${formatsLabel}${demandName ? ` · Origem: ${demandName}` : ''}`,
+        'ia'
       );
     } catch {
       setErrorMessage('Erro ao gerar o pacote .zip com os documentos.');

@@ -24,6 +24,7 @@ import {
   QuickDiaryItem2027,
   ValidationStatus,
   GeminiModelSelection,
+  AuditLogCategory,
 } from '../types';
 import { VALIDATION_STATUS_OPTIONS } from '../constants/defaultPlanning2027';
 import { getTodayBrDate } from '../services/storageService';
@@ -67,6 +68,7 @@ interface PlanningRegisterPageProps {
     actionId: string;
     prefillTopics: string;
   }) => void;
+  onAuditLog?: (acao: string, detalhes: string, categoria?: AuditLogCategory) => void;
 }
 
 export const PlanningRegisterPage: React.FC<PlanningRegisterPageProps> = ({
@@ -84,6 +86,7 @@ export const PlanningRegisterPage: React.FC<PlanningRegisterPageProps> = ({
   onBatchMoveDiaryToExtraordinary,
   onGoToExtraordinaryInGoals,
   onGenerateReportForDelivery,
+  onAuditLog,
 }) => {
   // 2 Tabs: 1. Diário Rápido (Lote) | 2. Registro Vinculado a Meta/Ação
   const [activeTab, setActiveTab] = useState<RegisterTab>(requestedTab || 'diary');
@@ -269,6 +272,14 @@ export const PlanningRegisterPage: React.FC<PlanningRegisterPageProps> = ({
       });
 
       onUpdateQuickDiaryItems(updatedQuickDiary);
+      const modelsLabel = Array.from(new Set(results.map((r) => r.modelUsed)))
+        .map((m) => getGeminiModelLabel(m))
+        .join(', ');
+      onAuditLog?.(
+        'Classificação do Diário Rápido com IA',
+        `${results.length} ${results.length === 1 ? 'demanda analisada' : 'demandas analisadas'} · Modelo: ${modelsLabel}`,
+        'ia'
+      );
       showToast(
         `${results.length} ${
           results.length === 1 ? 'demanda analisada' : 'demandas analisadas'

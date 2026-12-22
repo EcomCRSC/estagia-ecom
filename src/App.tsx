@@ -10,7 +10,7 @@ import { LoginScreen } from './components/LoginScreen';
 import { PendingRequestsPage } from './components/PendingRequestsPage';
 import { ProductionPage, PrefillProductionRequest } from './components/ProductionPage';
 import { DesignStudioPage, PrefillDesignRequest } from './components/DesignStudioPage';
-import { KnowledgeBasePage } from './components/KnowledgeBasePage';
+import { KnowledgeBasePage, MainKnowledgeTab } from './components/KnowledgeBasePage';
 import { PlanningDashboardPage } from './components/PlanningDashboardPage';
 import { PlanningGoalsPage } from './components/PlanningGoalsPage';
 import { PlanningRegisterPage, RegisterTab } from './components/PlanningRegisterPage';
@@ -24,6 +24,7 @@ import {
   NavPage,
   FormatType,
   KnowledgeBase,
+  KnowledgeRuleFieldKey,
   DraftHistoryItem,
   CloudSyncStatus,
   Goal2027,
@@ -40,9 +41,14 @@ import {
   UserSession,
   UserProfileRole,
   UserStatus,
+  AuditLogCategory,
   AuditLogEntry,
   DeletedAuditPayload,
 } from './types';
+import {
+  applyKnowledgeRuleToBase,
+  getKnowledgeRuleFieldLabel,
+} from './constants/knowledgeRuleFields';
 import {
   loadKnowledgeBase,
   saveKnowledgeBase,
@@ -158,6 +164,10 @@ export default function App() {
     useState<PrefillProductionRequest | null>(null);
   const [prefillDesignRequest, setPrefillDesignRequest] =
     useState<PrefillDesignRequest | null>(null);
+  const [requestedKnowledgeTab, setRequestedKnowledgeTab] = useState<{
+    tab: MainKnowledgeTab;
+    timestamp: number;
+  } | null>(null);
 
   const [knowledgeBase, setKnowledgeBase] = useState<KnowledgeBase>(loadKnowledgeBase);
   const [draftHistory, setDraftHistory] = useState<DraftHistoryItem[]>(loadDraftHistory);
@@ -366,7 +376,8 @@ export default function App() {
       acao: string,
       detalhes: string,
       overrideUsuario?: string,
-      dadosExcluidos?: DeletedAuditPayload
+      dadosExcluidos?: DeletedAuditPayload,
+      categoria?: AuditLogCategory
     ) => {
       const entry: AuditLogEntry = {
         id: `aud_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
@@ -374,6 +385,7 @@ export default function App() {
         usuario: overrideUsuario || formatUserAttribution(currentUserRef.current),
         acao,
         detalhes,
+        ...(categoria ? { categoria } : {}),
         ...(dadosExcluidos ? { dadosExcluidos } : {}),
       };
       const nextAudit = [entry, ...latestDataRef.current.auditoria].slice(0, 500);
@@ -383,6 +395,13 @@ export default function App() {
       scheduleAutoSync();
     },
     [scheduleAutoSync]
+  );
+
+  const handlePageAuditLog = useCallback(
+    (acao: string, detalhes: string, categoria?: AuditLogCategory) => {
+      appendAuditLog(acao, detalhes, undefined, undefined, categoria);
+    },
+    [appendAuditLog]
   );
 
   const getActionStamp = () => ({
@@ -401,10 +420,168 @@ export default function App() {
     scheduleAutoSync(stampedKb.appsScriptUrl);
   };
 
+  const handleApproveDirectRule = (params: {
+    campoDestino: KnowledgeRuleFieldKey;
+    textoFormatado: string;
+    textoOriginal: string;
+    modelUsed?: string;
+  }) => {
+    if (!isAdminOrMaster(currentUserRef.current?.perfil)) return;
+    const updatedKb = applyKnowledgeRuleToBase(
+      latestDataRef.current.knowledgeBase,
+      params.campoDestino,
+      params.textoFormatado
+    );
+    const stampedKb: KnowledgeBase = {
+      ...updatedKb,
+      ...getActionStamp(),
+    };
+    setKnowledgeBase(stampedKb);
+    saveKnowledgeBase(stampedKb);
+    latestDataRef.current = { ...latestDataRef.current, knowledgeBase: stampedKb };
+
+    const fieldLabel = getKnowledgeRuleFieldLabel(params.campoDestino);
+    const snippet =
+      params.textoFormatado.length > 140
+        ? `${params.textoFormatado.slice(0, 137)}...`
+        : params.textoFormatado;
+    appendAuditLog(
+      'Incorporação de Regra via IA',
+      `Regra incorporada em "${fieldLabel}"${
+        params.modelUsed ? ` (IA: ${params.modelUsed})` : ''
+      }: "${snippet}"`,
+      undefined,
+      undefined,
+      'base_usuarios'
+    );
+  };
+
+  const handleSubmitRuleSuggestion = (params: {
+    campoDestino: KnowledgeRuleFieldKey;
+    textoFormatado: string;
+    textoOriginal: string;
+    modelUsed?: string;
+  }) => {
+    const nowIso = new Date().toISOString();
+    const authorName =
+      currentUserRef.current?.nomeCompleto ||
+      currentUserRef.current?.usuario ||
+      'Servidor';
+    const fieldLabel = getKnowledgeRuleFieldLabel(params.campoDestino);
+    const record: SupportRecord = {
+      id: `regkb_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      type: 'Sugestão de Melhoria',
+      page: 'Base de Conhecimento',
+      section: 'Incorporar Regra com IA',
+      description: params.textoFormatado,
+      author: authorName,
+      status: 'Pendente',
+      createdAt: nowIso,
+      updatedAt: nowIso,
+      isRegraBase: true,
+      regraBase: {
+        campoDestino: params.campoDestino,
+        nomeAmigavelCampo: fieldLabel,
+        textoOriginal: params.textoOriginal,
+        textoFormatado: params.textoFormatado,
+        modeloIa: params.modelUsed,
+        statusValidacao: 'Aguardando Validação',
+      },
+      ...getActionStamp(),
+    };
+
+    const nextApontamentos = [record, ...latestDataRef.current.apontamentos];
+    setApontamentos(nextApontamentos);
+    saveApontamentos(nextApontamentos);
+    latestDataRef.current = { ...latestDataRef.current, apontamentos: nextApontamentos };
+
+    const snippet =
+      params.textoFormatado.length > 130
+        ? `${params.textoFormatado.slice(0, 127)}...`
+        : params.textoFormatado;
+    appendAuditLog(
+      'Sugestão de Regra para Validação',
+      `Sugestão enviada para "${fieldLabel}" (status: Aguardando Validação): "${snippet}"`,
+      undefined,
+      undefined,
+      'base_usuarios'
+    );
+  };
+
+  const handleAuthorizeRuleSuggestion = (params: {
+    recordId: string;
+    campoDestino: KnowledgeRuleFieldKey;
+    textoFormatado: string;
+  }) => {
+    if (!isAdminOrMaster(currentUserRef.current?.perfil)) return;
+    const target = latestDataRef.current.apontamentos.find((a) => a.id === params.recordId);
+
+    const updatedKb = applyKnowledgeRuleToBase(
+      latestDataRef.current.knowledgeBase,
+      params.campoDestino,
+      params.textoFormatado
+    );
+    const stampedKb: KnowledgeBase = {
+      ...updatedKb,
+      ...getActionStamp(),
+    };
+    setKnowledgeBase(stampedKb);
+    saveKnowledgeBase(stampedKb);
+
+    const nextApontamentos = latestDataRef.current.apontamentos.filter(
+      (a) => a.id !== params.recordId
+    );
+    setApontamentos(nextApontamentos);
+    saveApontamentos(nextApontamentos);
+    latestDataRef.current = {
+      ...latestDataRef.current,
+      knowledgeBase: stampedKb,
+      apontamentos: nextApontamentos,
+    };
+
+    const fieldLabel = getKnowledgeRuleFieldLabel(params.campoDestino);
+    const snippet =
+      params.textoFormatado.length > 130
+        ? `${params.textoFormatado.slice(0, 127)}...`
+        : params.textoFormatado;
+    appendAuditLog(
+      'Autorização de Regra na Base',
+      `Sugestão${target?.author ? ` de ${target.author}` : ''} aprovada e incorporada em "${fieldLabel}": "${snippet}"`,
+      undefined,
+      undefined,
+      'base_usuarios'
+    );
+  };
+
+  const handleRejectRuleSuggestion = (recordId: string) => {
+    if (!isAdminOrMaster(currentUserRef.current?.perfil)) return;
+    const target = latestDataRef.current.apontamentos.find((a) => a.id === recordId);
+    const nextApontamentos = latestDataRef.current.apontamentos.filter(
+      (a) => a.id !== recordId
+    );
+    setApontamentos(nextApontamentos);
+    saveApontamentos(nextApontamentos);
+    latestDataRef.current = { ...latestDataRef.current, apontamentos: nextApontamentos };
+
+    const fieldLabel =
+      target?.regraBase?.nomeAmigavelCampo ||
+      (target?.regraBase?.campoDestino
+        ? getKnowledgeRuleFieldLabel(target.regraBase.campoDestino)
+        : 'Base de Conhecimento');
+    appendAuditLog(
+      'Recusa de Sugestão na Base',
+      `Sugestão${target?.author ? ` de ${target.author}` : ''} destinada a "${fieldLabel}" foi recusada/descartada.`,
+      undefined,
+      undefined,
+      'base_usuarios'
+    );
+  };
+
   const handleUpdateGoals2027 = (updatedGoals: Goal2027[]) => {
     const prevGoals = latestDataRef.current.goals2027;
     const stamp = getActionStamp();
     const statusChanges: Array<{ goalNumber: string; code: string; title: string; from: string; to: string }> = [];
+    const otherChanges: string[] = [];
 
     const stampedGoals = updatedGoals.map((g) => {
       const prevGoal = prevGoals.find((pg) => pg.id === g.id);
@@ -430,6 +607,8 @@ export default function App() {
               from: prevAction.status,
               to: a.status,
             });
+          } else if (changed) {
+            otherChanges.push(`${g.number} · ${a.code} ("${a.title}")`);
           }
 
           return changed ? { ...a, ...stamp } : a;
@@ -445,7 +624,15 @@ export default function App() {
       const details = statusChanges
         .map((c) => `${c.goalNumber} · ${c.code} ("${c.title}"): "${c.from}" -> "${c.to}"`)
         .join(' | ');
-      appendAuditLog('Alteração de Status de Ação', details);
+      appendAuditLog('Alteração de Status de Ação', details, undefined, undefined, 'solicitacoes_metas');
+    } else if (otherChanges.length > 0) {
+      appendAuditLog(
+        'Edição de Meta / Ação',
+        `Campos atualizados em: ${otherChanges.join(' | ')}`,
+        undefined,
+        undefined,
+        'solicitacoes_metas'
+      );
     } else {
       scheduleAutoSync();
     }
@@ -473,15 +660,36 @@ export default function App() {
       ...stamp,
     };
     handleUpdateApontamentos([stampedRecord, ...apontamentos]);
+    const snippet =
+      stampedRecord.description.length > 90
+        ? `${stampedRecord.description.slice(0, 87)}...`
+        : stampedRecord.description;
+    appendAuditLog(
+      'Registro de Apontamento de Suporte',
+      `[${stampedRecord.type}] ${stampedRecord.page} · ${stampedRecord.section}: "${snippet}"`,
+      undefined,
+      undefined,
+      'base_usuarios'
+    );
   };
 
   const handleUpdateSupportStatus = (id: string, status: SupportRecordStatus) => {
     const nowIso = new Date().toISOString();
     const stamp = getActionStamp();
+    const target = apontamentos.find((item) => item.id === id);
     const updated = apontamentos.map((item) =>
       item.id === id ? { ...item, status, updatedAt: nowIso, ...stamp } : item
     );
     handleUpdateApontamentos(updated);
+    if (target) {
+      appendAuditLog(
+        'Atualização de Status de Apontamento',
+        `[${target.type}] ${target.page} · ${target.section}: "${target.status}" -> "${status}"`,
+        undefined,
+        undefined,
+        'base_usuarios'
+      );
+    }
   };
 
   const handleDeleteSupportRecord = (id: string) => {
@@ -502,7 +710,8 @@ export default function App() {
           tituloResumo: `[${target.type}] ${target.page} · ${target.section}`,
           restauravel: true,
           item: { ...target },
-        }
+        },
+        'exclusoes'
       );
     } else {
       scheduleAutoSync();
@@ -537,7 +746,13 @@ export default function App() {
     setSolicitacoes(nextPending);
     saveSolicitacoes(nextPending);
     latestDataRef.current = { ...latestDataRef.current, solicitacoes: nextPending };
-    scheduleAutoSync();
+    appendAuditLog(
+      'Criação de Solicitação Manual',
+      `[${stampedItem.type}] "${stampedItem.subject}" (Recebida em: ${stampedItem.dataRecebimento || 'Data não informada'})`,
+      undefined,
+      undefined,
+      'solicitacoes_metas'
+    );
   };
 
   const handleUpdateSolicitacao = (updatedItem: PendingRequestItem) => {
@@ -560,7 +775,13 @@ export default function App() {
     setSolicitacoes(nextPending);
     saveSolicitacoes(nextPending);
     latestDataRef.current = { ...latestDataRef.current, solicitacoes: nextPending };
-    scheduleAutoSync();
+    appendAuditLog(
+      'Edição de Solicitação',
+      `[${updatedItem.type}] "${updatedItem.subject}" atualizada na fila de solicitações.`,
+      undefined,
+      undefined,
+      'solicitacoes_metas'
+    );
   };
 
   const handleDeleteSolicitacao = (id: string) => {
@@ -580,7 +801,8 @@ export default function App() {
           tituloResumo: target.subject,
           restauravel: true,
           item: { ...target },
-        }
+        },
+        'exclusoes'
       );
     } else {
       scheduleAutoSync();
@@ -606,7 +828,8 @@ export default function App() {
           tituloResumo: target.subject,
           restauravel: true,
           item: { ...target },
-        }
+        },
+        'exclusoes'
       );
     } else {
       scheduleAutoSync();
@@ -637,7 +860,13 @@ export default function App() {
       solicitacoes: nextPending,
       solicitacoesArquivadas: nextArchived,
     };
-    scheduleAutoSync();
+    appendAuditLog(
+      'Arquivamento de Solicitação (Concluída)',
+      `[${target.type}] "${target.subject}" marcada como concluída e movida para o arquivo.`,
+      undefined,
+      undefined,
+      'solicitacoes_metas'
+    );
   };
 
   const handleRestoreSolicitacao = (id: string) => {
@@ -664,7 +893,13 @@ export default function App() {
       solicitacoes: nextPending,
       solicitacoesArquivadas: nextArchived,
     };
-    scheduleAutoSync();
+    appendAuditLog(
+      'Restauração de Solicitação para a Fila',
+      `[${target.type}] "${target.subject}" retornada do arquivo para a fila pendente.`,
+      undefined,
+      undefined,
+      'solicitacoes_metas'
+    );
   };
 
   // User authentication & Admin CRUD handlers
@@ -779,7 +1014,9 @@ export default function App() {
     appendAuditLog(
       'Solicitação de Acesso',
       `Solicitação de autocadastro enviada por "${newUser.usuario}" (${newUser.nomeCompleto} · ${newUser.cargo}).`,
-      formatUserAttribution({ usuario: newUser.usuario, nomeCompleto: newUser.nomeCompleto })
+      formatUserAttribution({ usuario: newUser.usuario, nomeCompleto: newUser.nomeCompleto }),
+      undefined,
+      'base_usuarios'
     );
     return { ok: true };
   };
@@ -834,7 +1071,10 @@ export default function App() {
     latestDataRef.current = { ...latestDataRef.current, usuarios: nextUsers };
     appendAuditLog(
       'Cadastro de Usuário',
-      `Usuário "${newUser.usuario}" (${newUser.nomeCompleto}, perfil: ${newUser.perfil}) cadastrado.`
+      `Usuário "${newUser.usuario}" (${newUser.nomeCompleto}, perfil: ${newUser.perfil}) cadastrado.`,
+      undefined,
+      undefined,
+      'base_usuarios'
     );
     return { ok: true };
   };
@@ -933,7 +1173,10 @@ export default function App() {
       'Edição de Usuário',
       `Dados de "${updatedUser.usuario}" (${updatedUser.nomeCompleto}) atualizados${
         input.novaSenha ? ' (com redefinição de senha)' : ''
-      }.`
+      }.`,
+      undefined,
+      undefined,
+      'base_usuarios'
     );
     return { ok: true };
   };
@@ -980,7 +1223,10 @@ export default function App() {
 
     appendAuditLog(
       nextStatus === 'bloqueado' ? 'Bloqueio de Usuário' : 'Liberação de Usuário',
-      `Acesso de "${target.usuario}" (${target.nomeCompleto}) alterado para ${nextStatus}.`
+      `Acesso de "${target.usuario}" (${target.nomeCompleto}) alterado para ${nextStatus}.`,
+      undefined,
+      undefined,
+      'base_usuarios'
     );
     return { ok: true };
   };
@@ -1003,7 +1249,10 @@ export default function App() {
 
     appendAuditLog(
       'Aprovação de Acesso',
-      `Solicitação de acesso de "${target.usuario}" (${target.nomeCompleto}) aprovada pelo administrador.`
+      `Solicitação de acesso de "${target.usuario}" (${target.nomeCompleto}) aprovada pelo administrador.`,
+      undefined,
+      undefined,
+      'base_usuarios'
     );
     return { ok: true };
   };
@@ -1088,7 +1337,10 @@ export default function App() {
       'Atualização de Perfil',
       `Usuário "${updatedUser.usuario}" (${updatedUser.nomeCompleto}) atualizou seus dados cadastrais${
         input.novaSenha ? ' e redefiniu a senha' : ''
-      }.`
+      }.`,
+      undefined,
+      undefined,
+      'base_usuarios'
     );
     return { ok: true };
   };
@@ -1136,7 +1388,8 @@ export default function App() {
         tituloResumo: `${target.nomeCompleto} (${target.usuario})`,
         restauravel: false,
         item: safeUserSnapshot,
-      }
+      },
+      'exclusoes'
     );
 
     if (currentUserRef.current?.id === target.id) {
@@ -1346,7 +1599,10 @@ export default function App() {
 
     appendAuditLog(
       'Restauração de Item Excluído',
-      `[${payload.rotuloTipo}] "${payload.tituloResumo || entry.detalhes}" restaurado a partir do log de auditoria.`
+      `[${payload.rotuloTipo}] "${payload.tituloResumo || entry.detalhes}" restaurado a partir do log de auditoria.`,
+      undefined,
+      undefined,
+      'base_usuarios'
     );
     return { ok: true };
   };
@@ -1621,7 +1877,15 @@ export default function App() {
       registros2027: nextRegistros,
       goals2027: nextGoals,
     };
-    scheduleAutoSync();
+    const goalObj = nextGoals.find((g) => g.id === stampedRecord.goalId);
+    const actObj = goalObj?.actions.find((a) => a.id === stampedRecord.actionId);
+    appendAuditLog(
+      'Registro Vinculado a Meta/Ação',
+      `${goalObj?.number || stampedRecord.goalId} · ${actObj?.code || stampedRecord.actionId} | "${stampedRecord.title || actObj?.title || 'Entrega'}" (Qtd: ${stampedRecord.quantity})`,
+      undefined,
+      undefined,
+      'solicitacoes_metas'
+    );
   };
 
   const handleUpdateActivityRecord = (updated: ActivityRecord2027) => {
@@ -1689,7 +1953,15 @@ export default function App() {
       registros2027: nextRegistros,
       goals2027: nextGoals,
     };
-    scheduleAutoSync();
+    const updGoal = nextGoals.find((g) => g.id === stampedUpdated.goalId);
+    const updAct = updGoal?.actions.find((a) => a.id === stampedUpdated.actionId);
+    appendAuditLog(
+      'Edição de Registro de Meta',
+      `${updGoal?.number || stampedUpdated.goalId} · ${updAct?.code || stampedUpdated.actionId} | "${stampedUpdated.title || updAct?.title || 'Entrega'}" (Qtd: ${stampedUpdated.quantity})`,
+      undefined,
+      undefined,
+      'solicitacoes_metas'
+    );
   };
 
   const handleDeleteActivityRecord = (id: string) => {
@@ -1745,7 +2017,8 @@ export default function App() {
             actionCode: targetAct?.code,
             actionTitle: targetAct?.title,
           },
-        }
+        },
+        'exclusoes'
       );
     } else {
       scheduleAutoSync();
@@ -1757,6 +2030,7 @@ export default function App() {
       ...action,
       ...getActionStamp(),
     };
+    const targetGoal = goals2027.find((g) => g.id === goalId);
     const nextGoals = goals2027.map((g) => {
       if (g.id !== goalId) return g;
       return {
@@ -1767,7 +2041,13 @@ export default function App() {
     setGoals2027(nextGoals);
     saveGoals2027(nextGoals);
     latestDataRef.current = { ...latestDataRef.current, goals2027: nextGoals };
-    scheduleAutoSync();
+    appendAuditLog(
+      'Criação de Ação em Meta',
+      `${targetGoal?.number || goalId} · ${stampedAction.code} ("${stampedAction.title}")`,
+      undefined,
+      undefined,
+      'solicitacoes_metas'
+    );
   };
 
   const handleAddQuickDiaryBatch = (items: QuickDiaryItem2027[]) => {
@@ -1782,6 +2062,17 @@ export default function App() {
       quickDiary: [...stampedItems, ...registros2027.quickDiary],
     };
     handleUpdateRegistros2027(nextRegistros);
+    const firstSnippet =
+      stampedItems[0].description.length > 80
+        ? `${stampedItems[0].description.slice(0, 77)}...`
+        : stampedItems[0].description;
+    appendAuditLog(
+      'Lançamento no Diário Rápido',
+      `${stampedItems.length} ${stampedItems.length === 1 ? 'item adicionado' : 'itens adicionados'} (ex.: "${firstSnippet}").`,
+      undefined,
+      undefined,
+      'solicitacoes_metas'
+    );
   };
 
   const handleUpdateQuickDiaryItems = (updatedItems: QuickDiaryItem2027[]) => {
@@ -1830,7 +2121,8 @@ export default function App() {
           tituloResumo: snippet,
           restauravel: true,
           item: { ...target },
-        }
+        },
+        'exclusoes'
       );
     } else {
       scheduleAutoSync();
@@ -1939,7 +2231,13 @@ export default function App() {
       registros2027: nextRegistros,
       goals2027: nextGoals,
     };
-    scheduleAutoSync();
+    appendAuditLog(
+      'Vinculação de Diário Rápido a Meta/Ação',
+      `${createdRecords.length} ${createdRecords.length === 1 ? 'item vinculado' : 'itens vinculados'} a metas do Planejamento 2027 (status: ${params.validationStatus}).`,
+      undefined,
+      undefined,
+      'solicitacoes_metas'
+    );
   };
 
   const handleBatchMoveDiaryToExtraordinary = (diaryIds: string[]) => {
@@ -1970,6 +2268,13 @@ export default function App() {
       extraordinaryDemands: [...newDemands, ...registros2027.extraordinaryDemands],
     };
     handleUpdateRegistros2027(nextRegistros);
+    appendAuditLog(
+      'Transferência para Demandas Extraordinárias',
+      `${newDemands.length} ${newDemands.length === 1 ? 'item movido' : 'itens movidos'} do Diário Rápido para Demandas Extraordinárias.`,
+      undefined,
+      undefined,
+      'solicitacoes_metas'
+    );
   };
 
   const handleAddExtraordinaryDemand = (demand: ExtraordinaryDemand2027) => {
@@ -1982,6 +2287,17 @@ export default function App() {
       extraordinaryDemands: [stampedDemand, ...registros2027.extraordinaryDemands],
     };
     handleUpdateRegistros2027(nextRegistros);
+    const snippet =
+      stampedDemand.description.length > 90
+        ? `${stampedDemand.description.slice(0, 87)}...`
+        : stampedDemand.description;
+    appendAuditLog(
+      'Criação de Demanda Extraordinária',
+      `${stampedDemand.requester} (${stampedDemand.origin}): "${snippet}"`,
+      undefined,
+      undefined,
+      'solicitacoes_metas'
+    );
   };
 
   const handleUpdateExtraordinaryDemand = (updated: ExtraordinaryDemand2027) => {
@@ -1996,6 +2312,17 @@ export default function App() {
       ),
     };
     handleUpdateRegistros2027(nextRegistros);
+    const snippet =
+      stampedUpdated.description.length > 90
+        ? `${stampedUpdated.description.slice(0, 87)}...`
+        : stampedUpdated.description;
+    appendAuditLog(
+      'Edição de Demanda Extraordinária',
+      `${stampedUpdated.requester} (${stampedUpdated.origin}): "${snippet}"`,
+      undefined,
+      undefined,
+      'solicitacoes_metas'
+    );
   };
 
   const handleDeleteExtraordinaryDemand = (id: string) => {
@@ -2022,7 +2349,8 @@ export default function App() {
           tituloResumo: `${target.requester}: ${snippet}`,
           restauravel: true,
           item: { ...target },
-        }
+        },
+        'exclusoes'
       );
     } else {
       scheduleAutoSync();
@@ -2117,7 +2445,8 @@ export default function App() {
           tituloResumo: target.title,
           restauravel: true,
           item: { ...target },
-        }
+        },
+        'exclusoes'
       );
     }
   };
@@ -2176,6 +2505,12 @@ export default function App() {
   }
 
   const pendingAccessCount = usuarios.filter((u) => u.status === 'pendente').length;
+  const pendingKbRuleSuggestions = apontamentos.filter(
+    (a) => a.isRegraBase && a.regraBase?.statusValidacao === 'Aguardando Validação'
+  );
+  const pendingSupportCount = apontamentos.filter(
+    (a) => !a.isRegraBase && a.status !== 'Concluído'
+  ).length;
 
   return (
     <div className="min-h-screen bg-[#F8F7F6] text-[#1C1917] font-sans selection:bg-[#4C1D24] selection:text-white flex">
@@ -2196,6 +2531,9 @@ export default function App() {
           if (page !== 'planning_reports') {
             setPrefillReportRequest(null);
           }
+          if (page !== 'knowledge') {
+            setRequestedKnowledgeTab(null);
+          }
           if (page === 'pending_requests' && hasAppsScriptConfigured) {
             handleRefreshSolicitacoesFromSheets();
           }
@@ -2207,8 +2545,9 @@ export default function App() {
         onOpenProfileModal={() => setIsProfileModalOpen(true)}
         pendingRequestsCount={solicitacoes.length}
         pendingDiaryCount={registros2027.quickDiary.length}
-        pendingSupportCount={apontamentos.filter((a) => a.status !== 'Concluído').length}
+        pendingSupportCount={pendingSupportCount}
         pendingAccessCount={pendingAccessCount}
+        pendingKbRulesCount={pendingKbRuleSuggestions.length}
         hasAppsScriptConfigured={hasAppsScriptConfigured}
         hasAnyAiConfigured={hasAnyAiConfigured}
         isCloudLoaded={isCloudLoaded}
@@ -2295,6 +2634,7 @@ export default function App() {
               onRestoreArchivedRequest={handleRestoreSolicitacao}
               onDeletePendingRequest={handleDeleteSolicitacao}
               onDeleteArchivedRequest={handleDeleteSolicitacaoArquivada}
+              onAuditLog={handlePageAuditLog}
               onStartProductionText={(item, chosenFormats) => {
                 const fullFormText = [
                   `SOLICITAÇÃO: ${item.subject}`,
@@ -2362,6 +2702,7 @@ export default function App() {
               onSetEditorMeta={handleSetEditorMetaForFormat}
               onSaveToHistory={handleSaveToHistory}
               onGoToSettings={() => setActivePage('settings')}
+              onAuditLog={handlePageAuditLog}
               prefillRequest={prefillProductionRequest}
               draftHistory={draftHistory}
               onReopenDraft={handleReopenDraft}
@@ -2385,13 +2726,23 @@ export default function App() {
               knowledgeBase={knowledgeBase}
               prefillRequest={prefillDesignRequest}
               onGoToSettings={() => setActivePage('settings')}
+              onAuditLog={handlePageAuditLog}
             />
           )}
 
           {activePage === 'knowledge' && (
             <KnowledgeBasePage
+              currentUser={currentUser}
               knowledgeBase={knowledgeBase}
+              pendingRuleSuggestions={pendingKbRuleSuggestions}
+              requestedTab={requestedKnowledgeTab}
               onUpdateKnowledgeBase={handleUpdateKnowledgeBase}
+              onApproveDirectRule={handleApproveDirectRule}
+              onSubmitRuleSuggestion={handleSubmitRuleSuggestion}
+              onAuthorizeRuleSuggestion={handleAuthorizeRuleSuggestion}
+              onRejectRuleSuggestion={handleRejectRuleSuggestion}
+              onAuditLog={handlePageAuditLog}
+              onGoToSettings={() => setActivePage('settings')}
               hasAppsScriptUrl={hasAppsScriptConfigured}
               isSyncingSheets={isSyncingSheets}
               isCloudLoaded={isCloudLoaded}
@@ -2480,6 +2831,7 @@ export default function App() {
                 setActivePage('planning_goals');
               }}
               onGenerateReportForDelivery={handleGenerateReportForDelivery}
+              onAuditLog={handlePageAuditLog}
             />
           )}
 
@@ -2494,6 +2846,7 @@ export default function App() {
               onDeleteActivityRecord={handleDeleteActivityRecord}
               onUpdateExtraordinaryDemand={handleUpdateExtraordinaryDemand}
               onDeleteExtraordinaryDemand={handleDeleteExtraordinaryDemand}
+              onAuditLog={handlePageAuditLog}
             />
           )}
 

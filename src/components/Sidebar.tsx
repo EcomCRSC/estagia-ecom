@@ -31,6 +31,7 @@ interface SidebarProps {
   onLogout: () => void;
   onOpenProfileModal: () => void;
   pendingRequestsCount?: number;
+  pendingKbRulesCount?: number;
   pendingDiaryCount: number;
   pendingSupportCount?: number;
   pendingAccessCount?: number;
@@ -53,6 +54,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onLogout,
   onOpenProfileModal,
   pendingRequestsCount = 0,
+  pendingKbRulesCount = 0,
   pendingDiaryCount,
   pendingSupportCount = 0,
   pendingAccessCount = 0,
@@ -73,6 +75,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
     count?: number;
     isHighlightBadge?: boolean;
+    isAlertBadge?: boolean;
   }> = [
     {
       id: 'pending_requests',
@@ -95,6 +98,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
       id: 'knowledge',
       label: 'Base de Conhecimento',
       icon: BookOpen,
+      count: isAdminOrMaster(currentUser.perfil) ? pendingKbRulesCount : 0,
+      isAlertBadge: true,
     },
   ];
 
@@ -126,6 +131,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
     count?: number;
     isHighlightBadge?: boolean;
+    isAlertBadge?: boolean;
   }) => {
     const Icon = item.icon;
     const isActive = activePage === item.id;
@@ -151,7 +157,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
         </span>
         {typeof item.count === 'number' &&
           item.count > 0 &&
-          (item.isHighlightBadge ? (
+          (item.isAlertBadge ? (
+            <span
+              title={`${item.count} sugestão(ões) de regra aguardando autorização`}
+              className="px-2 py-0.5 rounded-full text-[11px] font-bold font-mono tabular-nums bg-amber-400 text-[#1C1917] shrink-0"
+            >
+              {item.count}
+            </span>
+          ) : item.isHighlightBadge ? (
             <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold font-mono tabular-nums bg-[#854D0E] text-[#FDE68A] border border-[#FDE68A]/35 shrink-0">
               {item.count}
             </span>

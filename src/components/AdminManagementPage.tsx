@@ -19,6 +19,7 @@ import {
   Crown,
 } from 'lucide-react';
 import {
+  AuditLogCategory,
   AuditLogEntry,
   DeletedAuditPayload,
   SystemUser,
@@ -30,8 +31,25 @@ import {
   isAdminOrMaster,
   isMasterUser,
 } from '../utils/authUtils';
+import { inferAuditCategory } from '../constants/knowledgeRuleFields';
 
 export type AdminTab = 'users' | 'audit';
+type AuditCategoryFilter = 'todas' | AuditLogCategory;
+
+const AUDIT_CATEGORY_FILTERS: Array<{ id: AuditCategoryFilter; label: string }> = [
+  { id: 'todas', label: 'Todas' },
+  { id: 'exclusoes', label: 'Exclusões' },
+  { id: 'ia', label: 'Gerações de IA' },
+  { id: 'solicitacoes_metas', label: 'Solicitações e Metas' },
+  { id: 'base_usuarios', label: 'Base e Usuários' },
+];
+
+const AUDIT_CATEGORY_LABEL_MAP: Record<AuditLogCategory, string> = {
+  exclusoes: 'Exclusões',
+  ia: 'Gerações de IA',
+  solicitacoes_metas: 'Solicitações e Metas',
+  base_usuarios: 'Base e Usuários',
+};
 
 interface AdminManagementPageProps {
   currentUser: UserSession;
@@ -214,6 +232,7 @@ export const AdminManagementPage: React.FC<AdminManagementPageProps> = ({
   const [editError, setEditError] = useState<string | null>(null);
 
   // Audit filter, delete confirm & detail modal state
+  const [auditCategoryFilter, setAuditCategoryFilter] = useState<AuditCategoryFilter>('todas');
   const [auditUserFilter, setAuditUserFilter] = useState<string>('all');
   const [auditSearch, setAuditSearch] = useState<string>('');
   const [confirmClearAudit, setConfirmClearAudit] = useState<boolean>(false);
@@ -248,6 +267,10 @@ export const AdminManagementPage: React.FC<AdminManagementPageProps> = ({
   const filteredAuditoria = useMemo(() => {
     const query = auditSearch.trim().toLowerCase();
     return auditoria.filter((entry) => {
+      const cat = inferAuditCategory(entry);
+      if (auditCategoryFilter !== 'todas' && cat !== auditCategoryFilter) {
+        return false;
+      }
       if (auditUserFilter !== 'all' && entry.usuario.trim() !== auditUserFilter) {
         return false;
       }
@@ -260,7 +283,7 @@ export const AdminManagementPage: React.FC<AdminManagementPageProps> = ({
         (entry.dadosExcluidos?.tituloResumo || '').toLowerCase().includes(query)
       );
     });
-  }, [auditoria, auditUserFilter, auditSearch]);
+  }, [auditoria, auditCategoryFilter, auditUserFilter, auditSearch]);
 
   const inspectedAuditEntry = useMemo(
     () => (inspectedAuditId ? auditoria.find((e) => e.id === inspectedAuditId) || null : null),
@@ -434,7 +457,7 @@ export const AdminManagementPage: React.FC<AdminManagementPageProps> = ({
             }`}
           >
             <ClipboardList className="w-3.5 h-3.5" strokeWidth={1.75} />
-            <span>Log de Auditoria e Exclusões ({auditoria.length})</span>
+            <span>Log de Auditoria Global ({auditoria.length})</span>
           </button>
         </div>
       </div>
@@ -910,13 +933,14 @@ export const AdminManagementPage: React.FC<AdminManagementPageProps> = ({
       {/* ABA B: LOG DE AUDITORIA E EXCLUSÕES */}
       {activeTab === 'audit' && (
         <div className="bg-white rounded-xl border border-[#E7E5E4] overflow-hidden">
-          <div className="px-6 py-4 bg-[#F8F7F6]/70 border-b border-[#E7E5E4] flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="px-6 py-4 bg-[#F8F7F6]/70 border-b border-[#E7E5E4] space-y-3">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
             <div>
               <h3 className="text-sm font-semibold text-[#1C1917]">
-                Log de Auditoria e Exclusões
+                Log de Auditoria Global
               </h3>
               <p className="text-[11px] text-[#57534E] mt-0.5">
-                Clique em qualquer registro de exclusão para inspecionar o conteúdo completo original ou restaurar o item.
+                Rastreabilidade integral de gerações de IA, exportações, solicitações, metas, base de conhecimento, usuários e exclusões.
                 {!userIsMaster && ' Apenas o Administrador Master pode excluir registros deste log.'}
               </p>
             </div>
@@ -993,6 +1017,42 @@ export const AdminManagementPage: React.FC<AdminManagementPageProps> = ({
                 )
               )}
             </div>
+            </div>
+
+            {/* Filtro rápido por Categoria de Ação */}
+            <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-[#E7E5E4]">
+              <span className="text-[11px] font-semibold text-[#57534E] mr-1">
+                Categoria:
+              </span>
+              {AUDIT_CATEGORY_FILTERS.map((cat) => {
+                const isSelected = auditCategoryFilter === cat.id;
+                const count =
+                  cat.id === 'todas'
+                    ? auditoria.length
+                    : auditoria.filter((entry) => inferAuditCategory(entry) === cat.id).length;
+                return (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => setAuditCategoryFilter(cat.id)}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer ${
+                      isSelected
+                        ? 'bg-[#4C1D24] text-white'
+                        : 'bg-white text-[#57534E] border border-[#E7E5E4] hover:border-[#854D0E] hover:text-[#1C1917]'
+                    }`}
+                  >
+                    <span>{cat.label}</span>
+                    <span
+                      className={`font-mono tabular-nums ${
+                        isSelected ? 'text-[#FDE68A]' : 'text-[#854D0E]'
+                      }`}
+                    >
+                      {count}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           {auditError && (
@@ -1034,7 +1094,7 @@ export const AdminManagementPage: React.FC<AdminManagementPageProps> = ({
                 Nenhum registro encontrado no log
               </p>
               <p className="text-xs text-[#57534E]">
-                Exclusões de demandas, registros, apontamentos e mudanças de status de ações serão listadas aqui automaticamente.
+                Tente ajustar o filtro de categoria, usuário ou busca textual. Todas as ações do sistema são registradas automaticamente.
               </p>
             </div>
           ) : (
@@ -1074,9 +1134,12 @@ export const AdminManagementPage: React.FC<AdminManagementPageProps> = ({
                           {entry.usuario}
                         </td>
                         <td className="py-3 px-4 whitespace-nowrap">
-                          <div className="flex items-center gap-1.5">
+                          <div className="flex flex-wrap items-center gap-1.5">
                             <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#4C1D24]/10 text-[#4C1D24]">
                               {entry.acao}
+                            </span>
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-medium bg-[#F8F7F6] text-[#57534E] border border-[#E7E5E4]">
+                              {AUDIT_CATEGORY_LABEL_MAP[inferAuditCategory(entry)]}
                             </span>
                             {isRestored && (
                               <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200">

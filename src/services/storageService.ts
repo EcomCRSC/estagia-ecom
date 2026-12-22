@@ -15,8 +15,12 @@ import {
   UserSession,
   UserProfileRole,
   AuditLogEntry,
+  AuditLogCategory,
   DeletedAuditPayload,
+  KnowledgeRuleSuggestionPayload,
+  KnowledgeRuleSuggestionStatus,
 } from '../types';
+import { isValidKnowledgeRuleFieldKey, getKnowledgeRuleFieldLabel } from '../constants/knowledgeRuleFields';
 import {
   DEFAULT_KNOWLEDGE_BASE,
   DEFAULT_CERIMONIAL_SUBTYPES_CONFIG,
@@ -517,21 +521,53 @@ export function normalizeApontamentos(raw: unknown): SupportRecord[] {
     'Ajuste de Texto / Regra',
   ];
   const validStatuses: SupportRecordStatus[] = ['Pendente', 'Em Análise', 'Concluído'];
+  const validRuleStatuses: KnowledgeRuleSuggestionStatus[] = [
+    'Aguardando Validação',
+    'Aprovada',
+    'Recusada',
+  ];
   return raw
     .filter((item) => item && typeof item === 'object')
-    .map((item: any) => ({
-      id: String(item.id || `sup_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`),
-      type: validTypes.includes(item.type) ? item.type : 'Sugestão de Melhoria',
-      page: String(item.page || 'Geral'),
-      section: String(item.section || 'Geral da Página'),
-      description: String(item.description || ''),
-      author: item.author ? String(item.author) : '',
-      status: validStatuses.includes(item.status) ? item.status : 'Pendente',
-      createdAt: String(item.createdAt || new Date().toISOString()),
-      updatedAt: item.updatedAt ? String(item.updatedAt) : undefined,
-      criadoPor: item.criadoPor ? String(item.criadoPor) : undefined,
-      dataHoraAcao: item.dataHoraAcao ? String(item.dataHoraAcao) : undefined,
-    }))
+    .map((item: any) => {
+      const rawRule = item.regraBase;
+      const isRegraBase = Boolean(
+        item.isRegraBase || (rawRule && typeof rawRule === 'object')
+      );
+      let regraBase: KnowledgeRuleSuggestionPayload | undefined;
+      if (isRegraBase && rawRule && typeof rawRule === 'object') {
+        const campoDestino = isValidKnowledgeRuleFieldKey(rawRule.campoDestino)
+          ? rawRule.campoDestino
+          : 'manual_geral';
+        regraBase = {
+          campoDestino,
+          nomeAmigavelCampo:
+            String(rawRule.nomeAmigavelCampo || '').trim() ||
+            getKnowledgeRuleFieldLabel(campoDestino),
+          textoOriginal: String(rawRule.textoOriginal || item.description || '').trim(),
+          textoFormatado: String(rawRule.textoFormatado || item.description || '').trim(),
+          statusValidacao: validRuleStatuses.includes(rawRule.statusValidacao)
+            ? rawRule.statusValidacao
+            : 'Aguardando Validação',
+          modeloIa: rawRule.modeloIa ? String(rawRule.modeloIa) : undefined,
+          avaliadoPor: rawRule.avaliadoPor ? String(rawRule.avaliadoPor) : undefined,
+          avaliadoEm: rawRule.avaliadoEm ? String(rawRule.avaliadoEm) : undefined,
+        };
+      }
+      return {
+        id: String(item.id || `sup_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`),
+        type: validTypes.includes(item.type) ? item.type : 'Sugestão de Melhoria',
+        page: String(item.page || (isRegraBase ? 'Base de Conhecimento' : 'Geral')),
+        section: String(item.section || (isRegraBase ? 'Incorporar Regra com IA' : 'Geral da Página')),
+        description: String(item.description || ''),
+        author: item.author ? String(item.author) : '',
+        status: validStatuses.includes(item.status) ? item.status : 'Pendente',
+        createdAt: String(item.createdAt || new Date().toISOString()),
+        updatedAt: item.updatedAt ? String(item.updatedAt) : undefined,
+        criadoPor: item.criadoPor ? String(item.criadoPor) : undefined,
+        dataHoraAcao: item.dataHoraAcao ? String(item.dataHoraAcao) : undefined,
+        ...(isRegraBase && regraBase ? { isRegraBase: true, regraBase } : {}),
+      } as SupportRecord;
+    })
     .filter((item) => item.description.trim().length > 0);
 }
 
@@ -769,6 +805,12 @@ export function saveUsuarios(users: SystemUser[]): void {
 
 export function normalizeAuditoria(raw: unknown): AuditLogEntry[] {
   if (!Array.isArray(raw)) return [];
+  const validCategories = new Set<AuditLogCategory>([
+    'exclusoes',
+    'ia',
+    'solicitacoes_metas',
+    'base_usuarios',
+  ]);
   return raw
     .filter((item) => item && typeof item === 'object')
     .map((item: any, idx: number) => {
@@ -784,12 +826,16 @@ export function normalizeAuditoria(raw: unknown): AuditLogEntry[] {
               item: rawDados.item,
             }
           : undefined;
+      const categoria = validCategories.has(item.categoria)
+        ? (item.categoria as AuditLogCategory)
+        : undefined;
       return {
         id: String(item.id || `aud_${idx}_${Date.now()}`),
         dataHora: String(item.dataHora || getCurrentActionDateTimeBr()).trim(),
         usuario: String(item.usuario || 'Sistema').trim(),
         acao: String(item.acao || 'Ação registrada').trim(),
         detalhes: String(item.detalhes || '').trim(),
+        ...(categoria ? { categoria } : {}),
         ...(dadosExcluidos ? { dadosExcluidos } : {}),
       };
     })
